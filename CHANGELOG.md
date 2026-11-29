@@ -24,11 +24,8 @@
 - 利用者から見た症状と、変更後の挙動を書く。原因や内部実装の説明は書かない
 - 識別子・キー名・ファイル名の列挙は避け、必要なものだけ書く (API 利用者向けの Breaking changes では、エンドポイント名やフィールド名を書いてよい)
 
-## [Unreleased]
+## Unreleased
 
-## [0.0.0] - 2026-11-29
+## 1.0.0 - 2026-11-29
 
-- 初版
-
-[Unreleased]: https://github.com/GnudMna/kando/compare/v0.0.0...HEAD
-[0.0.0]: https://github.com/GnudMna/kando/releases/tag/v0.0.0
+- 初回リリース
