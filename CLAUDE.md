@@ -1,0 +1,40 @@
+# kando
+
+カンバン形式のタスク管理アプリ。構成は `backend/` (API)・`frontend/` (UI)・`packages/types/` (共有型)・`e2e/` (Playwright) の npm workspaces。開発規約は [docs/dev/contributing.md](docs/dev/contributing.md)、構成は [docs/dev/architecture.md](docs/dev/architecture.md)、テストは [docs/dev/testing.md](docs/dev/testing.md) を参照する。
+
+## コマンド
+
+| 目的 | コマンド |
+| :--- | :--- |
+| lint / 型チェック | `npm run lint` / `npm run typecheck` |
+| 品質チェック一式 | `npm run test` (Windows では `npm run test:win`)。lint・型チェック・単体・ルーターテスト・カバレッジ。E2E は含まない |
+| 個別のテスト | `npm --workspace <backend\|frontend\|@kando/types> run test`。backend のルーターテストは `run test:router` |
+| 整形 | `npm run format` (Claude Code の編集後は hook が対象ファイルだけ Prettier で整形する) |
+| E2E | `npm run test:e2e`。PostgreSQL の起動が前提 |
+
+作業の確認は `/check`、マイグレーションの追加は `/migration` を使う (`.claude/skills/`)。
+
+## 構成上の決まり
+
+- backend は `routes → services → repositories` の 3 層。ルートは HTTP 入出力とミドルウェアだけ、ロジックと所有権チェック・トランザクションは `services/`、SQL は `repositories/` に置く
+- 入力検証の Zod スキーマは `packages/types/src/validation/` にあり、backend の `validateBody` / `validateQuery`・frontend・OpenAPI が共有する。API の入出力を変えるときはまずここを変える
+- テストの置き場所: backend は `backend/tests/` (`*.router.test.ts` がルーターテスト、それ以外が単体テスト)、frontend は `frontend/src/test/`、共有型はソースと同じ階層の `*.test.ts`
+
+## 間違えやすい点
+
+- `@kando/types` は、型チェックでは `src/` を直接参照するが、実行時 (テスト・dev サーバー・ビルド) は `dist/` を読む。共有型を変えたら `npm --workspace @kando/types run build` を通してから frontend のテストや dev サーバーを動かす (backend の `test` は `pretest`、`dev` / `build` はスクリプト内でビルドする)
+- OpenAPI 仕様は `@kando/types` から生成する。パスやスキーマを変えたら `packages/types/src/openapi/__snapshots__/` のスナップショットが変わるので、差分を確認したうえで `npm --workspace @kando/types run test -- -u` で更新する。`backend/openapi/openapi.json` は生成物で Git 管理外
+- DB スキーマは既存のマイグレーションを書き換えず、新しいファイルを追加する。追加したら `docs/dev/architecture.md` の `migrations/` の説明も更新する
+- フロントエンドで外部のスクリプト・スタイル・フォントを追加するときは `frontend/nginx.conf` の CSP も更新する
+- 環境変数を追加・変更するときは `.env.example` と `backend/README.md` の表をそろえる
+- 利用者に影響する変更は `CHANGELOG.md` の `[Unreleased]` に同じコミットで追記する (書き方は同ファイル冒頭)
+- `.env` は読まない・変更しない (`.claude/settings.json` で拒否している)。値の確認が要るときは `.env.example` を見る
+
+## Git
+
+ブランチ名 (prefix の一覧)・コミットメッセージ・CHANGELOG の追記・PR の書き方は [docs/dev/contributing.md の Git 運用](docs/dev/contributing.md#git-運用) に従う。ここには作業時に間違えやすい点だけを置く。
+
+- ブランチは `develop` を checkout / pull せず、`git fetch origin develop` のうえ `origin/develop` から切る (`git switch -c <prefix>/<kebab-case> origin/develop`)。グローバルの「develop で `git pull`」より、このリポジトリではこちらを優先する
+- worktree の自動命名ブランチ (`GnudMna/...`) は、最初のコミットの前に `git branch -m` で規約の名前へ改める。新機能・既存機能の変更の prefix は `feat` ではなく `feature`
+- リモートは Gitea (`origin`) と GitHub (`github`) の 2 つ。PR は Gitea の `develop` 向けに作る。`gh` は使えない
+- フックのスキップ (`--no-verify`) は指示がない限り使わない
