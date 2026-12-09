@@ -14,7 +14,7 @@ echo.
 
 REM 共有型パッケージの ESLint 自動修正
 echo 共有型パッケージの ESLint 自動修正を実行中...
-call npm --workspace @kando/types run lint:fix
+call pnpm --filter @kando/types run lint:fix
 if errorlevel 1 (
     echo 共有型パッケージの ESLint 自動修正に失敗しました
     pause
@@ -24,7 +24,7 @@ echo.
 
 REM バックエンドの ESLint 自動修正
 echo バックエンドの ESLint 自動修正を実行中...
-call npm --prefix backend run lint:fix
+call pnpm --filter ./backend run lint:fix
 if errorlevel 1 (
     echo バックエンドの ESLint 自動修正に失敗しました
     pause
@@ -34,7 +34,7 @@ echo.
 
 REM フロントエンドの ESLint 自動修正
 echo フロントエンドの ESLint 自動修正を実行中...
-call npm --prefix frontend run lint:fix
+call pnpm --filter ./frontend run lint:fix
 if errorlevel 1 (
     echo フロントエンドの ESLint 自動修正に失敗しました
     pause
@@ -44,7 +44,7 @@ echo.
 
 REM バックエンドの Prettier によるコード整形
 echo バックエンドの Prettier によるコード整形を実行中...
-call npm --prefix backend run format
+call pnpm --filter ./backend run format
 if errorlevel 1 (
     echo バックエンドの Prettier によるコード整形に失敗しました
     pause
@@ -54,7 +54,7 @@ echo.
 
 REM フロントエンドの Prettier によるコード整形
 echo フロントエンドの Prettier によるコード整形を実行中...
-call npm --prefix frontend run format
+call pnpm --filter ./frontend run format
 if errorlevel 1 (
     echo フロントエンドの Prettier によるコード整形に失敗しました
     pause
@@ -64,7 +64,7 @@ echo.
 
 REM 共有型パッケージの Prettier によるコード整形
 echo 共有型パッケージの Prettier によるコード整形を実行中...
-call npm --prefix packages/types run format
+call pnpm --filter ./packages/types run format
 if errorlevel 1 (
     echo 共有型パッケージの Prettier によるコード整形に失敗しました
     pause

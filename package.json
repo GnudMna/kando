@@ -3,39 +3,32 @@
   "private": true,
   "version": "1.0.0",
   "license": "MIT",
-  "packageManager": "npm@12.2.2",
-  "workspaces": [
-    "backend",
-    "frontend",
-    "packages/types"
-  ],
+  "packageManager": "pnpm@11.13.1",
   "devDependencies": {
+    "@blueoak/list": "^15.0.0",
     "@playwright/test": "^1.65.1",
-    "licensee": "^12.0.2"
+    "spdx-expression-parse": "^4.0.0"
   },
   "scripts": {
-    "setup": "npm install",
+    "setup": "pnpm install",
     "dev": "./scripts/linux/dev.sh",
     "dev:win": "scripts\\windows\\dev.bat",
-    "build": "npm --workspace frontend run build && npm --workspace backend run build",
-    "lint": "npm --workspace backend run lint && npm --workspace frontend run lint && npm --workspace @kando/types run lint",
-    "lint:fix": "npm --workspace backend run lint:fix && npm --workspace frontend run lint:fix && npm --workspace @kando/types run lint:fix",
-    "format": "npm --workspace backend run format && npm --workspace frontend run format && npm --workspace @kando/types run format",
-    "typecheck": "npm --workspace backend run typecheck && npm --workspace frontend run typecheck && npm --workspace @kando/types run typecheck",
+    "build": "pnpm --filter ./frontend run build && pnpm --filter ./backend run build",
+    "lint": "pnpm --filter ./backend run lint && pnpm --filter ./frontend run lint && pnpm --filter @kando/types run lint",
+    "lint:fix": "pnpm --filter ./backend run lint:fix && pnpm --filter ./frontend run lint:fix && pnpm --filter @kando/types run lint:fix",
+    "format": "pnpm --filter ./backend run format && pnpm --filter ./frontend run format && pnpm --filter @kando/types run format",
+    "typecheck": "pnpm --filter ./backend run typecheck && pnpm --filter ./frontend run typecheck && pnpm --filter @kando/types run typecheck",
     "test": "./scripts/linux/test.sh",
-    "test:coverage": "npm --workspace @kando/types run test:coverage && npm --workspace backend run test:coverage && npm --workspace frontend run test:coverage",
-    "check:licenses": "licensee --production --errors-only",
-    "check:audit": "npm audit --omit=dev --audit-level=moderate",
-    "check:compliance": "npm run check:licenses && npm run check:audit",
+    "test:coverage": "pnpm --filter @kando/types run test:coverage && pnpm --filter ./backend run test:coverage && pnpm --filter ./frontend run test:coverage",
+    "check:licenses": "node scripts/common/check-licenses.mjs",
+    "check:audit": "pnpm audit --prod --audit-level moderate",
+    "check:compliance": "pnpm run check:licenses && pnpm run check:audit",
     "check:licenses:win": "scripts\\windows\\check-licenses.bat",
     "check:audit:win": "scripts\\windows\\check-audit.bat",
     "check:compliance:win": "scripts\\windows\\check-compliance.bat",
-    "test:ci": "npm run check:compliance && npm run lint && npm run typecheck && npm run test && npm run test:e2e",
+    "test:ci": "pnpm run check:compliance && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run test:e2e",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium --with-deps",
     "test:win": "scripts\\windows\\test.bat"
-  },
-  "allowScripts": {
-    "esbuild@0.28.2": true
   }
 }

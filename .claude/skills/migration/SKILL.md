@@ -14,7 +14,7 @@ argument-hint: "<kebab-case の名前 (例: add-task-due-date)>"
 2. ファイルを作る
 
    ```bash
-   npm --workspace backend run migrate:create -- $ARGUMENTS
+   pnpm --filter ./backend run migrate:create $ARGUMENTS
    ```
 
    名前は英小文字の kebab-case。`<UTC タイムスタンプ>_<名前>.sql` ができる
@@ -28,5 +28,5 @@ argument-hint: "<kebab-case の名前 (例: add-task-due-date)>"
    - テストの fixture やモック (`backend/tests/`)
 5. `docs/dev/architecture.md` のディレクトリ構成にある `migrations/` の説明へ今回の内容を足す。利用者に影響するなら `CHANGELOG.md` の `[Unreleased]` にも追記する
 6. 確認する
-   - DB が起動していれば `npm --workspace backend run migrate:dev` で適用し、`npm --workspace backend run migrate:down` で戻せることも確かめてから再適用する。DB がなければ未確認であることを報告する
+   - DB が起動していれば `pnpm --filter ./backend run migrate:dev` で適用し、`pnpm --filter ./backend run migrate:down` で戻せることも確かめてから再適用する。DB がなければ未確認であることを報告する
    - `/check backend` (共有型を変えたら `/check types`) を実行する

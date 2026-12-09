@@ -63,21 +63,21 @@ Kando のフロントエンド（React + TypeScript + Vite）です。
 ## 必要環境
 
 - Node.js 26+
-- npm 12+
+- pnpm 11+
 - バックエンド API（`:3001`）— ルートの `./scripts/linux/dev.sh` で同時起動可能
 
 ## セットアップ
 
 ```bash
-npm install
+pnpm install
 ```
 
 ## 開発起動
 
-バックエンドが `:3001` で起動している前提です。ルートから `./scripts/linux/dev.sh`（または `npm run dev`）を使うと backend / frontend をまとめて起動できます。
+バックエンドが `:3001` で起動している前提です。ルートから `./scripts/linux/dev.sh`（または `pnpm run dev`）を使うと backend / frontend をまとめて起動できます。
 
 ```bash
-npm run dev -- --host
+pnpm run dev --host
 ```
 
 デフォルト URL: http://localhost:5173
@@ -89,8 +89,8 @@ npm run dev -- --host
 ## 本番ビルド
 
 ```bash
-npm run build
-npm run preview
+pnpm run build
+pnpm run preview
 ```
 
 Docker では Nginx が静的ファイルを配信し、`frontend/nginx.conf` で `Content-Security-Policy` を付けます。スクリプトは同一オリジン（`'self'`）のみ、外部に許可しているのは Google Fonts の CSS / フォントだけです。`style-src` の `'unsafe-inline'` は `@hello-pangea/dnd` が `<style>` を動的に挿入するために必要です。外部のスクリプト・スタイル・フォントを追加するときは、この CSP も更新してください。なお `vite dev` / `vite preview` では CSP は付きません。
@@ -124,20 +124,20 @@ VITE_API_URL=/api
 | `kando-theme`         | テーマ（`light` / `dark`）          |
 | `kando-due-soon-days` | 期限間近と判定する日数（`0`〜`30`） |
 
-## npm scripts
+## pnpm scripts
 
 | コマンド                | 説明                             |
 | ----------------------- | -------------------------------- |
-| `npm run dev`           | 開発サーバー起動                 |
-| `npm run build`         | 本番ビルド                       |
-| `npm run preview`       | ビルド成果物確認                 |
-| `npm run lint`          | ESLint 実行                      |
-| `npm run lint:fix`      | ESLint 自動修正                  |
-| `npm run format`        | Prettier 整形                    |
-| `npm run typecheck`     | TypeScript 型チェック (`tsc -b`) |
-| `npm run test`          | Vitest 実行                      |
-| `npm run test:coverage` | カバレッジ付きテスト実行         |
-| `npm run test:watch`    | Vitest watch                     |
+| `pnpm run dev`           | 開発サーバー起動                 |
+| `pnpm run build`         | 本番ビルド                       |
+| `pnpm run preview`       | ビルド成果物確認                 |
+| `pnpm run lint`          | ESLint 実行                      |
+| `pnpm run lint:fix`      | ESLint 自動修正                  |
+| `pnpm run format`        | Prettier 整形                    |
+| `pnpm run typecheck`     | TypeScript 型チェック (`tsc -b`) |
+| `pnpm run test`          | Vitest 実行                      |
+| `pnpm run test:coverage` | カバレッジ付きテスト実行         |
+| `pnpm run test:watch`    | Vitest watch                     |
 
 ## テスト方針（抜粋）
 

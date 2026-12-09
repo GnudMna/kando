@@ -8,4 +8,4 @@
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 source "$SCRIPT_DIR/../common/cd-project-root.sh"
 
-npm run check:compliance
+pnpm run check:compliance

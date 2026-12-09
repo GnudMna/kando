@@ -118,12 +118,12 @@ Docker Compose・Dev Container・ネイティブの 3 方式で開発できま�
 
 ```bash
 # Linux / macOS
-npm run dev
+pnpm run dev
 ```
 
 ```powershell
 # Windows
-npm run dev:win
+pnpm run dev:win
 ```
 
 ---
@@ -132,7 +132,7 @@ npm run dev:win
 
 ## 🧰 開発スクリプト
 
-`npm run` / `scripts/` のスクリプト一覧は [docs/dev/setup.md](docs/dev/setup.md#開発スクリプト) を参照してください。
+`pnpm run` / `scripts/` のスクリプト一覧は [docs/dev/setup.md](docs/dev/setup.md#開発スクリプト) を参照してください。
 
 ---
 
@@ -141,8 +141,8 @@ npm run dev:win
 ## 🧪 テスト
 
 ```bash
-npm run test        # lint・型チェック・単体/ルーターテスト・カバレッジ（Windows は npm run test:win）
-npm run test:e2e    # Playwright E2E
+pnpm run test        # lint・型チェック・単体/ルーターテスト・カバレッジ（Windows は pnpm run test:win）
+pnpm run test:e2e    # Playwright E2E
 ```
 
 個別実行・E2E の前提は [docs/dev/testing.md](docs/dev/testing.md) を参照してください。

@@ -1,16 +1,16 @@
 # kando
 
-カンバン形式のタスク管理アプリ。構成は `backend/` (API)・`frontend/` (UI)・`packages/types/` (共有型)・`e2e/` (Playwright) の npm workspaces。開発規約は [docs/dev/contributing.md](docs/dev/contributing.md)、構成は [docs/dev/architecture.md](docs/dev/architecture.md)、テストは [docs/dev/testing.md](docs/dev/testing.md) を参照する。
+カンバン形式のタスク管理アプリ。構成は `backend/` (API)・`frontend/` (UI)・`packages/types/` (共有型)・`e2e/` (Playwright) の pnpm workspaces。開発規約は [docs/dev/contributing.md](docs/dev/contributing.md)、構成は [docs/dev/architecture.md](docs/dev/architecture.md)、テストは [docs/dev/testing.md](docs/dev/testing.md) を参照する。
 
 ## コマンド
 
 | 目的 | コマンド |
 | :--- | :--- |
-| lint / 型チェック | `npm run lint` / `npm run typecheck` |
-| 品質チェック一式 | `npm run test` (Windows では `npm run test:win`)。lint・型チェック・単体・ルーターテスト・カバレッジ。E2E は含まない |
-| 個別のテスト | `npm --workspace <backend\|frontend\|@kando/types> run test`。backend のルーターテストは `run test:router` |
-| 整形 | `npm run format` (Claude Code の編集後は hook が対象ファイルだけ Prettier で整形する) |
-| E2E | `npm run test:e2e`。PostgreSQL の起動が前提 |
+| lint / 型チェック | `pnpm run lint` / `pnpm run typecheck` |
+| 品質チェック一式 | `pnpm run test` (Windows では `pnpm run test:win`)。lint・型チェック・単体・ルーターテスト・カバレッジ。E2E は含まない |
+| 個別のテスト | `pnpm --filter <backend\|frontend\|@kando/types> run test`。backend のルーターテストは `run test:router` |
+| 整形 | `pnpm run format` (Claude Code の編集後は hook が対象ファイルだけ Prettier で整形する) |
+| E2E | `pnpm run test:e2e`。PostgreSQL の起動が前提 |
 
 作業の確認は `/check`、マイグレーションの追加は `/migration` を使う (`.claude/skills/`)。
 
@@ -22,8 +22,8 @@
 
 ## 間違えやすい点
 
-- `@kando/types` は、型チェックでは `src/` を直接参照するが、実行時 (テスト・dev サーバー・ビルド) は `dist/` を読む。共有型を変えたら `npm --workspace @kando/types run build` を通してから frontend のテストや dev サーバーを動かす (backend の `test` は `pretest`、`dev` / `build` はスクリプト内でビルドする)
-- OpenAPI 仕様は `@kando/types` から生成する。パスやスキーマを変えたら `packages/types/src/openapi/__snapshots__/` のスナップショットが変わるので、差分を確認したうえで `npm --workspace @kando/types run test -- -u` で更新する。`backend/openapi/openapi.json` は生成物で Git 管理外
+- `@kando/types` は、型チェックでは `src/` を直接参照するが、実行時 (テスト・dev サーバー・ビルド) は `dist/` を読む。共有型を変えたら `pnpm --filter @kando/types run build` を通してから frontend のテストや dev サーバーを動かす (backend の `test` は `pretest`、`dev` / `build` はスクリプト内でビルドする)
+- OpenAPI 仕様は `@kando/types` から生成する。パスやスキーマを変えたら `packages/types/src/openapi/__snapshots__/` のスナップショットが変わるので、差分を確認したうえで `pnpm --filter @kando/types run test -u` で更新する。`backend/openapi/openapi.json` は生成物で Git 管理外
 - DB スキーマは既存のマイグレーションを書き換えず、新しいファイルを追加する。追加したら `docs/dev/architecture.md` の `migrations/` の説明も更新する
 - フロントエンドで外部のスクリプト・スタイル・フォントを追加するときは `frontend/nginx.conf` の CSP も更新する
 - 環境変数を追加・変更するときは `.env.example` と `backend/README.md` の表をそろえる

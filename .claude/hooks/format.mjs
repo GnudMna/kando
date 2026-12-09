@@ -2,7 +2,7 @@
 /**
  * PostToolUse フック: Claude Code が編集したファイルを Prettier で整形する。
  * 対象は各 workspace (backend / frontend / packages/types) 配下のファイルだけ。
- * ワークスペースのディレクトリで実行し、各 `npm run format` と同じ設定・除外を使う。
+ * ワークスペースのディレクトリで実行し、各 `pnpm run format` と同じ設定・除外を使う。
  * 整形に失敗しても編集自体は止めない (常に終了コード 0)。
  */
 import { spawnSync } from "node:child_process";
@@ -33,7 +33,7 @@ function main() {
   if (!workspace || rel.split(sep).includes("node_modules")) return;
   if (!existsSync(target)) return;
 
-  const prettier = join(projectDir, "node_modules", "prettier", "bin", "prettier.cjs");
+  const prettier = join(projectDir, workspace, "node_modules", "prettier", "bin", "prettier.cjs");
   if (!existsSync(prettier)) return;
 
   const result = spawnSync(

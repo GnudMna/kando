@@ -8,7 +8,7 @@ REM ========================================================================
 set SCRIPT_DIR=%~dp0
 call "%SCRIPT_DIR%..\common\cd-project-root.bat"
 
-call npm run check:compliance
+call pnpm run check:compliance
 if errorlevel 1 (
     exit /b 1
 )

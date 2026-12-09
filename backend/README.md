@@ -34,13 +34,13 @@ HTTP ルートは **routes → services → repositories** の 3 層構成です
 ## 必要環境
 
 - Node.js 26+
-- npm 12+
+- pnpm 11+
 - PostgreSQL（Dev Container / Docker Compose 利用時はホストへのインストール不要）
 
 ## セットアップ
 
 ```bash
-npm install
+pnpm install
 ```
 
 ## 環境変数
@@ -72,21 +72,21 @@ CORS_ORIGIN=http://localhost:5173
 ### 開発
 
 ```bash
-npm run migrate:dev
-npm run dev
+pnpm run migrate:dev
+pnpm run dev
 ```
 
 ### 本番
 
 ```bash
-npm run build
-npm run migrate
-npm run start
+pnpm run build
+pnpm run migrate
+pnpm run start
 ```
 
 Docker イメージ（`backend/Dockerfile`）は root ではなく `node` ユーザーで実行します。アプリは実行時にファイルを書き込みません。
 
-コンテナの起動コマンドは `node dist/migrate.js && exec node dist/server.js` です。npm 経由にしないのは、`exec` で node を PID 1 にして `docker stop` の SIGTERM を `server.ts` のシャットダウン処理まで届けるためです。
+コンテナの起動コマンドは `node dist/migrate.js && exec node dist/server.js` です。pnpm 経由にしないのは、`exec` で node を PID 1 にして `docker stop` の SIGTERM を `server.ts` のシャットダウン処理まで届けるためです。
 
 ### Graceful shutdown
 
@@ -103,16 +103,16 @@ DB の再起動やネットワーク断でプール内のアイドル接続が�
 
 ```bash
 # TypeScript を直接実行（開発時）
-npm run migrate:dev
+pnpm run migrate:dev
 
 # ビルド済み dist/migrate.js を実行（本番）
-npm run migrate
+pnpm run migrate
 
 # 新しいマイグレーションファイルを作成
-npm run migrate:create -- <migration_name>
+pnpm run migrate:create <migration_name>
 
 # 直前のマイグレーションをロールバック（開発時）
-npm run migrate:down
+pnpm run migrate:down
 ```
 
 ### マイグレーション履歴
@@ -134,9 +134,9 @@ npm run migrate:down
 
 ### 新規マイグレーションの追加手順
 
-1. `npm run migrate:create -- add_new_feature` で SQL ファイルを生成
+1. `pnpm run migrate:create add_new_feature` で SQL ファイルを生成
 2. `-- Up Migration` / `-- Down Migration` セクションに SQL を記述
-3. `npm run migrate:dev` で適用を確認
+3. `pnpm run migrate:dev` で適用を確認
 
 ## API エンドポイント
 
@@ -322,43 +322,43 @@ Docker Compose 起動時:
 }
 ```
 
-## npm scripts
+## pnpm scripts
 
 | コマンド                   | 説明                                                 |
 | -------------------------- | ---------------------------------------------------- |
-| `npm run migrate:dev`      | マイグレーションを TypeScript で実行                 |
-| `npm run migrate`          | ビルド済みマイグレーションを実行                     |
-| `npm run migrate:create`   | 新しい SQL マイグレーションファイルを作成            |
-| `npm run migrate:down`     | 直前のマイグレーションをロールバック                 |
-| `npm run dev`              | 開発サーバー起動（`tsx watch server.ts`）            |
-| `npm run build`            | TypeScript ビルド + OpenAPI JSON 生成 (`dist/` 生成) |
-| `npm run openapi:generate` | `backend/openapi/openapi.json` を再生成              |
-| `npm run start`            | 本番サーバー起動 (`dist/server.js`)                  |
-| `npm run lint`             | ESLint 実行                                          |
-| `npm run lint:fix`         | ESLint 自動修正                                      |
-| `npm run format`           | Prettier 整形                                        |
-| `npm run typecheck`        | TypeScript 型チェック                                |
-| `npm run test`             | テスト実行                                           |
-| `npm run test:router`      | ルーターテスト実行（DB モック）                      |
-| `npm run test:coverage`    | カバレッジ付きテスト実行                             |
-| `npm run test:watch`       | Vitest watch                                         |
+| `pnpm run migrate:dev`      | マイグレーションを TypeScript で実行                 |
+| `pnpm run migrate`          | ビルド済みマイグレーションを実行                     |
+| `pnpm run migrate:create`   | 新しい SQL マイグレーションファイルを作成            |
+| `pnpm run migrate:down`     | 直前のマイグレーションをロールバック                 |
+| `pnpm run dev`              | 開発サーバー起動（`tsx watch server.ts`）            |
+| `pnpm run build`            | TypeScript ビルド + OpenAPI JSON 生成 (`dist/` 生成) |
+| `pnpm run openapi:generate` | `backend/openapi/openapi.json` を再生成              |
+| `pnpm run start`            | 本番サーバー起動 (`dist/server.js`)                  |
+| `pnpm run lint`             | ESLint 実行                                          |
+| `pnpm run lint:fix`         | ESLint 自動修正                                      |
+| `pnpm run format`           | Prettier 整形                                        |
+| `pnpm run typecheck`        | TypeScript 型チェック                                |
+| `pnpm run test`             | テスト実行                                           |
+| `pnpm run test:router`      | ルーターテスト実行（DB モック）                      |
+| `pnpm run test:coverage`    | カバレッジ付きテスト実行                             |
+| `pnpm run test:watch`       | Vitest watch                                         |
 
 ## テスト
 
 ```bash
-npm run test
+pnpm run test
 ```
 
 ルーターテストのみ（DB はモック。HTTP ルーターとミドルウェアの結合を検証）:
 
 ```bash
-npm run test:router
+pnpm run test:router
 ```
 
 カバレッジ付きテスト:
 
 ```bash
-npm run test:coverage
+pnpm run test:coverage
 ```
 
 ## ディレクトリ構成

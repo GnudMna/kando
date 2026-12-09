@@ -9,23 +9,23 @@
     "start": "node dist/server.js",
     "migrate": "node dist/migrate.js",
     "migrate:dev": "tsx migrate.ts",
-    "migrate:create": "node-pg-migrate create -m migrations -j sql --migration-filename-format utc --template-file-name ../node_modules/node-pg-migrate/templates/migration-template.sql",
+    "migrate:create": "node-pg-migrate create -m migrations -j sql --migration-filename-format utc --template-file-name node_modules/node-pg-migrate/templates/migration-template.sql",
     "migrate:down": "node-pg-migrate down -m migrations -j sql",
-    "build": "npm run build --workspace @kando/types && tsc && npm run openapi:generate",
+    "build": "pnpm --filter @kando/types run build && tsc && pnpm run openapi:generate",
     "openapi:generate": "tsx scripts/generate-openapi.ts",
-    "dev": "npm run build --workspace @kando/types && npm run openapi:generate && tsx watch server.ts",
+    "dev": "pnpm --filter @kando/types run build && pnpm run openapi:generate && tsx watch server.ts",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "typecheck": "tsc --noEmit",
-    "pretest": "npm run build --workspace @kando/types",
+    "pretest": "pnpm --filter @kando/types run build",
     "test": "vitest run",
     "test:router": "vitest run --config vitest.router.config.ts",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@kando/types": "file:../packages/types",
+    "@kando/types": "workspace:*",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
@@ -34,7 +34,8 @@
     "helmet": "^8.3.0",
     "jose": "^6.2.17",
     "node-pg-migrate": "^9.0.0",
-    "pg": "^8.23.1"
+    "pg": "^8.23.1",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

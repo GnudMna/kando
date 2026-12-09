@@ -25,7 +25,7 @@ echo
 # 依存関係をインストール（--install / -i オプション指定時のみ）
 if [ "$INSTALL" = true ]; then
     echo "ワークスペースの依存関係をインストールしています..."
-    npm ci
+    pnpm install --frozen-lockfile
     if [ $? -ne 0 ]; then
         echo "依存関係のインストールに失敗しました"
         exit 1
@@ -35,7 +35,7 @@ fi
 
 # バックエンドの DB マイグレーションを実行
 echo "バックエンドの DB マイグレーションを実行しています..."
-npm --prefix backend run migrate:dev
+pnpm --filter ./backend run migrate:dev
 if [ $? -ne 0 ]; then
     echo "バックエンドの DB マイグレーションに失敗しました"
     exit 1
@@ -44,7 +44,7 @@ echo
 
 # Vite 8 は起動時に依存関係を走査するため、@kando/types の dist が先に必要
 echo "共有型パッケージをビルドしています..."
-npm --workspace @kando/types run build
+pnpm --filter @kando/types run build
 if [ $? -ne 0 ]; then
     echo "共有型パッケージのビルドに失敗しました"
     exit 1
@@ -56,12 +56,12 @@ trap 'kill $BACKEND_PID $FRONTEND_PID 2>/dev/null; exit' INT TERM
 
 # バックエンドを開発モードで起動
 echo "バックエンドAPIを起動しています (Port 3001)..."
-(cd backend && npm run dev) &
+(cd backend && pnpm run dev) &
 BACKEND_PID=$!
 
 # フロントエンドを開発モードで起動
 echo "フロントエンドViteを起動しています (Port 5173)..."
-(cd frontend && npm run dev -- --host) &
+(cd frontend && pnpm run dev --host) &
 FRONTEND_PID=$!
 
 echo

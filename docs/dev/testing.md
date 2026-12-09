@@ -4,14 +4,14 @@
 
 ```bash
 # Linux / macOS
-npm run test
+pnpm run test
 # または
 ./scripts/linux/test.sh
 ```
 
 ```powershell
 # Windows
-npm run test:win
+pnpm run test:win
 # または
 scripts\windows\test.bat
 ```
@@ -20,25 +20,25 @@ scripts\windows\test.bat
 
 ```bash
 # 共有型パッケージ（Zod スキーマ・OpenAPI 生成元）
-npm --workspace @kando/types run test
-npm --workspace @kando/types run test:coverage
+pnpm --filter @kando/types run test
+pnpm --filter @kando/types run test:coverage
 
 # backend（単体テスト: services / middleware 等）
-npm --workspace backend run test
+pnpm --filter ./backend run test
 # backend（ルーターテスト: DB モックで HTTP 結合を検証）
-npm --workspace backend run test:router
-npm --workspace backend run test:coverage
+pnpm --filter ./backend run test:router
+pnpm --filter ./backend run test:coverage
 
 # frontend
-npm --workspace frontend run test
-npm --workspace frontend run test:coverage
+pnpm --filter ./frontend run test
+pnpm --filter ./frontend run test:coverage
 ```
 
 ## E2E テスト（Playwright）
 
 ```bash
-npm run test:e2e:install   # 初回のみ
-npm run test:e2e
+pnpm run test:e2e:install   # 初回のみ
+pnpm run test:e2e
 ```
 
 - Playwright は `scripts/linux/e2e-server.sh` でマイグレーション後に backend（`:3001`）と frontend（`:5173`）を起動してからテストする。PostgreSQL は事前に起動しておく
@@ -48,5 +48,5 @@ npm run test:e2e
 ## CI 用チェック
 
 ```bash
-npm run test:ci
+pnpm run test:ci
 ```

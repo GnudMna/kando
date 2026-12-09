@@ -25,7 +25,7 @@ echo
 # 依存関係をインストール（--install / -i オプション指定時のみ）
 if [ "$INSTALL" = true ]; then
     echo "ワークスペースの依存関係をインストールしています..."
-    npm ci
+    pnpm install --frozen-lockfile
     if [ $? -ne 0 ]; then
         echo "依存関係のインストールに失敗しました"
         exit 1
@@ -35,7 +35,7 @@ fi
 echo
 # 共有型パッケージの Lint
 echo "共有型パッケージの Lint を実行中..."
-npm --workspace @kando/types run lint
+pnpm --filter @kando/types run lint
 if [ $? -ne 0 ]; then
     echo "共有型パッケージの Lint に失敗しました"
     exit 1
@@ -44,7 +44,7 @@ echo
 
 # 共有型パッケージの型チェック
 echo "共有型パッケージの型チェックを実行中..."
-npm --workspace @kando/types run typecheck
+pnpm --filter @kando/types run typecheck
 if [ $? -ne 0 ]; then
     echo "共有型パッケージの型チェックに失敗しました"
     exit 1
@@ -53,7 +53,7 @@ echo
 
 # 共有型パッケージの単体テスト
 echo "共有型パッケージの単体テストを実行中..."
-npm --workspace @kando/types run test
+pnpm --filter @kando/types run test
 if [ $? -ne 0 ]; then
     echo "共有型パッケージの単体テストに失敗しました"
     exit 1
@@ -62,7 +62,7 @@ echo
 
 # 共有型パッケージのカバレッジ
 echo "共有型パッケージのカバレッジを実行中..."
-npm --workspace @kando/types run test:coverage
+pnpm --filter @kando/types run test:coverage
 if [ $? -ne 0 ]; then
     echo "共有型パッケージのカバレッジチェックに失敗しました"
     exit 1
@@ -70,7 +70,7 @@ fi
 echo
 # バックエンドの Lint
 echo "バックエンドの Lint を実行中..."
-npm --prefix backend run lint
+pnpm --filter ./backend run lint
 if [ $? -ne 0 ]; then
     echo "バックエンドの Lint に失敗しました"
     exit 1
@@ -79,7 +79,7 @@ echo
 
 # バックエンドの型チェック
 echo "バックエンドの型チェックを実行中..."
-npm --prefix backend run typecheck
+pnpm --filter ./backend run typecheck
 if [ $? -ne 0 ]; then
     echo "バックエンドの型チェックに失敗しました"
     exit 1
@@ -88,7 +88,7 @@ echo
 
 # バックエンドの単体テスト
 echo "バックエンドの単体テストを実行中..."
-npm --prefix backend test
+pnpm --filter ./backend test
 if [ $? -ne 0 ]; then
     echo "バックエンドの単体テストに失敗しました"
     exit 1
@@ -97,7 +97,7 @@ echo
 
 # バックエンドのルーターテスト（DB モック）
 echo "バックエンドのルーターテストを実行中..."
-npm --prefix backend run test:router
+pnpm --filter ./backend run test:router
 if [ $? -ne 0 ]; then
     echo "バックエンドのルーターテストに失敗しました"
     exit 1
@@ -106,7 +106,7 @@ echo
 
 # バックエンドのカバレッジ
 echo "バックエンドのカバレッジを実行中..."
-npm --prefix backend run test:coverage
+pnpm --filter ./backend run test:coverage
 if [ $? -ne 0 ]; then
     echo "バックエンドのカバレッジチェックに失敗しました"
     exit 1
@@ -115,7 +115,7 @@ echo
 
 # フロントエンドの Lint
 echo "フロントエンドの Lint を実行中..."
-npm --prefix frontend run lint
+pnpm --filter ./frontend run lint
 if [ $? -ne 0 ]; then
     echo "フロントエンドの Lint に失敗しました"
     exit 1
@@ -124,7 +124,7 @@ echo
 
 # フロントエンドの型チェック
 echo "フロントエンドの型チェックを実行中..."
-npm --prefix frontend run typecheck
+pnpm --filter ./frontend run typecheck
 if [ $? -ne 0 ]; then
     echo "フロントエンドの型チェックに失敗しました"
     exit 1
@@ -133,7 +133,7 @@ echo
 
 # フロントエンドの単体テスト
 echo "フロントエンドの単体テストを実行中..."
-npm --prefix frontend test
+pnpm --filter ./frontend test
 if [ $? -ne 0 ]; then
     echo "フロントエンドの単体テストに失敗しました"
     exit 1
@@ -142,7 +142,7 @@ echo
 
 # フロントエンドのカバレッジ
 echo "フロントエンドのカバレッジを実行中..."
-npm --prefix frontend run test:coverage
+pnpm --filter ./frontend run test:coverage
 if [ $? -ne 0 ]; then
     echo "フロントエンドのカバレッジチェックに失敗しました"
     exit 1
@@ -150,4 +150,4 @@ fi
 echo
 
 echo "すべての品質チェックが完了しました"
-echo "E2E テストは npm run test:e2e で別途実行できます"
+echo "E2E テストは pnpm run test:e2e で別途実行できます"

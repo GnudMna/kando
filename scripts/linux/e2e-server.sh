@@ -13,19 +13,19 @@ export E2E_TEST="true"
 export VITE_E2E_TEST="true"
 
 echo "E2E: DB マイグレーションを実行しています..."
-npm --prefix backend run migrate:dev
+pnpm --filter ./backend run migrate:dev
 
 echo "E2E: 共有型パッケージをビルドしています..."
-npm --workspace @kando/types run build
+pnpm --filter @kando/types run build
 
 trap 'kill $BACKEND_PID $FRONTEND_PID 2>/dev/null || true' EXIT INT TERM
 
 echo "E2E: バックエンドを起動しています (port ${PORT})..."
-(cd backend && npm run dev) &
+(cd backend && pnpm run dev) &
 BACKEND_PID=$!
 
 echo "E2E: フロントエンドを起動しています (port 5173)..."
-(cd frontend && npm run dev -- --host --port 5173) &
+(cd frontend && pnpm run dev --host --port 5173) &
 FRONTEND_PID=$!
 
 echo "E2E: サーバーの起動を待機しています..."

@@ -25,7 +25,7 @@ echo
 # 依存関係をインストール（--install / -i オプション指定時のみ）
 if [ "$INSTALL" = true ]; then
     echo "ワークスペースの依存関係をインストールしています..."
-    npm ci
+    pnpm install --frozen-lockfile
     if [ $? -ne 0 ]; then
         echo "依存関係のインストールに失敗しました"
         exit 1
@@ -35,7 +35,7 @@ fi
 echo
 # 共有型パッケージの ESLint 自動修正
 echo "共有型パッケージの ESLint 自動修正を実行中..."
-npm --workspace @kando/types run lint:fix
+pnpm --filter @kando/types run lint:fix
 if [ $? -ne 0 ]; then
     echo "共有型パッケージの ESLint 自動修正に失敗しました"
     exit 1
@@ -44,7 +44,7 @@ echo
 
 # バックエンドの ESLint 自動修正
 echo "バックエンドの ESLint 自動修正を実行中..."
-npm --prefix backend run lint:fix
+pnpm --filter ./backend run lint:fix
 if [ $? -ne 0 ]; then
     echo "バックエンドの ESLint 自動修正に失敗しました"
     exit 1
@@ -53,7 +53,7 @@ echo
 
 # フロントエンドの ESLint 自動修正
 echo "フロントエンドの ESLint 自動修正を実行中..."
-npm --prefix frontend run lint:fix
+pnpm --filter ./frontend run lint:fix
 if [ $? -ne 0 ]; then
     echo "フロントエンドの ESLint 自動修正に失敗しました"
     exit 1
@@ -62,7 +62,7 @@ echo
 
 # バックエンドの Prettier によるコード整形
 echo "バックエンドの Prettier によるコード整形を実行中..."
-npm --prefix backend run format
+pnpm --filter ./backend run format
 if [ $? -ne 0 ]; then
     echo "バックエンドの Prettier によるコード整形に失敗しました"
     exit 1
@@ -71,7 +71,7 @@ echo
 
 # フロントエンドの Prettier によるコード整形
 echo "フロントエンドの Prettier によるコード整形を実行中..."
-npm --prefix frontend run format
+pnpm --filter ./frontend run format
 if [ $? -ne 0 ]; then
     echo "フロントエンドの Prettier によるコード整形に失敗しました"
     exit 1
@@ -80,7 +80,7 @@ fi
 echo
 # 共有型パッケージの Prettier によるコード整形
 echo "共有型パッケージの Prettier によるコード整形を実行中..."
-npm --prefix packages/types run format
+pnpm --filter ./packages/types run format
 if [ $? -ne 0 ]; then
     echo "共有型パッケージの Prettier によるコード整形に失敗しました"
     exit 1

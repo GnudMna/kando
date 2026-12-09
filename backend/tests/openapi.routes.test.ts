@@ -10,7 +10,7 @@ const backendRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 describe("OpenAPI routes", () => {
   beforeAll(() => {
-    execSync("npm run openapi:generate", {
+    execSync("pnpm run openapi:generate", {
       cwd: backendRoot,
       stdio: "pipe",
     });

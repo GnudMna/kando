@@ -5,22 +5,24 @@
 
 # ---- ビルドステージ ----
 FROM node:26-alpine AS backend-build
+RUN npm install -g pnpm@11.13.1
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY backend/package.json ./backend/
 COPY packages/types ./packages/types
-RUN npm ci --workspace backend
+RUN pnpm install --frozen-lockfile --filter "./backend..."
 COPY backend ./backend
-RUN npm --workspace @kando/types run build && npm --workspace backend run build
+RUN pnpm --filter @kando/types run build && pnpm --filter ./backend run build
 
 # ---- 本番ランタイムステージ ----
 FROM node:26-alpine AS backend-runtime
+RUN npm install -g pnpm@11.13.1
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY backend/package.json ./backend/
 COPY packages/types/package.json ./packages/types/
 COPY --from=backend-build /app/packages/types/dist ./packages/types/dist
-RUN npm ci --omit=dev --workspace backend
+RUN pnpm install --frozen-lockfile --prod --filter "./backend..."
 COPY --from=backend-build /app/backend/dist ./backend/dist
 COPY --from=backend-build /app/backend/openapi ./backend/openapi
 COPY backend/migrations ./backend/migrations
@@ -28,7 +30,7 @@ COPY backend/migrations ./backend/migrations
 # root で動かさない。ランタイムはファイルを書き込まないので、読み取り権限だけで足りる
 USER node
 
-# npm --workspace backend run と同じく backend ディレクトリを cwd にする
+# pnpm --filter ./backend run と同じく backend ディレクトリを cwd にする
 WORKDIR /app/backend
 
 EXPOSE 3001

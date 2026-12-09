@@ -30,7 +30,7 @@ Docker Compose との違い: frontend / backend / db の 3 サービス構成で
 ## 前提
 
 - Node.js 26+
-- npm 12+（`packageManager`: npm@12.2.2）
+- pnpm 11+（`packageManager`: pnpm@11.13.1。Node.js 26 は Corepack を同梱しないため `npm install -g pnpm@11.13.1` などで導入）
 - PostgreSQL（Dev Container / Compose 利用時はホストへのインストール不要）
 
 ## 環境変数
@@ -78,14 +78,14 @@ Browser → http://localhost:5173/api/...
 
 ```bash
 # Linux / macOS
-npm run dev
+pnpm run dev
 # または
 ./scripts/linux/dev.sh
 ```
 
 ```powershell
-# Windows（npm run dev は Linux 用スクリプトのため dev:win を使用）
-npm run dev:win
+# Windows（pnpm run dev は Linux 用スクリプトのため dev:win を使用）
+pnpm run dev:win
 # または
 scripts\windows\dev.bat
 ```
@@ -95,44 +95,44 @@ scripts\windows\dev.bat
 ## 手動起動
 
 ```bash
-npm install
-npm --workspace backend run migrate:dev
+pnpm install
+pnpm --filter ./backend run migrate:dev
 ```
 
 別ターミナルで:
 
 ```bash
-npm --workspace backend run dev
+pnpm --filter ./backend run dev
 ```
 
 別ターミナルで:
 
 ```bash
-npm --workspace frontend run dev -- --host
+pnpm --filter ./frontend run dev --host
 ```
 
 ## 開発スクリプト
 
 | スクリプト | 説明 |
 |---|---|
-| `npm run setup` | 依存関係をインストール（`npm install`） |
-| `npm run dev` | 開発サーバー起動（Linux / macOS） |
-| `npm run dev:win` | 開発サーバー起動（Windows） |
-| `npm run build` | frontend と backend をビルド（`@kando/types` も事前にビルド） |
-| `npm run lint` | backend / frontend / `@kando/types` の ESLint を実行 |
-| `npm run lint:fix` | backend / frontend / `@kando/types` の ESLint 自動修正 |
-| `npm run format` | backend / frontend / `@kando/types` の Prettier 整形 |
-| `npm run typecheck` | backend / frontend / `@kando/types` の型チェック |
-| `npm run test` | 品質チェック（Linux / macOS）。lint、型チェック、単体・ルーターテスト、カバレッジ。E2E は含まない |
-| `npm run test:win` | 品質チェック（Windows）。内容は `npm run test` と同じ |
-| `npm run test:coverage` | ルートワークスペースのテストカバレッジを生成 |
-| `npm run test:ci` | CI 向けに compliance/lint/typecheck/test/e2e を実行 |
-| `npm run test:e2e` | Playwright による E2E テストを実行 |
-| `npm run test:e2e:install` | Playwright の Chromium をインストール |
-| `npm run check:licenses` | 本番依存のライセンスチェック（`licensee`） |
-| `npm run check:audit` | 本番依存の脆弱性チェック（`npm audit`、moderate 以上で失敗） |
-| `npm run check:compliance` | `check:licenses` と `check:audit` を続けて実行（Linux / macOS） |
-| `npm run check:compliance:win` | 依存関係のライセンス・監査チェック（Windows） |
+| `pnpm run setup` | 依存関係をインストール（`pnpm install`） |
+| `pnpm run dev` | 開発サーバー起動（Linux / macOS） |
+| `pnpm run dev:win` | 開発サーバー起動（Windows） |
+| `pnpm run build` | frontend と backend をビルド（`@kando/types` も事前にビルド） |
+| `pnpm run lint` | backend / frontend / `@kando/types` の ESLint を実行 |
+| `pnpm run lint:fix` | backend / frontend / `@kando/types` の ESLint 自動修正 |
+| `pnpm run format` | backend / frontend / `@kando/types` の Prettier 整形 |
+| `pnpm run typecheck` | backend / frontend / `@kando/types` の型チェック |
+| `pnpm run test` | 品質チェック（Linux / macOS）。lint、型チェック、単体・ルーターテスト、カバレッジ。E2E は含まない |
+| `pnpm run test:win` | 品質チェック（Windows）。内容は `pnpm run test` と同じ |
+| `pnpm run test:coverage` | ルートワークスペースのテストカバレッジを生成 |
+| `pnpm run test:ci` | CI 向けに compliance/lint/typecheck/test/e2e を実行 |
+| `pnpm run test:e2e` | Playwright による E2E テストを実行 |
+| `pnpm run test:e2e:install` | Playwright の Chromium をインストール |
+| `pnpm run check:licenses` | 本番依存のライセンスチェック（Blue Oak bronze 以上、`scripts/common/check-licenses.mjs`） |
+| `pnpm run check:audit` | 本番依存の脆弱性チェック（`pnpm audit`、moderate 以上で失敗） |
+| `pnpm run check:compliance` | `check:licenses` と `check:audit` を続けて実行（Linux / macOS） |
+| `pnpm run check:compliance:win` | 依存関係のライセンス・監査チェック（Windows） |
 | `./scripts/linux/dev.sh` / `scripts\windows\dev.bat` | 開発起動スクリプト（`migrate:dev` 実行後に backend/frontend を起動） |
 | `./scripts/linux/test.sh` / `scripts\windows\test.bat` | 品質チェック（`@kando/types` / backend / frontend の lint、型チェック、単体・ルーターテスト、カバレッジ） |
 | `./scripts/linux/format.sh` / `scripts\windows\format.bat` | `@kando/types` / backend / frontend の `lint:fix` と `format` を実行 |
