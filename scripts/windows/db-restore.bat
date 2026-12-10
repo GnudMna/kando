@@ -12,21 +12,22 @@ call "%SCRIPT_DIR%..\common\cd-project-root.bat"
 
 if "%~1"=="" (
     echo Usage: %~nx0 ^<backup-file.sql^> [--yes]
-    pause
+    call "%SCRIPT_DIR%..\common\pause-if-interactive.bat"
     exit /b 1
 )
 
 set BACKUP_FILE=%~1
 if not exist "%BACKUP_FILE%" (
     echo Backup file not found: %BACKUP_FILE%
-    pause
+    call "%SCRIPT_DIR%..\common\pause-if-interactive.bat"
     exit /b 1
 )
 
+set DB_RUNNING=
 for /f %%I in ('docker compose ps --status running --services db ^| findstr /r "^db$"') do set DB_RUNNING=%%I
 if not "%DB_RUNNING%"=="db" (
     echo The db service is not running. Start it with: docker compose up -d db
-    pause
+    call "%SCRIPT_DIR%..\common\pause-if-interactive.bat"
     exit /b 1
 )
 
@@ -38,7 +39,7 @@ if /I not "%~2"=="--yes" (
     choice /C YN /M "Continue"
     if errorlevel 2 (
         echo Restore canceled.
-        pause
+        call "%SCRIPT_DIR%..\common\pause-if-interactive.bat"
         exit /b 0
     )
 )
@@ -47,7 +48,7 @@ echo Resetting schema...
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U %POSTGRES_USER% -d %POSTGRES_DB% -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
 if errorlevel 1 (
     echo Failed to reset schema.
-    pause
+    call "%SCRIPT_DIR%..\common\pause-if-interactive.bat"
     exit /b 1
 )
 
@@ -55,9 +56,9 @@ echo Restoring from: %BACKUP_FILE%
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U %POSTGRES_USER% -d %POSTGRES_DB% < "%BACKUP_FILE%"
 if errorlevel 1 (
     echo Restore failed.
-    pause
+    call "%SCRIPT_DIR%..\common\pause-if-interactive.bat"
     exit /b 1
 )
 
 echo Restore completed.
-pause
+call "%SCRIPT_DIR%..\common\pause-if-interactive.bat"

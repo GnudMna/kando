@@ -26,6 +26,7 @@
 - OpenAPI 仕様は `@kando/types` から生成する。パスやスキーマを変えたら `packages/types/src/openapi/__snapshots__/` のスナップショットが変わるので、差分を確認したうえで `pnpm --filter @kando/types run test -u` で更新する。`backend/openapi/openapi.json` は生成物で Git 管理外
 - DB スキーマは既存のマイグレーションを書き換えず、新しいファイルを追加する。追加したら `docs/dev/architecture.md` の `migrations/` の説明も更新する
 - フロントエンドで外部のスクリプト・スタイル・フォントを追加するときは `frontend/nginx.conf` の CSP も更新する
+- `scripts/windows/*.bat` と `scripts/common/*.bat` は ASCII のみで書く (日本語を入れない)。cmd は UTF-8 の bat を `chcp 65001` でも誤読し、コメントや echo の一部をコマンドとして実行する。改行は CRLF (`.gitattributes` で保証)
 - 環境変数を追加・変更するときは `.env.example` と `backend/README.md` の表をそろえる
 - 利用者に影響する変更は `CHANGELOG.md` の `[Unreleased]` に同じコミットで追記する (書き方は同ファイル冒頭)
 - `.env` は読まない・変更しない (`.claude/settings.json` で拒否している)。値の確認が要るときは `.env.example` を見る

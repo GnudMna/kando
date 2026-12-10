@@ -1,60 +1,61 @@
 @echo off
 REM ========================================================================
 REM Script Name : dev.bat
-REM Description : Windows用の開発モード実行スクリプト
+REM Description : Start the dev servers (Windows)
 REM Usage       : dev.bat [--install|-i]
 REM ========================================================================
+REM Note: keep this file ASCII-only. cmd.exe misreads UTF-8 batch files
+REM       (even after chcp 65001) and can run parts of comments as commands.
 
-REM カレントディレクトリをプロジェクトのルートに変更
+setlocal
 set SCRIPT_DIR=%~dp0
 call "%SCRIPT_DIR%..\common\cd-project-root.bat"
 
-REM 引数を解析
 set INSTALL=false
-if "%~1"=="--install" set INSTALL=true
-if "%~1"=="-i" set INSTALL=true
-echo Kandoを開発モードで起動します...
+for %%A in (%*) do (
+    if "%%~A"=="--install" set INSTALL=true
+    if "%%~A"=="-i" set INSTALL=true
+)
+
+echo Starting Kando in development mode...
 echo.
 
-REM 依存関係をインストール（--install / -i オプション指定時のみ）
 if "%INSTALL%"=="true" (
-    echo ワークスペースの依存関係をインストールしています...
+    echo Installing workspace dependencies...
     call pnpm install --frozen-lockfile
     if errorlevel 1 (
-        echo 依存関係のインストールに失敗しました
-        pause
+        echo Failed to install dependencies.
+        call "%SCRIPT_DIR%..\common\pause-if-interactive.bat"
         exit /b 1
     )
     echo.
 )
 
-REM バックエンドの DB マイグレーションを実行
-echo バックエンドの DB マイグレーションを実行しています...
+echo Backend: DB migration...
 call pnpm --filter ./backend run migrate:dev
 if errorlevel 1 (
-    echo バックエンドの DB マイグレーションに失敗しました
-    pause
+    echo Backend: DB migration failed.
+    call "%SCRIPT_DIR%..\common\pause-if-interactive.bat"
     exit /b 1
 )
 echo.
 
-REM Vite 8 は起動時に依存関係を走査するため、@kando/types の dist が先に必要
-echo 共有型パッケージをビルドしています...
+REM Vite 8 scans dependencies at startup, so @kando/types dist is needed first
+
+echo Shared types: build...
 call pnpm --filter @kando/types run build
 if errorlevel 1 (
-    echo 共有型パッケージのビルドに失敗しました
-    pause
+    echo Shared types: build failed.
+    call "%SCRIPT_DIR%..\common\pause-if-interactive.bat"
     exit /b 1
 )
 echo.
 
-REM バックエンドを開発モードで起動
-echo バックエンドAPIを起動しています (Port 3001)...
-start "Kando Backend" cmd /k "cd /d %PROJECT_ROOT%\backend && pnpm run dev"
+echo Starting backend API (port 3001)...
+start "Kando Backend" /d "%PROJECT_ROOT%\backend" cmd /k pnpm run dev
 
-REM フロントエンドを開発モードで起動
-echo フロントエンドViteを起動しています (Port 5173)...
-start "Kando Frontend" cmd /k "cd /d %PROJECT_ROOT%\frontend && pnpm run dev --host"
+echo Starting frontend Vite (port 5173)...
+start "Kando Frontend" /d "%PROJECT_ROOT%\frontend" cmd /k pnpm run dev --host
 
 echo.
-echo 開発サーバーが起動しました。各ウィンドウを閉じるとサーバーが終了します。
+echo Dev servers started. Close each window to stop its server.
