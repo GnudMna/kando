@@ -5,7 +5,7 @@ import type { Queryable } from "./rowsRepository.js";
  * @param client - クエリ実行クライアント
  * @param taskId - 確認対象タスク ID
  * @param userId - 操作ユーザー ID
- * @param options.forUpdate - `true` のとき `FOR UPDATE` で行ロックする
+ * @param options.forUpdate - `true` のとき、タスク行だけを `FOR UPDATE OF t` でロックする(カラム・ロウの行はロックしない)
  * @returns 所有している場合は `true`
  */
 export async function verifyTaskOwnedByUser(
@@ -14,7 +14,7 @@ export async function verifyTaskOwnedByUser(
   userId: number,
   options?: { forUpdate?: boolean },
 ): Promise<boolean> {
-  const lock = options?.forUpdate ? " FOR UPDATE" : "";
+  const lock = options?.forUpdate ? " FOR UPDATE OF t" : "";
   const result = await client.query<{ id: number }>(
     `SELECT t.id FROM tasks t
      JOIN columns c ON c.id = t.column_id
@@ -118,15 +118,18 @@ export function lockTaskOfComment(
  * @param client - クエリ実行クライアント
  * @param memoId - 確認対象メモ ID
  * @param userId - 操作ユーザー ID
+ * @param options.forUpdate - `true` のとき `FOR UPDATE` で行ロックする
  * @returns 所有している場合は `true`
  */
 export async function verifyMemoOwnedByUser(
   client: Queryable,
   memoId: number,
   userId: number,
+  options?: { forUpdate?: boolean },
 ): Promise<boolean> {
+  const lock = options?.forUpdate ? " FOR UPDATE" : "";
   const result = await client.query(
-    "SELECT id FROM memos WHERE id = $1 AND user_id = $2",
+    `SELECT id FROM memos WHERE id = $1 AND user_id = $2${lock}`,
     [memoId, userId],
   );
   return (result.rowCount ?? 0) > 0;

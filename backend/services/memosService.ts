@@ -15,6 +15,7 @@ import {
   verifyMemoOwnedByUser,
   verifyTaskOwnedByUser,
 } from "../repositories/ownershipRepository.js";
+import { withTransaction } from "../transaction.js";
 
 /**
  * ユーザーのメモ一覧を取得する(本文は含まない)。
@@ -113,18 +114,23 @@ export async function linkTaskToMemo(
   taskId: number,
   userId: number,
 ): Promise<MemoWithTasks> {
-  if (!(await verifyMemoOwnedByUser(pool, memoId, userId))) {
-    throw new NotFoundError("Memo not found");
-  }
-  if (!(await verifyTaskOwnedByUser(pool, taskId, userId))) {
-    throw new NotFoundError("Task not found");
-  }
-  await linkMemoTask(pool, taskId, memoId);
-  const memo = await fetchMemoWithTasks(pool, memoId, userId);
-  if (!memo) {
-    throw new NotFoundError("Memo not found");
-  }
-  return memo;
+  // 確認から INSERT までの間にメモ・タスクが削除されて FK 違反(500)にならないよう、
+  // 行ロックを取ったまま同一トランザクションで関連付ける。
+  return withTransaction(async (client) => {
+    const lockOptions = { forUpdate: true };
+    if (!(await verifyMemoOwnedByUser(client, memoId, userId, lockOptions))) {
+      throw new NotFoundError("Memo not found");
+    }
+    if (!(await verifyTaskOwnedByUser(client, taskId, userId, lockOptions))) {
+      throw new NotFoundError("Task not found");
+    }
+    await linkMemoTask(client, taskId, memoId);
+    const memo = await fetchMemoWithTasks(client, memoId, userId);
+    if (!memo) {
+      throw new NotFoundError("Memo not found");
+    }
+    return memo;
+  });
 }
 
 /**

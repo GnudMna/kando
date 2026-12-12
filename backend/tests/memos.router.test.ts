@@ -4,6 +4,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import memosRouter from "../routes/memos.js";
 import { errorHandler } from "../middleware/errorHandler.js";
 import { pool } from "../db.js";
+import {
+  issuedStatements,
+  setupTransactionClient,
+  transactionControls,
+} from "./helpers/transactionClient.js";
 
 vi.mock("../db.js", () => ({
   pool: {
@@ -187,11 +192,16 @@ describe("memos router", () => {
       ...sampleMemo,
       tasks: [{ id: 10, content: "タスク" }],
     };
-    mockedPool.query
-      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 1 }] })
-      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 10 }] })
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [linkedMemo] });
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FROM memos WHERE id")) {
+        return { rowCount: 1, rows: [{ id: 1 }] };
+      }
+      if (sql.includes("FROM tasks t")) {
+        return { rowCount: 1, rows: [{ id: 10 }] };
+      }
+      if (sql.includes("INSERT INTO task_memo_links")) return { rows: [] };
+      return { rows: [linkedMemo] };
+    });
 
     const res = await request(createApp())
       .post("/api/memos/1/tasks")
@@ -199,12 +209,22 @@ describe("memos router", () => {
 
     expect(res.status).toBe(200);
     expect(res.body.tasks).toHaveLength(1);
-    const linkSql = mockedPool.query.mock.calls[2]?.[0] as string;
-    expect(linkSql).toContain("INSERT INTO task_memo_links");
+    const statements = issuedStatements(client);
+    expect(statements[0][0]).toContain("FROM memos");
+    expect(statements[0][0]).toContain("FOR UPDATE");
+    // カラム・ロウの行までロックしない(moveTask とのデッドロック回避)
+    expect(statements[1][0]).toContain("FOR UPDATE OF t");
+    expect(statements[2][0]).toContain("INSERT INTO task_memo_links");
+    expect(transactionControls(client)).toEqual(["BEGIN", "COMMIT"]);
+    expect(client.release).toHaveBeenCalledTimes(1);
+    expect(mockedPool.query).not.toHaveBeenCalled();
   });
 
   it("POST /api/memos/:id/tasks は所有権のないメモを 404 で返す", async () => {
-    mockedPool.query.mockResolvedValueOnce({ rowCount: 0, rows: [] });
+    const client = setupTransactionClient(mockedPool.connect, () => ({
+      rowCount: 0,
+      rows: [],
+    }));
 
     const res = await request(createApp())
       .post("/api/memos/1/tasks")
@@ -212,12 +232,16 @@ describe("memos router", () => {
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: "Memo not found" });
+    expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
   });
 
   it("POST /api/memos/:id/tasks は所有権のないタスクを 404 で返す", async () => {
-    mockedPool.query
-      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 1 }] })
-      .mockResolvedValueOnce({ rowCount: 0, rows: [] });
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FROM memos WHERE id")) {
+        return { rowCount: 1, rows: [{ id: 1 }] };
+      }
+      return { rowCount: 0, rows: [] };
+    });
 
     const res = await request(createApp())
       .post("/api/memos/1/tasks")
@@ -225,6 +249,7 @@ describe("memos router", () => {
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: "Task not found" });
+    expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
   });
 
   it("DELETE /api/memos/:id/tasks/:taskId は関連付けを解除する", async () => {
