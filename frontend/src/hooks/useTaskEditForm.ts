@@ -8,6 +8,7 @@ import type {
 } from "../types";
 import * as api from "../api/boardApi";
 import { fetchTask } from "../api/tasks";
+import { ApiError } from "../api/client";
 import { normalizeDueDateValue } from "../utils/dueDate";
 import { POSITION_GAP } from "../utils/constants";
 import { tempId, isTemp } from "../utils/localId";
@@ -181,10 +182,9 @@ export function useTaskEditForm({
       onTaskUpdated(savedTask);
       onClose("saved");
     } catch (err) {
-      const message = err instanceof Error ? err.message : "";
       setSaveError(
-        message.includes("他の変更が先に保存されています")
-          ? message
+        err instanceof ApiError && err.status === 409
+          ? err.message
           : "保存中にエラーが発生しました。再試行してください。",
       );
     } finally {

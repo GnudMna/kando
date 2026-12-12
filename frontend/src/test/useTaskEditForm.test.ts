@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useTaskEditForm } from "../hooks/useTaskEditForm";
 import * as api from "../api/boardApi";
+import { ApiError } from "../api/client";
 import * as tasksApi from "../api/tasks";
 import * as memosApi from "../api/memos";
 import {
@@ -177,6 +178,35 @@ describe("useTaskEditForm", () => {
       "保存中にエラーが発生しました。再試行してください。",
     );
     expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("409 の ApiError はサーバーのメッセージを saveError に表示する", async () => {
+    vi.mocked(api.saveTaskSnapshot).mockRejectedValue(
+      new ApiError("サーバー側の任意の競合メッセージ", 409),
+    );
+
+    const { result } = renderForm();
+    await act(async () => {
+      await result.current.saveAndClose();
+    });
+
+    expect(result.current.saveError).toBe("サーバー側の任意の競合メッセージ");
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("409 以外の ApiError は文言が競合風でも汎用メッセージにする", async () => {
+    vi.mocked(api.saveTaskSnapshot).mockRejectedValue(
+      new ApiError("他の変更が先に保存されています", 500),
+    );
+
+    const { result } = renderForm();
+    await act(async () => {
+      await result.current.saveAndClose();
+    });
+
+    expect(result.current.saveError).toBe(
+      "保存中にエラーが発生しました。再試行してください。",
+    );
   });
 
   it("addSubtask がローカル状態にサブタスクを追加する", () => {

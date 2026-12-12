@@ -336,6 +336,19 @@ describe("boardApi", () => {
     await expect(api.logout()).rejects.toThrow("ログアウトに失敗しました");
   });
 
+  it("logout の失敗は HTTP ステータスを持つ ApiError で reject される", async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: false,
+      status: 500,
+      json: async () => ({}),
+    });
+
+    await expect(api.logout()).rejects.toMatchObject({
+      name: "ApiError",
+      status: 500,
+    });
+  });
+
   it("fetchMemos returns memo list", async () => {
     const memos = [{ id: 1, title: "メモ", content: "本文", tasks: [] }];
     respondWithJson(fetchMock, memos);

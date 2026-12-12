@@ -1,6 +1,21 @@
 /** バックエンド API のベース URL(`VITE_API_URL` で上書き可能)。 */
 export const API_URL = import.meta.env.VITE_API_URL ?? "/api";
 
+/** API が非 2xx を返したときに投げるエラー。HTTP ステータスで分岐できるようにする。 */
+export class ApiError extends Error {
+  /**
+   * @param message - サーバーが返したエラーメッセージ
+   * @param status - HTTP ステータスコード
+   */
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
+
 /**
  * バックエンド API クライアント。
  * - 認証は HttpOnly Cookie で行う(トークンを JS で保持しない)
@@ -34,7 +49,7 @@ class ApiClient {
         this.onUnauthorized();
       }
       const body = await res.json().catch(() => ({}));
-      throw new Error(body?.error ?? `HTTP ${res.status}`);
+      throw new ApiError(body?.error ?? `HTTP ${res.status}`, res.status);
     }
     // 204 No Content など本文なしのレスポンスは JSON パースしない
     if (res.status === 204 || res.status === 205) {
@@ -68,7 +83,7 @@ class ApiClient {
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(body?.error ?? `HTTP ${res.status}`);
+      throw new ApiError(body?.error ?? `HTTP ${res.status}`, res.status);
     }
     return body as T;
   }
