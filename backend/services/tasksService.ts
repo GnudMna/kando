@@ -19,6 +19,9 @@ import {
   updateTaskPositions,
 } from "../repositories/tasksRepository.js";
 
+/** moveTask が移動元カラムのずれを検出したときに、ロックをやり直す最大回数。 */
+const MOVE_LOCK_MAX_ATTEMPTS = 3;
+
 /**
  * タスクを作成する。カラムの所有権を確認してから INSERT する。
  * @param column_id - タスクを追加するカラム ID
@@ -338,30 +341,51 @@ export async function moveTask(
   const client = await pool.connect();
   try {
     await client.query("BEGIN");
-    const destCheck = await client.query<{ id: number }>(
-      `SELECT c.id FROM columns c
-       JOIN rows r ON r.id = c.row_id
-       WHERE c.id = $1 AND r.user_id = $2`,
-      [column_id, userId],
-    );
-    if (!destCheck.rows[0]) {
-      throw new NotFoundError("Column not found");
-    }
-    const source = await client.query<{ column_id: number }>(
-      `SELECT t.column_id FROM tasks t
-       JOIN columns c ON c.id = t.column_id
-       JOIN rows r ON r.id = c.row_id
-       WHERE t.id = $1 AND r.user_id = $2`,
-      [id, userId],
-    );
-    if (!source.rows[0]) {
-      throw new NotFoundError("Task not found");
-    }
+    // 移動元カラムはロック前に読むため、読んだ後に別リクエストがタスクを
+    // 動かすとロック対象とずれる。ロック後に所属を再確認し、ずれたら
+    // ロックを解放して最初からやり直す(ロック順序 = ID 順を崩さないため)。
+    // 移動先の所有確認も、やり直しのたびに行う。
+    let locked: Awaited<ReturnType<typeof lockTasksInColumns>>;
+    for (let attempt = 0; ; attempt++) {
+      const destCheck = await client.query<{ id: number }>(
+        `SELECT c.id FROM columns c
+         JOIN rows r ON r.id = c.row_id
+         WHERE c.id = $1 AND r.user_id = $2`,
+        [column_id, userId],
+      );
+      if (!destCheck.rows[0]) {
+        throw new NotFoundError("Column not found");
+      }
+      const source = await client.query<{ column_id: number }>(
+        `SELECT t.column_id FROM tasks t
+         JOIN columns c ON c.id = t.column_id
+         JOIN rows r ON r.id = c.row_id
+         WHERE t.id = $1 AND r.user_id = $2`,
+        [id, userId],
+      );
+      if (!source.rows[0]) {
+        throw new NotFoundError("Task not found");
+      }
+      const sourceColumnId = source.rows[0].column_id;
 
-    const locked = await lockTasksInColumns(client, [
-      source.rows[0].column_id,
-      column_id,
-    ]);
+      const candidate = await lockTasksInColumns(client, [
+        sourceColumnId,
+        column_id,
+      ]);
+      // ロック待ちの間に移動元・移動先以外のカラムへ動かされると、
+      // タスクは candidate に含まれない。この場合も再読込してやり直す
+      // (削除されていれば次の読み込みで 404 になる)。
+      const current = candidate.find((task) => task.id === id);
+      if (current && current.column_id === sourceColumnId) {
+        locked = candidate;
+        break;
+      }
+      if (attempt + 1 >= MOVE_LOCK_MAX_ATTEMPTS) {
+        throw new Error("Failed to lock task source column");
+      }
+      await client.query("ROLLBACK");
+      await client.query("BEGIN");
+    }
     const placed = assignPosition(
       locked.filter((task) => task.column_id === column_id),
       id,

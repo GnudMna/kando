@@ -259,6 +259,94 @@ describe("tasksService", () => {
       ]);
     });
 
+    it("ロック前後で移動元カラムがずれたらロックをやり直す", async () => {
+      const client = createMockClient();
+      mockedPool.connect.mockResolvedValueOnce(client);
+      const moved = { ...baseTask, column_id: 11, position: 2000 };
+      const sourceColumns = [10, 12];
+      client.query.mockImplementation(async (sql: unknown) => {
+        const statement = String(sql);
+        if (
+          statement === "BEGIN" ||
+          statement === "COMMIT" ||
+          statement === "ROLLBACK"
+        )
+          return { rows: [] };
+        if (statement.includes("SELECT c.id")) return { rows: [{ id: 11 }] };
+        if (statement.includes("SELECT t.column_id")) {
+          return { rows: [{ column_id: sourceColumns.shift() }] };
+        }
+        if (statement.startsWith("UPDATE tasks SET column_id")) {
+          return { rows: [moved] };
+        }
+        return { rows: [] };
+      });
+      // 1 回目: 読んだ後に移動元・移動先以外のカラム (12) へ動かされ、
+      // ロック対象の行にタスクが含まれない。2 回目: 読み直した 12 で取得できる
+      vi.mocked(repository.lockTasksInColumns)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: 1, column_id: 12, position: 1000 }]);
+
+      const result = await service.moveTask(1, 11, 2000, 99);
+
+      expect(result.task).toEqual(moved);
+      expect(repository.lockTasksInColumns).toHaveBeenNthCalledWith(
+        1,
+        client,
+        [10, 11],
+      );
+      expect(repository.lockTasksInColumns).toHaveBeenNthCalledWith(
+        2,
+        client,
+        [12, 11],
+      );
+      expect(client.query).toHaveBeenCalledWith("ROLLBACK");
+    });
+
+    it("移動元がずれ続けたら上限でロック失敗として扱う", async () => {
+      const client = createMockClient();
+      mockedPool.connect.mockResolvedValueOnce(client);
+      client.query.mockImplementation(async (sql: unknown) => {
+        const statement = String(sql);
+        if (statement.includes("SELECT c.id")) return { rows: [{ id: 11 }] };
+        if (statement.includes("SELECT t.column_id")) {
+          return { rows: [{ column_id: 10 }] };
+        }
+        return { rows: [] };
+      });
+      // 毎回タスクが含まれない。Once で消費し、他のテストへ戻り値を残さない
+      vi.mocked(repository.lockTasksInColumns)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
+
+      await expect(service.moveTask(1, 11, 2000, 99)).rejects.toThrow(
+        "Failed to lock task source column",
+      );
+      expect(repository.lockTasksInColumns).toHaveBeenCalledTimes(3);
+    });
+
+    it("やり直し中に移動先カラムが消えたら NotFoundError を投げる", async () => {
+      const client = createMockClient();
+      mockedPool.connect.mockResolvedValueOnce(client);
+      const destRows = [[{ id: 11 }], []];
+      client.query.mockImplementation(async (sql: unknown) => {
+        const statement = String(sql);
+        if (statement.includes("SELECT c.id")) {
+          return { rows: destRows.shift() ?? [] };
+        }
+        if (statement.includes("SELECT t.column_id")) {
+          return { rows: [{ column_id: 10 }] };
+        }
+        return { rows: [] };
+      });
+      vi.mocked(repository.lockTasksInColumns).mockResolvedValueOnce([]);
+
+      await expect(service.moveTask(1, 11, 2000, 99)).rejects.toThrow(
+        NotFoundError,
+      );
+    });
+
     it("移動先カラムが無い場合 NotFoundError を投げる", async () => {
       const client = createMockClient();
       mockedPool.connect.mockResolvedValueOnce(client);
