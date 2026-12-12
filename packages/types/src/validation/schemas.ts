@@ -66,29 +66,7 @@ export const moveColumnBodySchema = z.object({
 /** タスク部分更新リクエストボディ */
 export const updateTaskBodySchema = z.object({
   content: optionalNonEmptyString("content", 2000),
-  due_date: z
-    .union([
-      z
-        .string({
-          error: () => "'due_date' must be a string",
-        })
-        .superRefine((value, ctx) => {
-          if (value.trim().length === 0) {
-            ctx.addIssue({
-              code: "custom",
-              message: "'due_date' must not be empty",
-            });
-          }
-          if (value.length > 10) {
-            ctx.addIssue({
-              code: "custom",
-              message: "'due_date' must be 10 characters or fewer",
-            });
-          }
-        }),
-      z.null(),
-    ])
-    .optional(),
+  due_date: optionalDueDateField("due_date"),
   completed: optionalBooleanField("completed"),
 });
 
@@ -238,12 +216,7 @@ function ensureNoDuplicateIds(
 export const taskSnapshotBodySchema = z
   .object({
     content: requiredString("content", 2000),
-    due_date: z.union([
-      z.string({
-        error: () => "'due_date' must be a string or null",
-      }),
-      z.null(),
-    ]),
+    due_date: optionalDueDateField("due_date").unwrap(),
     completed: z
       .boolean({
         error: () => "'completed' must be a boolean",
@@ -277,25 +250,7 @@ export const createTaskBodySchema = z
   .object({
     column_id: idField("column_id"),
     content: requiredString("content", 2000),
-    due_date: z
-      .string({
-        error: () => "'due_date' must be a string",
-      })
-      .superRefine((value, ctx) => {
-        if (value.trim().length === 0) {
-          ctx.addIssue({
-            code: "custom",
-            message: "'due_date' must not be empty",
-          });
-        }
-        if (value.length > 10) {
-          ctx.addIssue({
-            code: "custom",
-            message: "'due_date' must be 10 characters or fewer",
-          });
-        }
-      })
-      .optional(),
+    due_date: optionalDueDateField("due_date"),
     position: positiveNumberField("position"),
     completed: z
       .boolean({

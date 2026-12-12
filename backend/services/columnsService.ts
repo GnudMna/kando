@@ -1,4 +1,5 @@
 import { pool } from "../db.js";
+import { withTransaction } from "../transaction.js";
 import type { DbColumn } from "../types.js";
 import type { PositionSlot } from "../positionSlot.js";
 import {
@@ -22,28 +23,9 @@ export async function createColumn(
   row_id: number,
   userId: number,
 ): Promise<{ column: DbColumn; rebalanced: PositionSlot[] } | null> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const created = await createColumnQuery(
-      client,
-      title,
-      position,
-      row_id,
-      userId,
-    );
-    await client.query("COMMIT");
-    return created;
-  } catch (err) {
-    try {
-      await client.query("ROLLBACK");
-    } catch (rollbackErr) {
-      console.error("Rollback failed:", rollbackErr);
-    }
-    throw err;
-  } finally {
-    client.release();
-  }
+  return withTransaction((client) =>
+    createColumnQuery(client, title, position, row_id, userId),
+  );
 }
 
 /**
@@ -73,22 +55,9 @@ export async function moveColumn(
   position: number,
   userId: number,
 ): Promise<{ column: DbColumn; rebalanced: PositionSlot[] } | null> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-    const moved = await moveColumnQuery(client, id, position, userId);
-    await client.query("COMMIT");
-    return moved;
-  } catch (err) {
-    try {
-      await client.query("ROLLBACK");
-    } catch (rollbackErr) {
-      console.error("Rollback failed:", rollbackErr);
-    }
-    throw err;
-  } finally {
-    client.release();
-  }
+  return withTransaction((client) =>
+    moveColumnQuery(client, id, position, userId),
+  );
 }
 
 /**

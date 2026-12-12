@@ -1,5 +1,6 @@
 import type { Pool, PoolClient } from "pg";
 import { pool } from "../db.js";
+import { withTransaction } from "../transaction.js";
 import type { DbTask, Task, TaskSnapshotPayload } from "@kando/types";
 import { ConflictError, HttpError, NotFoundError } from "../errors.js";
 import {
@@ -42,9 +43,7 @@ export async function createTask(
   userId: number,
   snapshot?: Omit<SnapshotContent, "content" | "due_date">,
 ): Promise<{ task: Task; rebalanced: PositionSlot[] }> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
+  return withTransaction(async (client) => {
     const colCheck = await client.query<{ id: number }>(
       `SELECT c.id FROM columns c
        JOIN rows r ON r.id = c.row_id
@@ -72,18 +71,8 @@ export async function createTask(
           due_date,
         )
       : created;
-    await client.query("COMMIT");
     return { task, rebalanced: placed.rebalance };
-  } catch (err) {
-    try {
-      await client.query("ROLLBACK");
-    } catch (rollbackErr) {
-      console.error("Rollback failed:", rollbackErr);
-    }
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 type TaskPatch = {
@@ -286,10 +275,7 @@ export async function saveTaskSnapshot(
   due_date: string | null,
   userId: number,
 ): Promise<Task> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-
+  return withTransaction(async (client) => {
     const taskLockResult = await client.query<{ id: number; revision: number }>(
       `SELECT t.id, t.revision FROM tasks t
        JOIN columns c ON c.id = t.column_id
@@ -309,18 +295,8 @@ export async function saveTaskSnapshot(
 
     const savedTask = await applyTaskSnapshot(client, id, payload, due_date);
 
-    await client.query("COMMIT");
     return savedTask;
-  } catch (err) {
-    try {
-      await client.query("ROLLBACK");
-    } catch (rollbackErr) {
-      console.error("Rollback failed:", rollbackErr);
-    }
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 /**
@@ -338,9 +314,7 @@ export async function moveTask(
   position: number,
   userId: number,
 ): Promise<{ task: Task; rebalanced: PositionSlot[] }> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
+  return withTransaction(async (client) => {
     // 移動元カラムはロック前に読むため、読んだ後に別リクエストがタスクを
     // 動かすとロック対象とずれる。ロック後に所属を再確認し、ずれたら
     // ロックを解放して最初からやり直す(ロック順序 = ID 順を崩さないため)。
@@ -401,18 +375,8 @@ export async function moveTask(
     if (!result.rows[0]) {
       throw new NotFoundError("Task not found");
     }
-    await client.query("COMMIT");
     return { task: result.rows[0] as Task, rebalanced: placed.rebalance };
-  } catch (err) {
-    try {
-      await client.query("ROLLBACK");
-    } catch (rollbackErr) {
-      console.error("Rollback failed:", rollbackErr);
-    }
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 /** タスク本文の最大文字数(`taskSnapshotBodySchema` と同じ値)。 */
@@ -442,10 +406,7 @@ function buildCopyContent(content: string): string {
  * @throws NotFoundError タスクがユーザーのものでない場合
  */
 export async function copyTask(id: number, userId: number): Promise<Task> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
-
+  return withTransaction(async (client) => {
     const ownerCheck = await client.query<{ column_id: number }>(
       `SELECT t.column_id FROM tasks t
        JOIN columns c ON c.id = t.column_id
@@ -536,18 +497,8 @@ export async function copyTask(id: number, userId: number): Promise<Task> {
     }
 
     const copied = await fetchTaskSnapshot(client, newTask.id);
-    await client.query("COMMIT");
     return copied!;
-  } catch (err) {
-    try {
-      await client.query("ROLLBACK");
-    } catch (rollbackErr) {
-      console.error("Rollback failed:", rollbackErr);
-    }
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 /**

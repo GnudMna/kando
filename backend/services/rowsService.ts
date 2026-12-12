@@ -1,4 +1,5 @@
 import { pool } from "../db.js";
+import { withTransaction } from "../transaction.js";
 import type { DbColumn, DbRow, Row } from "../types.js";
 import {
   deleteRow as deleteRowQuery,
@@ -38,9 +39,7 @@ export async function createRowWithDefaultColumns(
   position: number,
   userId: number,
 ): Promise<Row> {
-  const client = await pool.connect();
-  try {
-    await client.query("BEGIN");
+  return withTransaction(async (client) => {
     const row = await insertRow(client, title, position, userId);
     const columns: DbColumn[] = [];
 
@@ -51,22 +50,11 @@ export async function createRowWithDefaultColumns(
       );
     }
 
-    await client.query("COMMIT");
-
     return {
       ...row,
       columns: columns.map((column) => ({ ...column, tasks: [] })),
     };
-  } catch (err) {
-    try {
-      await client.query("ROLLBACK");
-    } catch (rollbackErr) {
-      console.error("Rollback failed:", rollbackErr);
-    }
-    throw err;
-  } finally {
-    client.release();
-  }
+  });
 }
 
 /**

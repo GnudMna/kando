@@ -2,6 +2,8 @@ import { Router } from "express";
 import { jwtVerify, type JWTPayload } from "jose";
 import bcrypt from "bcryptjs";
 import { pool } from "../db.js";
+import { withTransaction } from "../transaction.js";
+import { HttpError, ConflictError } from "../errors.js";
 import { validateBody } from "../middleware/validate.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
 import { loginBodySchema, registerBodySchema } from "@kando/types/validation";
@@ -87,9 +89,7 @@ router.post(
     };
 
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-    const client = await pool.connect();
-    try {
-      await client.query("BEGIN");
+    const userId = await withTransaction(async (client) => {
       // 同時の初回登録を直列化し、二人目が孤立行を受け取らないようにする
       await client.query("LOCK TABLE users IN EXCLUSIVE MODE");
 
@@ -97,20 +97,19 @@ router.post(
         "SELECT COUNT(*) FROM users",
       );
       if (parseInt(countResult.rows[0].count, 10) > 0) {
-        await client.query("ROLLBACK");
-        res
-          .status(403)
-          .json({ error: "ユーザー登録は初回セットアップ時のみ可能です" });
-        return;
+        throw new HttpError(
+          403,
+          "ユーザー登録は初回セットアップ時のみ可能です",
+        );
       }
 
-      let userId: number;
+      let createdUserId: number;
       try {
         const userResult = await client.query<{ id: number }>(
           "INSERT INTO users (username, password_hash) VALUES ($1, $2) RETURNING id",
           [username, passwordHash],
         );
-        userId = userResult.rows[0].id;
+        createdUserId = userResult.rows[0].id;
       } catch (err: unknown) {
         // ユニーク制約違反(重複ユーザー名)
         if (
@@ -119,34 +118,20 @@ router.post(
           "code" in err &&
           (err as { code: unknown }).code === "23505"
         ) {
-          await client.query("ROLLBACK");
-          res
-            .status(409)
-            .json({ error: "このユーザー名は既に使用されています" });
-          return;
+          throw new ConflictError("このユーザー名は既に使用されています");
         }
         throw err;
       }
 
       // 初回ユーザーにだけ、セットアップ前の所有者なし行を渡す
       await client.query("UPDATE rows SET user_id = $1 WHERE user_id IS NULL", [
-        userId,
+        createdUserId,
       ]);
+      return createdUserId;
+    });
 
-      await client.query("COMMIT");
-
-      await signAndSetCookie(res, userId, 0);
-      res.status(201).json({ ok: true });
-    } catch (err) {
-      try {
-        await client.query("ROLLBACK");
-      } catch (rollbackErr) {
-        console.error("Rollback failed:", rollbackErr);
-      }
-      throw err;
-    } finally {
-      client.release();
-    }
+    await signAndSetCookie(res, userId, 0);
+    res.status(201).json({ ok: true });
   }),
 );
 

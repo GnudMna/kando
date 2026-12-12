@@ -183,7 +183,9 @@ describe("createTaskBodySchema", () => {
     });
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(formatZodError(result.error)).toBe("'due_date' must not be empty");
+      expect(formatZodError(result.error)).toBe(
+        "'due_date' must be in YYYY-MM-DD format",
+      );
     }
   });
 
@@ -195,7 +197,7 @@ describe("createTaskBodySchema", () => {
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(formatZodError(result.error)).toBe(
-        "'due_date' must be 10 characters or fewer",
+        "'due_date' must be in YYYY-MM-DD format",
       );
     }
   });
