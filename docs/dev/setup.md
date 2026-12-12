@@ -13,7 +13,7 @@
 `.devcontainer/` を使うと、`app`（Node.js 26）と `db`（PostgreSQL 18）が起動する開発用コンテナ内で作業できます。
 
 1. エディタで「**Dev Containers: Reopen in Container**」を実行
-2. `postCreateCommand` により依存関係のインストールと共有型パッケージのビルドが行われる
+2. `postCreateCommand` により、`packageManager` と同じバージョンの pnpm の導入、`pnpm install --frozen-lockfile`、共有型パッケージのビルドが行われる（`pnpm-lock.yaml` が `package.json` と食い違うと失敗する）
 3. ターミナルで `./scripts/linux/dev.sh` または[手動起動](#手動起動)を実行
 
 転送される主なポート:
@@ -22,8 +22,18 @@
 |---|---|
 | `5173` | フロントエンド（Vite 開発サーバー） |
 | `3001` | バックエンド API |
-| `5432` | PostgreSQL |
 | `8080` | Nginx（Compose 本番構成を別途起動した場合） |
+
+PostgreSQL は転送しない。`app` コンテナからはホスト名 `db`（`db:5432`）で接続する。
+
+### worktree での利用
+
+- コンテナと DB（名前付きボリューム `pgdata`）は worktree ごとに分かれる。起動前にホストで `.devcontainer/init.mjs` が `.devcontainer/.env`（Git 管理外）に `COMPOSE_PROJECT_NAME` を書き、フォルダ名が日本語でも ASCII の名前になる
+- ホストに Node.js が無い場合は `.env` が作られず、プロジェクト名は固定の `kando-devcontainer` になる。この場合はコンテナと DB が worktree 間で共有され、複数の worktree で同時に起動すると衝突する
+- pnpm のストアは名前付きボリューム `kando-pnpm-store` に置き、全 worktree で共有する。`node_modules` は別のファイルシステムになるため、ハードリンクではなくコピーになる
+- `.devcontainer/.env` を自分で作った場合は上書きされない。その場合は `COMPOSE_PROJECT_NAME=<worktree ごとに別の ASCII の名前>` を自分で書く（書かないと固定名になり、コンテナと DB が worktree 間で共有される）
+- `postCreateCommand` は pnpm ストアの所有者を直すために `sudo` を使う。`app` のイメージを `sudo` の無いものに変えると、コンテナの作成に失敗する
+- 以前の `../pgdata`（バインドマウント）のデータは引き継がれない。必要なら移行前に `pg_dump` で退避する
 
 Docker Compose との違い: frontend / backend / db の 3 サービス構成ではなく、**開発用 app コンテナ + db** の 2 サービスです。Nginx による静的配信は含まれません。
 

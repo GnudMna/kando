@@ -1,25 +1,29 @@
-# プロジェクト名を固定する。未指定だと Dev Containers がフォルダ名から作り、
-# 日本語などの名前では先頭が `_` の不正な名前 (`_devcontainer`) になって起動に失敗する
-name: kando-devcontainer
+# プロジェクト名は initializeCommand が生成する .devcontainer/.env の COMPOSE_PROJECT_NAME で決まり、
+# worktree ごとにコンテナ・DB が分かれる (フォルダ名が日本語でも ASCII の名前になる)。
+# .env が無い (ホストに Node.js が無い) 場合は固定名になり、worktree 間でコンテナ・DB を共有する。
+# フォルダ名由来の既定名は、日本語などの名前で先頭が `_` の不正な名前 (`_devcontainer`) になり
+# 起動に失敗するため使わない
+name: ${COMPOSE_PROJECT_NAME:-kando-devcontainer}
 
 services:
   app:
     image: mcr.microsoft.com/devcontainers/javascript-node:26
     volumes:
       - ..:/workspace:cached
+      # pnpm のストアを Docker の名前付きボリュームに置き、全 worktree で共有して再ダウンロードを避ける
+      - pnpm-store:/pnpm-store
     command: sleep infinity
     environment:
+      - pnpm_config_store_dir=/pnpm-store
       - DATABASE_URL=postgres://${POSTGRES_USER:-kando_user}:${POSTGRES_PASSWORD:-kando_password}@db:5432/${POSTGRES_DB:-kanban_db}
       - AUTH_SECRET=${AUTH_SECRET:-dev-only-secret-change-in-production}
       - TZ=Asia/Tokyo
     depends_on:
       db:
         condition: service_healthy
-    restart: unless-stopped
 
   db:
     image: postgres:18-alpine
-    restart: unless-stopped
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-kando_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kando_password}
@@ -27,10 +31,17 @@ services:
       PGDATA: /var/lib/postgresql/data/pgdata
       TZ: Asia/Tokyo
     volumes:
-      - ../pgdata:/var/lib/postgresql/data/pgdata
+      # プロジェクト名ごとに分かれる名前付きボリューム (worktree ごとに別の DB になる)
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kando_user} -d ${POSTGRES_DB:-kanban_db}"]
       interval: 5s
       timeout: 5s
       retries: 10
       start_period: 10s
+
+volumes:
+  pgdata:
+  # プロジェクト名に依らない固定名にして、全 worktree で共有する
+  pnpm-store:
+    name: kando-pnpm-store
