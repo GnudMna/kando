@@ -91,9 +91,8 @@ export function useTaskEditForm({
     null,
   );
   const linkedMemoIds = linkedOverride ?? initialLinkedMemoIds;
-  const setLinkedMemoIds = (
-    updater: (prev: Set<number>) => Set<number>,
-  ) => setLinkedOverride((prev) => updater(prev ?? initialLinkedMemoIds));
+  const setLinkedMemoIds = (updater: (prev: Set<number>) => Set<number>) =>
+    setLinkedOverride((prev) => updater(prev ?? initialLinkedMemoIds));
   const [showMemoPicker, setShowMemoPicker] = useState(false);
 
   useEffect(() => {
@@ -145,6 +144,8 @@ export function useTaskEditForm({
         subtasks: final.subtasks.map((subtask) => ({
           id: isTemp(subtask.id) ? undefined : subtask.id,
           content: subtask.content,
+          due_date: normalizeDueDateValue(subtask.due_date ?? null),
+          completed: subtask.completed ?? false,
           checklists: subtask.checklists.map((checklist) => ({
             id: isTemp(checklist.id) ? undefined : checklist.id,
             content: checklist.content,
@@ -174,7 +175,8 @@ export function useTaskEditForm({
         savedTask = await api.saveTaskSnapshot(task.id, payload);
         // タスクは保存済みのため、紐付け失敗は保存失敗にせず通知のみ行う
         const failed = await syncTaskLinks(savedTask.id, { link, unlink });
-        if (failed) reportError("関連メモの紐付けに失敗しました", failed.reason);
+        if (failed)
+          reportError("関連メモの紐付けに失敗しました", failed.reason);
       }
       onTaskUpdated(savedTask);
       onClose("saved");
@@ -196,11 +198,43 @@ export function useTaskEditForm({
       id: tempId(),
       task_id: task.id,
       content: newSubtaskContent,
+      due_date: null,
+      completed: false,
       checklists: [],
     };
     setLocalTask((prev) => ({ ...prev, subtasks: [...prev.subtasks, newSub] }));
     setNewSubtaskContent("");
     setAddingSubtask(false);
+  };
+
+  /**
+   * サブタスクの期限をローカル状態で変更する。保存はモーダルの一括保存で行う。
+   * @param subtaskId - 対象サブタスク ID
+   * @param dueDate - 新しい期限日。空文字・`null` は期限解除
+   */
+  const setSubtaskDueDate = (
+    subtaskId: number | TempId,
+    dueDate: string | null,
+  ) => {
+    setLocalTask((prev) => ({
+      ...prev,
+      subtasks: prev.subtasks.map((s) =>
+        s.id === subtaskId ? { ...s, due_date: dueDate || null } : s,
+      ),
+    }));
+  };
+
+  /**
+   * サブタスクの完了状態をローカル状態で切り替える。保存はモーダルの一括保存で行う。
+   * @param subtaskId - 対象サブタスク ID
+   */
+  const toggleSubtaskCompleted = (subtaskId: number | TempId) => {
+    setLocalTask((prev) => ({
+      ...prev,
+      subtasks: prev.subtasks.map((s) =>
+        s.id === subtaskId ? { ...s, completed: !s.completed } : s,
+      ),
+    }));
   };
 
   const saveSubtaskEdit = (subtaskId: number | TempId) => {
@@ -377,6 +411,8 @@ export function useTaskEditForm({
     saveAndClose,
     addSubtask,
     saveSubtaskEdit,
+    setSubtaskDueDate,
+    toggleSubtaskCompleted,
     removeSubtask,
     addChecklistItem,
     moveChecklistItem,

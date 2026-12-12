@@ -355,6 +355,8 @@ export async function fetchTaskSnapshot(
              'id', s.id,
              'task_id', s.task_id,
              'content', s.content,
+             'due_date', s.due_date::text,
+             'completed', s.completed,
              'checklists', COALESCE(sc.checklists, '[]'::json)
            ) ORDER BY s.id ASC
          ) AS subtasks

@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   boardQuerySchema,
   createChecklistItemBodySchema,
+  createSubtaskBodySchema,
   createTaskBodySchema,
   formatZodError,
   loginBodySchema,
   PASSWORD_MIN_LENGTH_MESSAGE,
   registerBodySchema,
   taskSnapshotBodySchema,
+  updateSubtaskBodySchema,
   updateTaskBodySchema,
 } from "./index.js";
 
@@ -290,5 +292,93 @@ describe("taskSnapshotBodySchema", () => {
         "Duplicate 'subtasks[0].checklists.id': 5",
       );
     }
+  });
+});
+
+describe("サブタスクの期限", () => {
+  /**
+   * パース失敗時のエラーメッセージを返す。
+   * @param result - safeParse の結果
+   * @returns エラーメッセージ。成功時は `null`
+   */
+  const errorOf = (
+    result: ReturnType<typeof updateSubtaskBodySchema.safeParse>,
+  ): string | null => (result.success ? null : formatZodError(result.error));
+
+  it("作成時に期限を指定できる", () => {
+    const result = createSubtaskBodySchema.safeParse({
+      task_id: 1,
+      content: "サブタスク",
+      due_date: "2026-12-31",
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("作成時の期限は省略できる", () => {
+    expect(
+      createSubtaskBodySchema.safeParse({ task_id: 1, content: "サブタスク" })
+        .success,
+    ).toBe(true);
+  });
+
+  it("期限だけの更新と null での解除を受け入れる", () => {
+    expect(
+      updateSubtaskBodySchema.safeParse({ due_date: "2026-01-15" }).success,
+    ).toBe(true);
+    expect(updateSubtaskBodySchema.safeParse({ due_date: null }).success).toBe(
+      true,
+    );
+  });
+
+  it("更新項目が無ければ拒否する", () => {
+    expect(errorOf(updateSubtaskBodySchema.safeParse({}))).toBe(
+      "At least one of 'content', 'due_date', or 'completed' is required",
+    );
+  });
+
+  it.each(["2026/01/15", "2026-1-5", "2026-02-30", "", "2026-01-15T00:00:00Z"])(
+    "不正な期限 %j を拒否する",
+    (dueDate) => {
+      expect(
+        errorOf(updateSubtaskBodySchema.safeParse({ due_date: dueDate })),
+      ).toBe("'due_date' must be in YYYY-MM-DD format");
+    },
+  );
+
+  it("完了状態だけの更新を受け入れ、boolean 以外は拒否する", () => {
+    expect(updateSubtaskBodySchema.safeParse({ completed: true }).success).toBe(
+      true,
+    );
+    expect(
+      errorOf(updateSubtaskBodySchema.safeParse({ completed: "yes" })),
+    ).toBe("'completed' must be a boolean");
+  });
+
+  it("文字列以外の期限を拒否する", () => {
+    expect(
+      errorOf(updateSubtaskBodySchema.safeParse({ due_date: 20260115 })),
+    ).toBe("'due_date' must be a string or null");
+  });
+
+  it("スナップショットのサブタスクに期限を指定できる", () => {
+    const base = {
+      content: "タスク",
+      due_date: null,
+      checklists: [],
+      comments: [],
+      revision: 1,
+    };
+    expect(
+      taskSnapshotBodySchema.safeParse({
+        ...base,
+        subtasks: [{ content: "サブ", due_date: "2026-03-01", checklists: [] }],
+      }).success,
+    ).toBe(true);
+    expect(
+      taskSnapshotBodySchema.safeParse({
+        ...base,
+        subtasks: [{ content: "サブ", due_date: "3/1", checklists: [] }],
+      }).success,
+    ).toBe(false);
   });
 });

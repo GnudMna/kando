@@ -9,6 +9,7 @@ import { CommentSection } from "./CommentSection";
 import { TaskDetailsFields } from "./taskEdit/TaskDetailsFields";
 import { TaskChecklistSection } from "./taskEdit/TaskChecklistSection";
 import { SubtaskSection } from "./taskEdit/SubtaskSection";
+import { DEFAULT_DUE_SOON_DAYS } from "./kanban/constants";
 import { MemoLinkSection } from "./taskEdit/MemoLinkSection";
 
 /** `TaskEditModal` コンポーネントの props。 */
@@ -18,6 +19,8 @@ interface Props {
   onTaskUpdated: (task: Task) => void;
   /** 指定時は新規タスクの下書きとして開き、保存時にこの関数でタスクを作成する */
   onCreate?: (payload: TaskSnapshotPayload, memoIds: number[]) => Promise<Task>;
+  /** サブタスク期限の「期限が近い」判定日数 */
+  dueSoonDays?: number;
 }
 
 /**
@@ -27,6 +30,7 @@ interface Props {
  * @param onClose - モーダル終了コールバック(保存または破棄の理由を渡す)
  * @param onTaskUpdated - 保存後のタスク更新コールバック
  * @param onCreate - 新規タスクの作成関数(指定時は保存まで何もサーバーへ作成しない)
+ * @param dueSoonDays - サブタスク期限の「期限が近い」判定日数
  * @returns タスク編集モーダルの JSX 要素
  */
 export function TaskEditModal({
@@ -34,6 +38,7 @@ export function TaskEditModal({
   onClose,
   onTaskUpdated,
   onCreate,
+  dueSoonDays = DEFAULT_DUE_SOON_DAYS,
 }: Props) {
   const form = useTaskEditForm({ task, onClose, onTaskUpdated, onCreate });
   const { containerRef, onHandleMouseDown, posStyle, isDragged, isDragging } =
@@ -136,6 +141,11 @@ export function TaskEditModal({
             onSaveSubtaskEdit={form.saveSubtaskEdit}
             onCancelSubtaskEdit={() => form.setEditingSubtaskId(null)}
             onRemoveSubtask={form.removeSubtask}
+            onSubtaskDueDateChange={form.setSubtaskDueDate}
+            onToggleSubtaskCompleted={form.toggleSubtaskCompleted}
+            parentDueDate={form.localTask.due_date}
+            parentCompleted={form.localTask.completed}
+            dueSoonDays={dueSoonDays}
             addingSubtask={form.addingSubtask}
             newSubtaskContent={form.newSubtaskContent}
             onNewSubtaskContentChange={form.setNewSubtaskContent}

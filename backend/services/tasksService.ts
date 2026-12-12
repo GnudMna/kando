@@ -196,12 +196,14 @@ async function applyTaskSnapshot(
   }
   if (subtasksToUpdate.length > 0) {
     await client.query(
-      `UPDATE subtasks SET content = updates.content
-       FROM unnest($1::int[], $2::text[]) AS updates(id, content)
+      `UPDATE subtasks SET content = updates.content, due_date = updates.due_date, completed = updates.completed
+       FROM unnest($1::int[], $2::text[], $3::date[], $4::boolean[]) AS updates(id, content, due_date, completed)
        WHERE subtasks.id = updates.id`,
       [
         subtasksToUpdate.map((s) => s.id),
         subtasksToUpdate.map((s) => s.content),
+        subtasksToUpdate.map((s) => s.due_date ?? null),
+        subtasksToUpdate.map((s) => s.completed ?? false),
       ],
     );
   }
@@ -216,8 +218,13 @@ async function applyTaskSnapshot(
     }
 
     const createdSubtaskResult = await client.query<{ id: number }>(
-      "INSERT INTO subtasks (task_id, content) VALUES ($1, $2) RETURNING id",
-      [id, subtask.content],
+      "INSERT INTO subtasks (task_id, content, due_date, completed) VALUES ($1, $2, $3, $4) RETURNING id",
+      [
+        id,
+        subtask.content,
+        subtask.due_date ?? null,
+        subtask.completed ?? false,
+      ],
     );
     const createdSubtaskId = createdSubtaskResult.rows[0]?.id;
     if (!createdSubtaskId) {
@@ -422,7 +429,7 @@ export async function copyTask(id: number, userId: number): Promise<Task> {
     await updateTaskPositions(client, placed.rebalance);
     const newPosition = placed.position;
 
-    // コピー先は未完了タスクとして作成し、チェックリストも completed: false で複製する
+    // コピー先は未完了タスクとして作成し、サブタスク・チェックリストも未完了で複製する
     const newTaskResult = await client.query<DbTask>(
       `INSERT INTO tasks (column_id, content, due_date, position, completed)
        VALUES ($1, $2, $3, $4, false)
@@ -465,8 +472,8 @@ export async function copyTask(id: number, userId: number): Promise<Task> {
 
     for (const subtask of srcTask.subtasks) {
       const newSubtaskResult = await client.query<{ id: number }>(
-        "INSERT INTO subtasks (task_id, content) VALUES ($1, $2) RETURNING id",
-        [newTask.id, subtask.content],
+        "INSERT INTO subtasks (task_id, content, due_date) VALUES ($1, $2, $3) RETURNING id",
+        [newTask.id, subtask.content, subtask.due_date],
       );
       const newSubtaskId = newSubtaskResult.rows[0]?.id;
       if (!newSubtaskId) throw new Error("Failed to copy subtask");

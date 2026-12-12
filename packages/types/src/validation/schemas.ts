@@ -8,6 +8,7 @@ import {
   INT4_MAX,
   numberField,
   optionalBooleanField,
+  optionalDueDateField,
   optionalNonEmptyString,
   optionalPositiveNumberField,
   optionalString,
@@ -101,12 +102,33 @@ export const moveTaskBodySchema = z.object({
 export const createSubtaskBodySchema = z.object({
   task_id: idField("task_id"),
   content: requiredString("content", 2000),
+  due_date: optionalDueDateField("due_date"),
+  completed: optionalBooleanField("completed"),
 });
 
-/** サブタスク更新リクエストボディ */
-export const updateSubtaskBodySchema = z.object({
-  content: requiredString("content", 2000),
-});
+/**
+ * サブタスク更新リクエストボディ。`content` / `due_date` / `completed` のいずれか 1 つ以上を指定する。
+ * `due_date: null` で期限を解除する。
+ */
+export const updateSubtaskBodySchema = z
+  .object({
+    content: optionalNonEmptyString("content", 2000),
+    due_date: optionalDueDateField("due_date"),
+    completed: optionalBooleanField("completed"),
+  })
+  .superRefine((body, ctx) => {
+    if (
+      body.content === undefined &&
+      body.due_date === undefined &&
+      body.completed === undefined
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "At least one of 'content', 'due_date', or 'completed' is required",
+      });
+    }
+  });
 
 /** タスクコメント作成リクエストボディ */
 export const createTaskCommentBodySchema = z.object({
@@ -170,9 +192,15 @@ const taskSnapshotChecklistSchema = z.object({
   }),
 });
 
+/**
+ * スナップショット内のサブタスク。
+ * `due_date` の省略は `null` (期限なし)、`completed` の省略は `false` (未完了) として扱う。
+ */
 const taskSnapshotSubtaskSchema = z.object({
   id: idField("id", { required: false }).optional(),
   content: requiredString("content", 2000),
+  due_date: optionalDueDateField("due_date"),
+  completed: optionalBooleanField("completed"),
   checklists: z.array(taskSnapshotChecklistSchema),
 });
 

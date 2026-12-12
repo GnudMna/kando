@@ -70,6 +70,10 @@ export interface DbSubtask {
   task_id: number;
   /** サブタスク内容 */
   content: string;
+  /** 期限日。`YYYY-MM-DD` 形式、未設定の場合は `null` */
+  due_date: string | null;
+  /** 完了済みフラグ */
+  completed: boolean;
 }
 
 /** DB の `checklist_items` テーブルに対応するチェックリスト項目レコード。 */
@@ -114,6 +118,8 @@ export interface Task extends DbTask {
   comment_count?: number;
   /** `detail=summary` 時のサブタスク件数 */
   subtask_count?: number;
+  /** `detail=summary` 時の、未完了サブタスクのうち最も早い期限日。該当が無い場合は `null` */
+  subtask_due_date?: string | null;
   /** `detail=summary` 時のチェックリスト件数(タスク直下およびサブタスク配下の合計) */
   checklist_count?: number;
 }
@@ -160,6 +166,10 @@ export interface TaskSnapshotSubtaskPayload {
   id?: number;
   /** サブタスク内容 */
   content: string;
+  /** 期限日。`YYYY-MM-DD` 形式。省略・`null` は期限なし */
+  due_date?: string | null;
+  /** 完了済みフラグ。省略は未完了 */
+  completed?: boolean;
   /** 配下チェックリスト */
   checklists: TaskSnapshotChecklistPayload[];
 }

@@ -239,4 +239,101 @@ describe("TaskEditModal", () => {
     );
     expect(screen.queryByText("サブタスク1")).not.toBeInTheDocument();
   });
+
+  it("サブタスクの期限を設定して保存ペイロードに含めること", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.saveTaskSnapshot).mockResolvedValue(taskWithSubtasks);
+
+    await renderModal(taskWithSubtasks);
+    const input = screen.getByLabelText("サブタスク「サブタスク1」の期限");
+    await user.type(input, "2026-08-15");
+    await user.click(screen.getByRole("button", { name: "保存して閉じる" }));
+
+    await waitFor(() => {
+      expect(api.saveTaskSnapshot).toHaveBeenCalledWith(
+        taskWithSubtasks.id,
+        expect.objectContaining({
+          subtasks: [
+            expect.objectContaining({
+              id: 201,
+              content: "サブタスク1",
+              due_date: "2026-08-15",
+            }),
+          ],
+        }),
+      );
+    });
+    await waitForSaveToSettle();
+  });
+
+  it("サブタスクの期限を空にすると null で保存すること", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.saveTaskSnapshot).mockResolvedValue(taskWithSubtasks);
+    const task = {
+      ...taskWithSubtasks,
+      subtasks: [{ ...taskWithSubtasks.subtasks[0], due_date: "2026-08-15" }],
+    };
+
+    await renderModal(task);
+    await user.clear(screen.getByLabelText("サブタスク「サブタスク1」の期限"));
+    await user.click(screen.getByRole("button", { name: "保存して閉じる" }));
+
+    await waitFor(() => {
+      expect(api.saveTaskSnapshot).toHaveBeenCalledWith(
+        task.id,
+        expect.objectContaining({
+          subtasks: [expect.objectContaining({ id: 201, due_date: null })],
+        }),
+      );
+    });
+    await waitForSaveToSettle();
+  });
+
+  it("サブタスクの期限が親タスクの期限より後なら注意を表示すること", async () => {
+    await renderModal({
+      ...taskWithSubtasks,
+      due_date: "2026-08-10",
+      subtasks: [{ ...taskWithSubtasks.subtasks[0], due_date: "2026-08-15" }],
+    });
+
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "親タスクの期限 (2026/08/10) より後です",
+    );
+  });
+
+  it("サブタスクの期限が親タスクの期限以前なら注意を表示しないこと", async () => {
+    await renderModal({
+      ...taskWithSubtasks,
+      due_date: "2026-08-15",
+      subtasks: [{ ...taskWithSubtasks.subtasks[0], due_date: "2026-08-15" }],
+    });
+
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("サブタスクの完了を切り替えて保存ペイロードに含めること", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.saveTaskSnapshot).mockResolvedValue(taskWithSubtasks);
+
+    await renderModal(taskWithSubtasks);
+    await user.click(
+      screen.getByRole("button", {
+        name: "サブタスク「サブタスク1」を完了にする",
+      }),
+    );
+    expect(screen.getByText("サブタスク1")).toHaveClass(
+      "subtask-title-completed",
+    );
+    await user.click(screen.getByRole("button", { name: "保存して閉じる" }));
+
+    await waitFor(() => {
+      expect(api.saveTaskSnapshot).toHaveBeenCalledWith(
+        taskWithSubtasks.id,
+        expect.objectContaining({
+          subtasks: [expect.objectContaining({ id: 201, completed: true })],
+        }),
+      );
+    });
+    await waitForSaveToSettle();
+  });
 });

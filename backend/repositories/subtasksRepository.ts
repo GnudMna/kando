@@ -1,48 +1,83 @@
 import type { DbSubtask } from "../types.js";
 import type { Queryable } from "./rowsRepository.js";
 
+/** サブタスクの返却列。`due_date` は Date 変換を避けて `YYYY-MM-DD` 文字列で返す。 */
+const SUBTASK_RETURNING_COLUMNS =
+  "id, task_id, content, due_date::text AS due_date, completed";
+
+/** サブタスク更新で変更できる項目。指定したキーだけを更新する。 */
+export interface SubtaskPatch {
+  content?: string;
+  due_date?: string | null;
+  completed?: boolean;
+}
+
 /**
  * サブタスクを新規作成する。
  * @param client - クエリ実行クライアント
  * @param taskId - 親タスク ID
  * @param content - サブタスク本文
+ * @param dueDate - 期限日(`YYYY-MM-DD`)。未設定は `null`
+ * @param completed - 完了済みフラグ
  * @returns 作成されたサブタスクレコード
  */
 export async function insertSubtask(
   client: Queryable,
   taskId: number,
   content: string,
+  dueDate: string | null,
+  completed: boolean,
 ): Promise<DbSubtask> {
   const result = await client.query<DbSubtask>(
-    "INSERT INTO subtasks (task_id, content) VALUES ($1, $2) RETURNING *",
-    [taskId, content],
+    `INSERT INTO subtasks (task_id, content, due_date, completed) VALUES ($1, $2, $3, $4)
+     RETURNING ${SUBTASK_RETURNING_COLUMNS}`,
+    [taskId, content, dueDate, completed],
   );
   return result.rows[0];
 }
 
 /**
- * サブタスク本文を更新する。
+ * サブタスクの本文・期限・完了状態を更新する。`patch` に含まれるキーだけを変更する。
  * @param client - クエリ実行クライアント
  * @param id - 更新対象サブタスク ID
- * @param content - 新しい本文
+ * @param patch - 更新内容。1 つ以上のキーを含むこと
  * @param userId - 操作ユーザー ID
  * @returns 更新後サブタスク。対象なしは `null`
  */
-export async function updateSubtaskContent(
+export async function updateSubtaskFields(
   client: Queryable,
   id: number,
-  content: string,
+  patch: SubtaskPatch,
   userId: number,
 ): Promise<DbSubtask | null> {
+  const updates: string[] = [];
+  const values: unknown[] = [];
+  if (patch.content !== undefined) {
+    values.push(patch.content);
+    updates.push(`content = $${values.length}`);
+  }
+  // due_date: null(期限解除)と未指定を区別するため、キーの有無で判定する
+  if (Object.prototype.hasOwnProperty.call(patch, "due_date")) {
+    values.push(patch.due_date ?? null);
+    updates.push(`due_date = $${values.length}`);
+  }
+  if (patch.completed !== undefined) {
+    values.push(patch.completed);
+    updates.push(`completed = $${values.length}`);
+  }
+  if (updates.length === 0) {
+    throw new Error("updateSubtaskFields requires at least one field");
+  }
+  values.push(id, userId);
   const result = await client.query<DbSubtask>(
-    `UPDATE subtasks SET content = $1
-     WHERE id = $2 AND task_id IN (
+    `UPDATE subtasks SET ${updates.join(", ")}
+     WHERE id = $${values.length - 1} AND task_id IN (
        SELECT t.id FROM tasks t
        JOIN columns c ON c.id = t.column_id
        JOIN rows r ON r.id = c.row_id
-       WHERE r.user_id = $3
-     ) RETURNING *`,
-    [content, id, userId],
+       WHERE r.user_id = $${values.length}
+     ) RETURNING ${SUBTASK_RETURNING_COLUMNS}`,
+    values,
   );
   return result.rows[0] ?? null;
 }

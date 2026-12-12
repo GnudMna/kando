@@ -5,6 +5,7 @@ import {
   formatDueDate,
   getDueHighlight,
   getDueStatusLabel,
+  isDueDateAfterParent,
   normalizeDueDateValue,
   type DueHighlightResult,
 } from "../utils/dueDate";
@@ -64,5 +65,22 @@ describe("dueDate utils", () => {
     expect(normalizeDueDateValue("2026-04-22")).toBe("2026-04-22");
     expect(normalizeDueDateValue("invalid")).toBeNull();
     expect(normalizeDueDateValue(null)).toBeNull();
+  });
+});
+
+describe("isDueDateAfterParent", () => {
+  it("親タスクの期限より後なら true", () => {
+    expect(isDueDateAfterParent("2026-05-02", "2026-05-01")).toBe(true);
+  });
+
+  it("同日・前日は false", () => {
+    expect(isDueDateAfterParent("2026-05-01", "2026-05-01")).toBe(false);
+    expect(isDueDateAfterParent("2026-04-30", "2026-05-01")).toBe(false);
+  });
+
+  it("どちらかが未設定なら false", () => {
+    expect(isDueDateAfterParent(null, "2026-05-01")).toBe(false);
+    expect(isDueDateAfterParent("2026-05-02", null)).toBe(false);
+    expect(isDueDateAfterParent(undefined, undefined)).toBe(false);
   });
 });

@@ -2775,3 +2775,62 @@ body::after {
   border-color: var(--accent-color);
   color: var(--text-primary);
 }
+
+.task-subtask-due {
+  display: flex;
+}
+
+.subtask-due-date {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.subtask-due-field {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  margin-left: 1.25rem;
+  margin-top: 0.25rem;
+  font-size: 0.75rem;
+}
+
+.subtask-due-field .due-date-input {
+  font-size: 0.75rem;
+  padding: 0.1rem 0.3rem;
+}
+
+.subtask-due-warning {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.2rem;
+  color: var(--due-soon-text);
+}
+
+.list-view-col-due {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+}
+
+.list-view-col-due .subtask-due-date {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+.subtask-title.subtask-title-completed {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+/* カード上のサブタスク期限はタイトルの下に置き、タイトル文字の開始位置にそろえる */
+.subtask-card-due {
+  display: flex;
+  margin-left: 2.25rem;
+  margin-top: 0.1rem;
+}
+
+.subtask-card-due .subtask-due-date {
+  flex-wrap: wrap;
+  white-space: normal;
+}

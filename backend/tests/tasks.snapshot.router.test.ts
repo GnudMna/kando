@@ -193,6 +193,8 @@ describe("tasks snapshot router", () => {
           {
             id: 11,
             content: "更新サブタスク",
+            due_date: "2026-11-30",
+            completed: true,
             checklists: [
               {
                 id: 31,
@@ -256,6 +258,16 @@ describe("tasks snapshot router", () => {
         },
       ],
     });
+
+    const subtaskUpdate = client.query.mock.calls.find(([sql]) =>
+      String(sql).startsWith("UPDATE subtasks SET content = updates.content"),
+    );
+    expect(subtaskUpdate?.[1]).toEqual([
+      [11],
+      ["更新サブタスク"],
+      ["2026-11-30"],
+      [true],
+    ]);
 
     expect(client.query).toHaveBeenCalledWith("BEGIN");
     expect(client.query).toHaveBeenCalledWith("COMMIT");

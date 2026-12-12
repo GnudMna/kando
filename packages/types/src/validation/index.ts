@@ -1,9 +1,11 @@
 export {
   formatFieldPath,
+  isValidDateOnly,
   idField,
   INT4_MAX,
   numberField,
   optionalBooleanField,
+  optionalDueDateField,
   optionalNonEmptyString,
   optionalPositiveNumberField,
   optionalString,

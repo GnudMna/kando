@@ -303,3 +303,36 @@ export function optionalBooleanField(field: string) {
     })
     .optional();
 }
+
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * `YYYY-MM-DD` 形式で、暦上も存在する日付か判定する。
+ * @param value - 判定する文字列
+ * @returns 有効な日付なら `true`
+ */
+export function isValidDateOnly(value: string): boolean {
+  if (!DATE_ONLY_RE.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00Z`);
+  return (
+    !Number.isNaN(parsed.getTime()) &&
+    parsed.toISOString().slice(0, 10) === value
+  );
+}
+
+/**
+ * 任意の期限日フィールドを定義する。`YYYY-MM-DD` の文字列か `null` (未設定) を受け付ける。
+ * @param field - エラーメッセージに使用するフィールド名
+ * @returns 検証済み期限日を返す Zod スキーマ
+ */
+export function optionalDueDateField(field: string) {
+  return z
+    .string({
+      error: () => `'${field}' must be a string or null`,
+    })
+    .refine(isValidDateOnly, {
+      message: `'${field}' must be in YYYY-MM-DD format`,
+    })
+    .nullable()
+    .optional();
+}

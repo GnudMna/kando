@@ -172,6 +172,7 @@ export const BoardColumn = memo(function BoardColumn({
                         task={task}
                         columnId={column.id}
                         dueHighlight={dueHighlight}
+                        dueSoonDays={dueSoonDays}
                         onDeleteTask={onDeleteTask}
                         onCopyTask={onCopyTask}
                         onTaskUpdated={onTaskUpdated}

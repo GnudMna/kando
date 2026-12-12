@@ -42,6 +42,8 @@ const FULL_HIERARCHY_SQL = `WITH
           'id', s.id,
           'task_id', s.task_id,
           'content', s.content,
+          'due_date', s.due_date::text,
+          'completed', s.completed,
           'checklists', COALESCE(sc.checklists, '[]'::json)
         ) ORDER BY s.id ASC
       ) AS subtasks
@@ -149,7 +151,7 @@ const SUMMARY_HIERARCHY_SQL = `WITH
     GROUP BY tc.task_id
   ),
   sub_cnt AS (
-    SELECT s.task_id, COUNT(*)::int AS n
+    SELECT s.task_id, COUNT(*)::int AS n, MIN(s.due_date) FILTER (WHERE NOT s.completed)::text AS due_date
     FROM subtasks s
     JOIN target_tasks t ON t.id = s.task_id
     GROUP BY s.task_id
@@ -185,6 +187,7 @@ const SUMMARY_HIERARCHY_SQL = `WITH
           'revision', t.revision,
           'comment_count', COALESCE(cc.n, 0),
           'subtask_count', COALESCE(sc.n, 0),
+          'subtask_due_date', sc.due_date,
           'checklist_count', COALESCE(kc.n, 0),
           'subtasks', '[]'::json,
           'checklists', '[]'::json,

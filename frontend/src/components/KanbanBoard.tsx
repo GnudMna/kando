@@ -154,6 +154,7 @@ export function KanbanBoard() {
           <ListView
             rows={activeRows}
             taskDueHighlights={taskDueHighlights}
+            dueSoonDays={dueSoonDays}
             onRowHeaderRender={renderRowHeader}
             onTaskClick={handleEditTask}
             onDeleteTask={handleDeleteTask}
@@ -176,6 +177,7 @@ export function KanbanBoard() {
             onClose={handleCloseTaskModal}
             onTaskUpdated={updateTask}
             onCreate={editingTask.isNew ? handleCreateTask : undefined}
+            dueSoonDays={dueSoonDays}
           />
         </Suspense>
       )}

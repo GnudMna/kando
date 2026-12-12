@@ -100,6 +100,8 @@ export const Subtask = z
     id: z.number().int(),
     task_id: z.number().int(),
     content: z.string(),
+    due_date: z.string().nullable(),
+    completed: z.boolean(),
     checklists: z.array(ChecklistItem),
   })
   .openapi("Subtask");
@@ -136,13 +138,10 @@ export const PositionUpdate = z
   })
   .openapi("PositionUpdate");
 
-const rebalancedField = z
-  .array(PositionUpdate)
-  .optional()
-  .openapi({
-    description:
-      "position の衝突で並び全体が 1000 刻みに振り直された場合のみ含まれる、他アイテムの新しい position。",
-  });
+const rebalancedField = z.array(PositionUpdate).optional().openapi({
+  description:
+    "position の衝突で並び全体が 1000 刻みに振り直された場合のみ含まれる、他アイテムの新しい position。",
+});
 
 export const TaskWithRebalance = Task.extend({
   rebalanced: rebalancedField,
@@ -166,6 +165,8 @@ export const DbSubtask = z
     id: z.number().int(),
     task_id: z.number().int(),
     content: z.string(),
+    due_date: z.string().nullable(),
+    completed: z.boolean(),
   })
   .openapi("DbSubtask");
 

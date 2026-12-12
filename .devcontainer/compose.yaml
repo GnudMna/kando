@@ -1,3 +1,7 @@
+# プロジェクト名を固定する。未指定だと Dev Containers がフォルダ名から作り、
+# 日本語などの名前では先頭が `_` の不正な名前 (`_devcontainer`) になって起動に失敗する
+name: kando-devcontainer
+
 services:
   app:
     image: mcr.microsoft.com/devcontainers/javascript-node:26

@@ -363,6 +363,11 @@ describe("tasksService", () => {
       );
 
       expect(result).toEqual(savedTask);
+      // 期限を省略した新規サブタスクは期限なしで作成する
+      const insertSubtask = client.query.mock.calls.find(([sql]) =>
+        String(sql).startsWith("INSERT INTO subtasks"),
+      );
+      expect(insertSubtask?.[1]).toEqual([1, "新サブタスク", null, false]);
       expect(repository.syncChecklists).toHaveBeenCalled();
       expect(repository.syncTaskComments).toHaveBeenCalledWith(
         client,
@@ -463,6 +468,7 @@ describe("tasksService", () => {
             id: 11,
             task_id: 1,
             content: "サブ",
+            due_date: "2026-05-20",
             checklists: [
               {
                 id: 41,
@@ -527,6 +533,10 @@ describe("tasksService", () => {
       const result = await service.copyTask(1, 99);
 
       expect(result).toEqual(copiedTask);
+      const insertSubtask = client.query.mock.calls.find(([sql]) =>
+        String(sql).startsWith("INSERT INTO subtasks"),
+      );
+      expect(insertSubtask?.[1]).toEqual([2, "サブ", "2026-05-20"]);
       expect(client.query).toHaveBeenCalledWith("COMMIT");
       expect(client.release).toHaveBeenCalledTimes(1);
     });

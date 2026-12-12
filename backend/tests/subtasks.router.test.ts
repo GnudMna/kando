@@ -174,4 +174,171 @@ describe("subtasks router", () => {
     expect(issuedStatements(client)).toHaveLength(1);
     expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
   });
+
+  it("POST /api/subtasks は期限を保存する", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FOR UPDATE")) return { rows: [{ id: 1 }] };
+      if (sql.includes("INSERT INTO subtasks")) {
+        return {
+          rows: [
+            { id: 10, task_id: 1, content: "サブ", due_date: "2026-12-31" },
+          ],
+        };
+      }
+    });
+
+    const res = await request(createApp())
+      .post("/api/subtasks")
+      .send({ task_id: 1, content: "サブ", due_date: "2026-12-31" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.due_date).toBe("2026-12-31");
+    const statements = issuedStatements(client);
+    expect(statements[1][0]).toContain("due_date::text AS due_date");
+    expect(statements[1][1]).toEqual([1, "サブ", "2026-12-31", false]);
+  });
+
+  it("POST /api/subtasks は期限省略時に null で保存する", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FOR UPDATE")) return { rows: [{ id: 1 }] };
+      if (sql.includes("INSERT INTO subtasks")) {
+        return {
+          rows: [{ id: 10, task_id: 1, content: "サブ", due_date: null }],
+        };
+      }
+    });
+
+    await request(createApp())
+      .post("/api/subtasks")
+      .send({ task_id: 1, content: "サブ" });
+
+    expect(issuedStatements(client)[1][1]).toEqual([1, "サブ", null, false]);
+  });
+
+  it("PUT /api/subtasks/:id は期限だけを更新できる", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FOR UPDATE OF t")) return { rows: [{ id: 1 }] };
+      if (sql.includes("UPDATE subtasks SET due_date = $1")) {
+        return {
+          rows: [
+            { id: 10, task_id: 1, content: "サブ", due_date: "2026-01-15" },
+          ],
+        };
+      }
+    });
+
+    const res = await request(createApp())
+      .put("/api/subtasks/10")
+      .send({ due_date: "2026-01-15" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.due_date).toBe("2026-01-15");
+    const statements = issuedStatements(client);
+    expect(statements[1][0]).toContain("UPDATE subtasks SET due_date = $1");
+    expect(statements[1][0]).toContain("WHERE id = $2");
+    expect(statements[1][1]).toEqual(["2026-01-15", 10, 99]);
+    expect(statements[2]).toEqual([BUMP_REVISION_SQL, [1]]);
+  });
+
+  it("PUT /api/subtasks/:id は due_date: null で期限を解除し、本文と同時に更新できる", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FOR UPDATE OF t")) return { rows: [{ id: 1 }] };
+      if (sql.includes("UPDATE subtasks")) {
+        return {
+          rows: [{ id: 10, task_id: 1, content: "更新後", due_date: null }],
+        };
+      }
+    });
+
+    const res = await request(createApp())
+      .put("/api/subtasks/10")
+      .send({ content: "更新後", due_date: null });
+
+    expect(res.status).toBe(200);
+    const statements = issuedStatements(client);
+    expect(statements[1][0]).toContain(
+      "UPDATE subtasks SET content = $1, due_date = $2",
+    );
+    expect(statements[1][1]).toEqual(["更新後", null, 10, 99]);
+  });
+
+  it("PUT /api/subtasks/:id は不正な期限なら 400 を返す", async () => {
+    const res = await request(createApp())
+      .put("/api/subtasks/10")
+      .send({ due_date: "2026-02-30" });
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      error: "'due_date' must be in YYYY-MM-DD format",
+    });
+    expect(mockedPool.connect).not.toHaveBeenCalled();
+  });
+
+  it("PUT /api/subtasks/:id は更新項目が無ければ 400 を返す", async () => {
+    const res = await request(createApp()).put("/api/subtasks/10").send({});
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      error:
+        "At least one of 'content', 'due_date', or 'completed' is required",
+    });
+    expect(mockedPool.connect).not.toHaveBeenCalled();
+  });
+
+  it("PUT /api/subtasks/:id は完了状態だけを更新できる", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FOR UPDATE OF t")) return { rows: [{ id: 1 }] };
+      if (sql.includes("UPDATE subtasks SET completed = $1")) {
+        return {
+          rows: [
+            {
+              id: 10,
+              task_id: 1,
+              content: "サブ",
+              due_date: null,
+              completed: true,
+            },
+          ],
+        };
+      }
+    });
+
+    const res = await request(createApp())
+      .put("/api/subtasks/10")
+      .send({ completed: true });
+
+    expect(res.status).toBe(200);
+    expect(res.body.completed).toBe(true);
+    const statements = issuedStatements(client);
+    expect(statements[1][0]).toContain(
+      "RETURNING id, task_id, content, due_date::text AS due_date, completed",
+    );
+    expect(statements[1][1]).toEqual([true, 10, 99]);
+    expect(statements[2]).toEqual([BUMP_REVISION_SQL, [1]]);
+  });
+
+  it("POST /api/subtasks は完了状態を指定して作成できる", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FOR UPDATE")) return { rows: [{ id: 1 }] };
+      if (sql.includes("INSERT INTO subtasks")) {
+        return {
+          rows: [
+            {
+              id: 10,
+              task_id: 1,
+              content: "サブ",
+              due_date: null,
+              completed: true,
+            },
+          ],
+        };
+      }
+    });
+
+    await request(createApp())
+      .post("/api/subtasks")
+      .send({ task_id: 1, content: "サブ", completed: true });
+
+    expect(issuedStatements(client)[1][1]).toEqual([1, "サブ", null, true]);
+  });
 });

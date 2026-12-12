@@ -34,6 +34,7 @@ describe("ListView", () => {
       <ListView
         rows={rows}
         taskDueHighlights={taskDueHighlights}
+        dueSoonDays={3}
         onRowHeaderRender={onRowHeaderRender}
         onTaskClick={onTaskClick}
         onDeleteTask={onDeleteTask}

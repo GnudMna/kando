@@ -9,13 +9,16 @@ import { withTransaction } from "../transaction.js";
 import {
   deleteSubtask as deleteSubtaskQuery,
   insertSubtask,
-  updateSubtaskContent,
+  updateSubtaskFields,
+  type SubtaskPatch,
 } from "../repositories/subtasksRepository.js";
 
 /**
  * サブタスクを新規作成する。親タスクの `revision` も進める。
  * @param taskId - 親タスク ID
  * @param content - サブタスク本文
+ * @param dueDate - 期限日(`YYYY-MM-DD`)。未設定は `null`
+ * @param completed - 完了済みフラグ
  * @param userId - 操作ユーザー ID
  * @returns 作成されたサブタスク(チェックリストは空)
  * @throws NotFoundError 親タスクが見つからない場合
@@ -23,6 +26,8 @@ import {
 export async function createSubtask(
   taskId: number,
   content: string,
+  dueDate: string | null,
+  completed: boolean,
   userId: number,
 ): Promise<DbSubtask & { checklists: [] }> {
   return withTransaction(async (client) => {
@@ -33,23 +38,29 @@ export async function createSubtask(
     ) {
       throw new NotFoundError("Task not found");
     }
-    const subtask = await insertSubtask(client, taskId, content);
+    const subtask = await insertSubtask(
+      client,
+      taskId,
+      content,
+      dueDate,
+      completed,
+    );
     await bumpTaskRevision(client, taskId);
     return { ...subtask, checklists: [] as [] };
   });
 }
 
 /**
- * サブタスク本文を更新する。親タスクの `revision` も進める。
+ * サブタスクの本文・期限・完了状態を更新する。親タスクの `revision` も進める。
  * @param id - 更新対象サブタスク ID
- * @param content - 新しい本文
+ * @param patch - 更新内容(`content` / `due_date` / `completed`)。含まれるキーだけを変更する
  * @param userId - 操作ユーザー ID
  * @returns 更新後サブタスク
  * @throws NotFoundError サブタスクが見つからない場合
  */
 export async function updateSubtask(
   id: number,
-  content: string,
+  patch: SubtaskPatch,
   userId: number,
 ): Promise<DbSubtask> {
   return withTransaction(async (client) => {
@@ -57,7 +68,7 @@ export async function updateSubtask(
     if (parentTaskId === null) {
       throw new NotFoundError("Subtask not found");
     }
-    const subtask = await updateSubtaskContent(client, id, content, userId);
+    const subtask = await updateSubtaskFields(client, id, patch, userId);
     if (!subtask) {
       throw new NotFoundError("Subtask not found");
     }

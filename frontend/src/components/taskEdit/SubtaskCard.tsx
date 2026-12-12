@@ -1,7 +1,20 @@
-import { CornerDownRight, Trash2 } from "lucide-react";
+import { useId } from "react";
+import {
+  Circle,
+  CircleCheck,
+  CornerDownRight,
+  Trash2,
+  TriangleAlert,
+} from "lucide-react";
 import type { LocalSubtask, TempId } from "../../types";
 import type { MutableRefObject } from "react";
 import { TaskChecklistSection } from "./TaskChecklistSection";
+import {
+  formatDueDate,
+  getDueHighlight,
+  getDueStatusLabel,
+  isDueDateAfterParent,
+} from "../../utils/dueDate";
 
 interface SubtaskCardProps {
   subtask: LocalSubtask;
@@ -12,6 +25,11 @@ interface SubtaskCardProps {
   onSaveEdit: (subtaskId: number | TempId) => void;
   onCancelEdit: () => void;
   onRemove: (subtaskId: number | TempId) => void;
+  onDueDateChange: (subtaskId: number | TempId, dueDate: string | null) => void;
+  onToggleCompleted: (subtaskId: number | TempId) => void;
+  parentDueDate: string | null;
+  parentCompleted: boolean;
+  dueSoonDays: number;
   addingChecklist: "task" | number | TempId | null;
   newChecklistContent: string;
   onNewChecklistContentChange: (value: string) => void;
@@ -60,6 +78,11 @@ export function SubtaskCard({
   onSaveEdit,
   onCancelEdit,
   onRemove,
+  onDueDateChange,
+  onToggleCompleted,
+  parentDueDate,
+  parentCompleted,
+  dueSoonDays,
   addingChecklist,
   newChecklistContent,
   onNewChecklistContentChange,
@@ -73,6 +96,16 @@ export function SubtaskCard({
   onToggleChecklist,
   onRemoveChecklist,
 }: SubtaskCardProps) {
+  const dueDateInputId = useId();
+  const dueHighlight = getDueHighlight(
+    subtask.due_date,
+    dueSoonDays,
+    undefined,
+    parentCompleted || subtask.completed,
+  );
+  const dueLabel = getDueStatusLabel(dueHighlight);
+  const isAfterParent = isDueDateAfterParent(subtask.due_date, parentDueDate);
+
   return (
     <div className="subtask-card" style={{ marginBottom: "0.5rem" }}>
       <div className="subtask-header">
@@ -85,6 +118,18 @@ export function SubtaskCard({
           }}
         >
           <CornerDownRight size={14} className="text-muted" />
+          <button
+            type="button"
+            className="checklist-toggle"
+            onClick={() => onToggleCompleted(subtask.id)}
+            aria-label={`サブタスク「${subtask.content}」を${subtask.completed ? "未完了" : "完了"}にする`}
+          >
+            {subtask.completed ? (
+              <CircleCheck size={14} className="accent" />
+            ) : (
+              <Circle size={14} className="text-muted" />
+            )}
+          </button>
           {editingSubtaskId === subtask.id ? (
             <input
               autoFocus
@@ -104,7 +149,7 @@ export function SubtaskCard({
             />
           ) : (
             <span
-              className="subtask-title"
+              className={`subtask-title${subtask.completed ? " subtask-title-completed" : ""}`}
               style={{ cursor: "pointer", flex: 1 }}
               onClick={() => onStartEditing(subtask)}
               title="クリックして編集"
@@ -121,6 +166,33 @@ export function SubtaskCard({
         >
           <Trash2 size={12} />
         </button>
+      </div>
+
+      <div className="subtask-due-field">
+        <label htmlFor={dueDateInputId} className="text-muted">
+          期限
+        </label>
+        <input
+          id={dueDateInputId}
+          type="date"
+          className="task-content-input due-date-input"
+          value={subtask.due_date ?? ""}
+          onChange={(e) => onDueDateChange(subtask.id, e.target.value || null)}
+          aria-label={`サブタスク「${subtask.content}」の期限`}
+        />
+        {dueLabel && (
+          <span
+            className={`task-due-state task-due-state-${dueHighlight.status}`}
+          >
+            {dueLabel}
+          </span>
+        )}
+        {isAfterParent && parentDueDate && (
+          <span className="subtask-due-warning" role="note">
+            <TriangleAlert size={12} aria-hidden="true" />
+            親タスクの期限 ({formatDueDate(parentDueDate)}) より後です
+          </span>
+        )}
       </div>
 
       <TaskChecklistSection

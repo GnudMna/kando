@@ -40,7 +40,7 @@ pnpm workspace で 3 パッケージを管理しています。
 .
 ├── backend/              # Express API
 │   ├── middleware/       # 認証・asyncHandler・validateBody/validateQuery・エラー処理
-│   ├── migrations/       # node-pg-migrate（初期スキーマ、token_version、task.revision、検索用 pg_trgm インデックス、NOT NULL 制約の追加）
+│   ├── migrations/       # node-pg-migrate（初期スキーマ、token_version、task.revision、検索用 pg_trgm インデックス、NOT NULL 制約の追加、サブタスクの期限と完了状態）
 │   ├── openapi/          # 生成済み OpenAPI JSON
 │   ├── repositories/     # DB アクセス層（board, rows, columns, tasks, memos 等）
 │   ├── routes/           # HTTP ルーター（薄いハンドラ）

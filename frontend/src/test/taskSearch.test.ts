@@ -22,6 +22,8 @@ const baseTask: Task = {
       id: 101,
       task_id: 1,
       content: "Review with team",
+      due_date: null,
+      completed: false,
       checklists: [
         {
           id: 201,

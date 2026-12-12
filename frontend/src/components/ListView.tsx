@@ -8,11 +8,15 @@ import {
   type DueHighlightResult,
 } from "../utils/dueDate";
 import { isE2eTestMode } from "../utils/e2e";
+import { getNextSubtaskDueDate } from "../utils/taskSummary";
+import { SubtaskDueBadge } from "./SubtaskDueBadge";
 
 /** `ListView` コンポーネントの props。 */
 interface Props {
   rows: Row[];
   taskDueHighlights: Map<number, DueHighlightResult>;
+  /** サブタスク期限の「期限が近い」判定日数 */
+  dueSoonDays: number;
   onRowHeaderRender: (row: Row) => React.ReactNode;
   onTaskClick: (task: Task, colId: number) => void;
   onDeleteTask: (colId: number, taskId: number) => void;
@@ -25,6 +29,7 @@ interface Props {
 function ListRowBlock({
   row,
   taskDueHighlights,
+  dueSoonDays,
   onRowHeaderRender,
   onTaskClick,
   onDeleteTask,
@@ -32,6 +37,7 @@ function ListRowBlock({
 }: {
   row: Row;
   taskDueHighlights: Map<number, DueHighlightResult>;
+  dueSoonDays: number;
   onRowHeaderRender: (row: Row) => React.ReactNode;
   onTaskClick: (task: Task, colId: number) => void;
   onDeleteTask: (colId: number, taskId: number) => void;
@@ -63,6 +69,7 @@ function ListRowBlock({
                 !dueHighlight || dueHighlight.status === "none"
                   ? ""
                   : ` list-due-date-${dueHighlight.status}`;
+              const nextSubtaskDueDate = getNextSubtaskDueDate(task);
 
               return (
                 <div
@@ -77,7 +84,7 @@ function ListRowBlock({
                     <span className="status-badge">{column.title}</span>
                   </span>
                   <span className="list-view-col list-view-col-due">
-                    {task.due_date ? (
+                    {task.due_date && (
                       <span className="list-due-cell">
                         <span className={`list-due-date${dueDateClass}`}>
                           {formatDueDate(task.due_date)}
@@ -90,7 +97,16 @@ function ListRowBlock({
                           </span>
                         )}
                       </span>
-                    ) : (
+                    )}
+                    {nextSubtaskDueDate && (
+                      <SubtaskDueBadge
+                        dueDate={nextSubtaskDueDate}
+                        dueSoonDays={dueSoonDays}
+                        completed={task.completed}
+                        prefix="サブタスク "
+                      />
+                    )}
+                    {!task.due_date && !nextSubtaskDueDate && (
                       <span className="text-muted">-</span>
                     )}
                   </span>
@@ -192,6 +208,7 @@ function ListRowBlock({
  * リストビューコンポーネント(行単位の仮想スクロール)。
  * @param rows - 表示する行配列
  * @param taskDueHighlights - タスク ID → 期限強調状態のマップ
+ * @param dueSoonDays - サブタスク期限の「期限が近い」判定日数
  * @param onRowHeaderRender - 行ヘッダー描画コールバック
  * @param onTaskClick - タスククリックコールバック
  * @param onDeleteTask - タスク削除コールバック
@@ -201,6 +218,7 @@ function ListRowBlock({
 export function ListView({
   rows,
   taskDueHighlights,
+  dueSoonDays,
   onRowHeaderRender,
   onTaskClick,
   onDeleteTask,
@@ -214,6 +232,7 @@ export function ListView({
             key={row.id}
             row={row}
             taskDueHighlights={taskDueHighlights}
+            dueSoonDays={dueSoonDays}
             onRowHeaderRender={onRowHeaderRender}
             onTaskClick={onTaskClick}
             onDeleteTask={onDeleteTask}
@@ -228,6 +247,7 @@ export function ListView({
     <VirtualizedListView
       rows={rows}
       taskDueHighlights={taskDueHighlights}
+      dueSoonDays={dueSoonDays}
       onRowHeaderRender={onRowHeaderRender}
       onTaskClick={onTaskClick}
       onDeleteTask={onDeleteTask}
@@ -239,6 +259,7 @@ export function ListView({
 function VirtualizedListView({
   rows,
   taskDueHighlights,
+  dueSoonDays,
   onRowHeaderRender,
   onTaskClick,
   onDeleteTask,
@@ -293,6 +314,7 @@ function VirtualizedListView({
             <ListRowBlock
               row={row}
               taskDueHighlights={taskDueHighlights}
+              dueSoonDays={dueSoonDays}
               onRowHeaderRender={onRowHeaderRender}
               onTaskClick={onTaskClick}
               onDeleteTask={onDeleteTask}

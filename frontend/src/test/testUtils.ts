@@ -73,6 +73,7 @@ export interface TaskCardProps {
     status: "none" | "overdue" | "soon";
     daysUntilDue: number | null;
   };
+  dueSoonDays: number;
   onDeleteTask: (colId: number, taskId: number) => void;
   onCopyTask: (colId: number, taskId: number) => void;
   onTaskUpdated: (task: Task) => void;
@@ -125,6 +126,8 @@ export const taskWithSubtasks: Task = {
       id: 201,
       task_id: 1,
       content: "サブタスク1",
+      due_date: null,
+      completed: false,
       checklists: [
         {
           id: 301,
@@ -150,6 +153,7 @@ export const createTaskCardProps = (
   task: baseTask,
   columnId: 10,
   dueHighlight: { status: "none", daysUntilDue: null },
+  dueSoonDays: 3,
   onDeleteTask: vi.fn(),
   onCopyTask: vi.fn(),
   onTaskUpdated: vi.fn(),

@@ -190,3 +190,19 @@ export function formatDueDate(value: string): string {
 
   return dueDateFormatter.format(utcMs);
 }
+
+/**
+ * サブタスクの期限が親タスクの期限より後かを判定する。どちらかが未設定なら `false`。
+ * @param subtaskDueDate - サブタスクの期限日
+ * @param parentDueDate - 親タスクの期限日
+ * @returns 親タスクの期限より後なら `true`
+ */
+export function isDueDateAfterParent(
+  subtaskDueDate: string | null | undefined,
+  parentDueDate: string | null | undefined,
+): boolean {
+  const sub = normalizeDueDateValue(subtaskDueDate ?? null);
+  const parent = normalizeDueDateValue(parentDueDate ?? null);
+  if (sub === null || parent === null) return false;
+  return sub > parent;
+}

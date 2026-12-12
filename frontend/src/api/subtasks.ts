@@ -1,4 +1,4 @@
-import type { Subtask } from "@kando/types";
+import type { DbSubtask, Subtask } from "@kando/types";
 import { API_URL, apiClient } from "./client.js";
 
 /**
@@ -17,15 +17,18 @@ export const createSubtask = (
   );
 
 /**
- * サブタスクの内容を更新する。
+ * サブタスクの内容・期限・完了状態を更新する。指定したキーだけを変更する。
  * @param id - サブタスク ID
- * @param content - 新しい内容
- * @returns 更新後のサブタスク
+ * @param patch - 更新内容。`due_date: null` で期限を解除する
+ * @returns 更新後のサブタスク(チェックリストは含まない)
  */
-export const updateSubtask = (id: number, content: string): Promise<Subtask> =>
-  apiClient.request<Subtask>(
+export const updateSubtask = (
+  id: number,
+  patch: { content?: string; due_date?: string | null; completed?: boolean },
+): Promise<DbSubtask> =>
+  apiClient.request<DbSubtask>(
     `${API_URL}/subtasks/${id}`,
-    apiClient.json("PUT", { content }),
+    apiClient.json("PUT", patch),
   );
 
 /**
