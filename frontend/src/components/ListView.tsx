@@ -1,15 +1,10 @@
 import { useLayoutEffect, useRef, useState, useEffect } from "react";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
-import { Plus, Trash2 } from "lucide-react";
-import type { Row, Task } from "../types";
-import {
-  formatDueDate,
-  getDueStatusLabel,
-  type DueHighlightResult,
-} from "../utils/dueDate";
+import { Plus } from "lucide-react";
+import type { Column, Row, Task } from "../types";
+import type { DueHighlightResult } from "../utils/dueDate";
 import { isE2eTestMode } from "../utils/e2e";
-import { getNextSubtaskDueDate } from "../utils/taskSummary";
-import { SubtaskDueBadge } from "./SubtaskDueBadge";
+import { ListTaskRow } from "./list/ListTaskRow";
 
 /** `ListView` コンポーネントの props。 */
 interface Props {
@@ -20,184 +15,98 @@ interface Props {
   onRowHeaderRender: (row: Row) => React.ReactNode;
   onTaskClick: (task: Task, colId: number) => void;
   onDeleteTask: (colId: number, taskId: number) => void;
+  onCopyTask: (colId: number, taskId: number) => void;
   onAddTask: (colId: number, rowId: number) => void;
+  onTaskUpdated: (task: Task) => void;
+  onTaskPatched: (taskId: number, updater: (prev: Task) => Task) => void;
 }
 
+/** 行ブロックへ渡す props(`rows` を除く共通部分)。 */
+type RowBlockProps = Omit<Props, "rows"> & { row: Row };
+
 /**
- * 1行分のリストビューブロックを描画する。
+ * カラム(ステータス)1 つ分のセクション。見出しに件数とタスク追加ボタンを置く。
+ * @param props - カラムと行ブロック共通の props
+ * @returns セクションの JSX 要素
  */
-function ListRowBlock({
+function ListColumnSection({
+  column,
   row,
   taskDueHighlights,
   dueSoonDays,
-  onRowHeaderRender,
   onTaskClick,
   onDeleteTask,
+  onCopyTask,
   onAddTask,
-}: {
-  row: Row;
-  taskDueHighlights: Map<number, DueHighlightResult>;
-  dueSoonDays: number;
-  onRowHeaderRender: (row: Row) => React.ReactNode;
-  onTaskClick: (task: Task, colId: number) => void;
-  onDeleteTask: (colId: number, taskId: number) => void;
-  onAddTask: (colId: number, rowId: number) => void;
-}) {
+  onTaskUpdated,
+  onTaskPatched,
+}: Omit<RowBlockProps, "onRowHeaderRender"> & { column: Column }) {
+  const doneCount = column.tasks.filter((t) => t.completed).length;
+
+  return (
+    <section className="list-section" aria-label={column.title}>
+      <div className="list-section-header">
+        <h3 className="list-section-title">{column.title}</h3>
+        <span
+          className="list-section-count"
+          title={`${column.tasks.length} 件中 ${doneCount} 件完了`}
+        >
+          {column.tasks.length}
+        </span>
+        <button
+          type="button"
+          className="list-icon-btn list-section-add"
+          onClick={() => onAddTask(column.id, row.id)}
+          aria-label={`「${column.title}」にタスクを追加`}
+          title="タスクを追加"
+        >
+          <Plus size={15} />
+        </button>
+      </div>
+
+      {column.tasks.length > 0 && (
+        <div className="list-section-body">
+          {column.tasks.map((task) => (
+            <ListTaskRow
+              key={task.id}
+              task={task}
+              columnId={column.id}
+              dueHighlight={taskDueHighlights.get(task.id)}
+              dueSoonDays={dueSoonDays}
+              onTaskClick={onTaskClick}
+              onDeleteTask={onDeleteTask}
+              onCopyTask={onCopyTask}
+              onTaskUpdated={onTaskUpdated}
+              onTaskPatched={onTaskPatched}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+/**
+ * 1行分のリストビューブロックを描画する。タスクはカラム(ステータス)ごとにまとめる。
+ * @param props - `RowBlockProps`
+ * @returns 行ブロックの JSX 要素
+ */
+function ListRowBlock({ row, onRowHeaderRender, ...rest }: RowBlockProps) {
   return (
     <div className="board-row">
       {onRowHeaderRender(row)}
       <div className="list-view-body">
-        <div className="list-view-header-row">
-          <span className="list-view-col list-view-col-task">タスク</span>
-          <span className="list-view-col list-view-col-status">ステータス</span>
-          <span className="list-view-col list-view-col-due">期限</span>
-          <span className="list-view-col list-view-col-actions" />
-        </div>
-
-        {row.columns.flatMap((column) =>
-          column.tasks.flatMap((task) => [
-            (() => {
-              const dueHighlight = taskDueHighlights.get(task.id);
-              const dueLabel = dueHighlight
-                ? getDueStatusLabel(dueHighlight)
-                : null;
-              const rowDueClass =
-                !dueHighlight || dueHighlight.status === "none"
-                  ? ""
-                  : ` task-${dueHighlight.status}`;
-              const dueDateClass =
-                !dueHighlight || dueHighlight.status === "none"
-                  ? ""
-                  : ` list-due-date-${dueHighlight.status}`;
-              const nextSubtaskDueDate = getNextSubtaskDueDate(task);
-
-              return (
-                <div
-                  key={task.id}
-                  className={`list-view-row${rowDueClass}`}
-                  onClick={() => onTaskClick(task, column.id)}
-                >
-                  <span className="list-view-col list-view-col-task">
-                    {task.content}
-                  </span>
-                  <span className="list-view-col list-view-col-status">
-                    <span className="status-badge">{column.title}</span>
-                  </span>
-                  <span className="list-view-col list-view-col-due">
-                    {task.due_date && (
-                      <span className="list-due-cell">
-                        <span className={`list-due-date${dueDateClass}`}>
-                          {formatDueDate(task.due_date)}
-                        </span>
-                        {dueLabel && dueHighlight && (
-                          <span
-                            className={`list-due-state list-due-state-${dueHighlight.status}`}
-                          >
-                            {dueLabel}
-                          </span>
-                        )}
-                      </span>
-                    )}
-                    {nextSubtaskDueDate && (
-                      <SubtaskDueBadge
-                        dueDate={nextSubtaskDueDate}
-                        dueSoonDays={dueSoonDays}
-                        completed={task.completed}
-                        prefix="サブタスク "
-                      />
-                    )}
-                    {!task.due_date && !nextSubtaskDueDate && (
-                      <span className="text-muted">-</span>
-                    )}
-                  </span>
-                  <span
-                    className="list-view-col list-view-col-actions"
-                    onClick={(e) => e.stopPropagation()}
-                  >
-                    <button
-                      className="action-btn"
-                      onClick={() => onDeleteTask(column.id, task.id)}
-                      title="削除"
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </span>
-                </div>
-              );
-            })(),
-
-            ...task.subtasks.flatMap((subtask) => [
-              <div
-                key={`sub-${subtask.id}`}
-                className="list-view-row list-view-subtask-row"
-                onClick={() => onTaskClick(task, column.id)}
-              >
-                <span className="list-view-col list-view-col-task">
-                  <span className="list-subtask-indent">↳</span>
-                  {subtask.content}
-                </span>
-                <span className="list-view-col list-view-col-status" />
-                <span className="list-view-col list-view-col-due" />
-                <span className="list-view-col list-view-col-actions" />
-              </div>,
-
-              ...subtask.checklists.map((item) => (
-                <div
-                  key={`subcl-${item.id}`}
-                  className="list-view-row list-view-subtask-row"
-                  onClick={() => onTaskClick(task, column.id)}
-                >
-                  <span className="list-view-col list-view-col-task list-view-col-task-deep">
-                    <span className="list-subtask-indent">↳</span>
-                    <span
-                      className={`list-checklist-item${item.completed ? " list-checklist-checked" : ""}`}
-                    >
-                      {item.completed ? "☑" : "☐"} {item.content}
-                    </span>
-                  </span>
-                  <span className="list-view-col list-view-col-status" />
-                  <span className="list-view-col list-view-col-due" />
-                  <span className="list-view-col list-view-col-actions" />
-                </div>
-              )),
-            ]),
-
-            ...task.checklists.map((item) => (
-              <div
-                key={`cl-${item.id}`}
-                className="list-view-row list-view-subtask-row"
-                onClick={() => onTaskClick(task, column.id)}
-              >
-                <span className="list-view-col list-view-col-task">
-                  <span className="list-subtask-indent">↳</span>
-                  <span
-                    className={`list-checklist-item${item.completed ? " list-checklist-checked" : ""}`}
-                  >
-                    {item.completed ? "☑" : "☐"} {item.content}
-                  </span>
-                </span>
-                <span className="list-view-col list-view-col-status" />
-                <span className="list-view-col list-view-col-due" />
-                <span className="list-view-col list-view-col-actions" />
-              </div>
-            )),
-          ]),
-        )}
-
-        {row.columns.every((c) => c.tasks.length === 0) && (
-          <div className="list-view-empty">タスクがありません</div>
-        )}
-
-        {row.columns.length > 0 && (
-          <div className="list-view-add-row">
-            <button
-              type="button"
-              className="text-btn text-muted"
-              onClick={() => onAddTask(row.columns[0].id, row.id)}
-            >
-              <Plus size={14} /> タスクを追加
-            </button>
-          </div>
+        {row.columns.length === 0 ? (
+          <div className="list-view-empty">カラムがありません</div>
+        ) : (
+          row.columns.map((column) => (
+            <ListColumnSection
+              key={column.id}
+              column={column}
+              row={row}
+              {...rest}
+            />
+          ))
         )}
       </div>
     </div>
@@ -211,60 +120,28 @@ function ListRowBlock({
  * @param dueSoonDays - サブタスク期限の「期限が近い」判定日数
  * @param onRowHeaderRender - 行ヘッダー描画コールバック
  * @param onTaskClick - タスククリックコールバック
- * @param onDeleteTask - タスク削除コールバック
+ * @param onDeleteTask - タスク削除コールバック(確認後に呼ばれる)
+ * @param onCopyTask - タスクコピーコールバック
  * @param onAddTask - タスク追加コールバック
+ * @param onTaskUpdated - タスク全体の置き換えコールバック
+ * @param onTaskPatched - 最新のタスクへ差分更新を適用するコールバック
  * @returns リストビューの JSX 要素
  */
-export function ListView({
-  rows,
-  taskDueHighlights,
-  dueSoonDays,
-  onRowHeaderRender,
-  onTaskClick,
-  onDeleteTask,
-  onAddTask,
-}: Props) {
+export function ListView({ rows, ...rest }: Props) {
   if (isE2eTestMode) {
     return (
       <div className="kanban-rows">
         {rows.map((row) => (
-          <ListRowBlock
-            key={row.id}
-            row={row}
-            taskDueHighlights={taskDueHighlights}
-            dueSoonDays={dueSoonDays}
-            onRowHeaderRender={onRowHeaderRender}
-            onTaskClick={onTaskClick}
-            onDeleteTask={onDeleteTask}
-            onAddTask={onAddTask}
-          />
+          <ListRowBlock key={row.id} row={row} {...rest} />
         ))}
       </div>
     );
   }
 
-  return (
-    <VirtualizedListView
-      rows={rows}
-      taskDueHighlights={taskDueHighlights}
-      dueSoonDays={dueSoonDays}
-      onRowHeaderRender={onRowHeaderRender}
-      onTaskClick={onTaskClick}
-      onDeleteTask={onDeleteTask}
-      onAddTask={onAddTask}
-    />
-  );
+  return <VirtualizedListView rows={rows} {...rest} />;
 }
 
-function VirtualizedListView({
-  rows,
-  taskDueHighlights,
-  dueSoonDays,
-  onRowHeaderRender,
-  onTaskClick,
-  onDeleteTask,
-  onAddTask,
-}: Props) {
+function VirtualizedListView({ rows, ...rest }: Props) {
   const listRef = useRef<HTMLDivElement>(null);
   const [scrollMargin, setScrollMargin] = useState(0);
 
@@ -311,15 +188,7 @@ function VirtualizedListView({
               transform: `translateY(${virtualRow.start - scrollMargin}px)`,
             }}
           >
-            <ListRowBlock
-              row={row}
-              taskDueHighlights={taskDueHighlights}
-              dueSoonDays={dueSoonDays}
-              onRowHeaderRender={onRowHeaderRender}
-              onTaskClick={onTaskClick}
-              onDeleteTask={onDeleteTask}
-              onAddTask={onAddTask}
-            />
+            <ListRowBlock row={row} {...rest} />
           </div>
         );
       })}

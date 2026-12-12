@@ -158,7 +158,10 @@ export function KanbanBoard() {
             onRowHeaderRender={renderRowHeader}
             onTaskClick={handleEditTask}
             onDeleteTask={handleDeleteTask}
+            onCopyTask={handleCopyTask}
             onAddTask={handleAddTask}
+            onTaskUpdated={updateTask}
+            onTaskPatched={patchTask}
           />
         </Suspense>
       )}
