@@ -21,6 +21,7 @@
     "pretest": "pnpm --filter @kando/types run build",
     "test": "vitest run",
     "test:router": "vitest run --config vitest.router.config.ts",
+    "pretest:coverage": "pnpm --filter @kando/types run build",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest"
   },

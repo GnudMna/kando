@@ -37,9 +37,12 @@ export default defineConfig({
     },
   ],
   webServer: {
-    command: "bash scripts/linux/e2e-server.sh",
+    command: "node scripts/common/e2e-server.mjs",
     url: `${baseURL}/api/health`,
-    reuseExistingServer: !process.env.CI,
+    // 既存の開発サーバーを再利用すると開発用 DB を触ってしまうため、常に専用 DB 付きで起動し直す
+    reuseExistingServer: false,
+    // 強制終了されると配下の backend / Vite が残るため、SIGTERM で e2e-server.mjs に後始末させる
+    gracefulShutdown: { signal: "SIGTERM", timeout: 5000 },
     timeout: 120_000,
   },
 });

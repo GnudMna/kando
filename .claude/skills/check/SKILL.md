@@ -22,7 +22,7 @@ argument-hint: "[all | types | backend | frontend | e2e]"
 
 | 範囲 | コマンド |
 | :--- | :--- |
-| `all` | `pnpm run test` (Windows のネイティブ環境では `pnpm run test:win`) |
+| `all` | `pnpm run test` |
 | `types` | `pnpm --filter @kando/types run lint`、`run typecheck`、`run test`、続けて `run build` |
 | `backend` | `pnpm --filter ./backend run lint`、`run typecheck`、`run test`、`run test:router` |
 | `frontend` | `pnpm --filter ./frontend run lint`、`run typecheck`、`run test` |

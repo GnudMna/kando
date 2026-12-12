@@ -55,7 +55,7 @@ pnpm install
 | `NODE_ENV`            | いいえ   | 実行環境 (`production` で挙動変更)                                                        | `development`                              |
 | `CORS_ORIGIN`         | 条件付き | CORS 許可オリジン（`NODE_ENV=production` では必須、カンマ区切りで複数指定可）             | `http://localhost:5173`（production 以外） |
 | `SHUTDOWN_TIMEOUT_MS` | いいえ   | Graceful shutdown で接続の終了を待つ上限（ミリ秒、正の整数。不正な値では起動しない）      | `30000`                                    |
-| `E2E_TEST`            | いいえ   | `true` で認証レートリミットを無効化する（E2E 専用。`scripts/linux/e2e-server.sh` が設定） | なし                                       |
+| `E2E_TEST`            | いいえ   | `true` で認証レートリミットを無効化する（E2E 専用。`scripts/common/e2e-server.mjs` が設定） | なし                                       |
 
 `.env` 例（ルートの `.env.example` を参照）:
 

@@ -11,24 +11,21 @@
   },
   "scripts": {
     "setup": "pnpm install",
-    "dev": "./scripts/linux/dev.sh",
-    "dev:win": "scripts\\windows\\dev.bat",
+    "dev": "node scripts/common/dev.mjs",
     "build": "pnpm --filter ./frontend run build && pnpm --filter ./backend run build",
     "lint": "pnpm --filter ./backend run lint && pnpm --filter ./frontend run lint && pnpm --filter @kando/types run lint",
     "lint:fix": "pnpm --filter ./backend run lint:fix && pnpm --filter ./frontend run lint:fix && pnpm --filter @kando/types run lint:fix",
+    "format:all": "node scripts/common/format.mjs",
     "format": "pnpm --filter ./backend run format && pnpm --filter ./frontend run format && pnpm --filter @kando/types run format",
     "typecheck": "pnpm --filter ./backend run typecheck && pnpm --filter ./frontend run typecheck && pnpm --filter @kando/types run typecheck",
-    "test": "./scripts/linux/test.sh",
+    "test": "node scripts/common/test.mjs",
+    "test:scripts": "node --test scripts/common/*.test.mjs",
     "test:coverage": "pnpm --filter @kando/types run test:coverage && pnpm --filter ./backend run test:coverage && pnpm --filter ./frontend run test:coverage",
     "check:licenses": "node scripts/common/check-licenses.mjs",
     "check:audit": "pnpm audit --prod --audit-level moderate",
     "check:compliance": "pnpm run check:licenses && pnpm run check:audit",
-    "check:licenses:win": "scripts\\windows\\check-licenses.bat",
-    "check:audit:win": "scripts\\windows\\check-audit.bat",
-    "check:compliance:win": "scripts\\windows\\check-compliance.bat",
     "test:ci": "pnpm run check:compliance && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run test:e2e",
     "test:e2e": "playwright test",
-    "test:e2e:install": "playwright install chromium --with-deps",
-    "test:win": "scripts\\windows\\test.bat"
+    "test:e2e:install": "playwright install chromium --with-deps"
   }
 }

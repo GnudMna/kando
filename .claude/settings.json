@@ -7,7 +7,6 @@
       "Bash(pnpm run format)",
       "Bash(pnpm run typecheck)",
       "Bash(pnpm run test)",
-      "Bash(pnpm run test:win)",
       "Bash(pnpm run test:coverage)",
       "Bash(pnpm run build)",
       "Bash(pnpm --filter * run lint)",

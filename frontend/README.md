@@ -64,7 +64,7 @@ Kando のフロントエンド（React + TypeScript + Vite）です。
 
 - Node.js 26+
 - pnpm 11+
-- バックエンド API（`:3001`）— ルートの `./scripts/linux/dev.sh` で同時起動可能
+- バックエンド API（`:3001`）— ルートの `pnpm run dev` で同時起動可能
 
 ## セットアップ
 
@@ -74,7 +74,7 @@ pnpm install
 
 ## 開発起動
 
-バックエンドが `:3001` で起動している前提です。ルートから `./scripts/linux/dev.sh`（または `pnpm run dev`）を使うと backend / frontend をまとめて起動できます。
+バックエンドが `:3001` で起動している前提です。ルートから `pnpm run dev` を使うと backend / frontend をまとめて起動できます。
 
 ```bash
 pnpm run dev --host

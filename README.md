@@ -118,13 +118,7 @@ POSTGRES_USER=my_user POSTGRES_PASSWORD=my_pass POSTGRES_DB=my_db AUTH_SECRET=$(
 Docker Compose・Dev Container・ネイティブの 3 方式で開発できます。前提・環境変数・起動手順は [docs/dev/setup.md](docs/dev/setup.md) を参照してください。
 
 ```bash
-# Linux / macOS
-pnpm run dev
-```
-
-```powershell
-# Windows
-pnpm run dev:win
+pnpm run dev   # Windows / Linux / macOS 共通
 ```
 
 ---
@@ -142,7 +136,7 @@ pnpm run dev:win
 ## 🧪 テスト
 
 ```bash
-pnpm run test        # lint・型チェック・単体/ルーターテスト・カバレッジ（Windows は pnpm run test:win）
+pnpm run test        # lint・型チェック・単体/ルーターテスト・カバレッジ
 pnpm run test:e2e    # Playwright E2E
 ```
 

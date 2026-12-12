@@ -14,7 +14,7 @@
 
 1. エディタで「**Dev Containers: Reopen in Container**」を実行
 2. `postCreateCommand` により、`packageManager` と同じバージョンの pnpm の導入、`pnpm install --frozen-lockfile`、共有型パッケージのビルドが行われる（`pnpm-lock.yaml` が `package.json` と食い違うと失敗する）
-3. ターミナルで `./scripts/linux/dev.sh` または[手動起動](#手動起動)を実行
+3. ターミナルで `pnpm run dev` または[手動起動](#手動起動)を実行
 
 転送される主なポート:
 
@@ -57,7 +57,7 @@ grep '^VITE_' .env > frontend/.env
 
 | ファイル | 読み込み対象 | 用途 |
 |---|---|---|
-| ルート `.env` | Docker Compose、`dev.sh` 実行時のシェル | DB 接続・JWT シークレット等 |
+| ルート `.env` | Docker Compose、`pnpm run dev` 実行時のシェル | DB 接続・JWT シークレット等 |
 | `frontend/.env` | Vite 開発サーバー | `VITE_API_URL` 等 |
 
 最低限必要な変数:
@@ -87,20 +87,10 @@ Browser → http://localhost:5173/api/...
 ## ワンコマンド起動
 
 ```bash
-# Linux / macOS
-pnpm run dev
-# または
-./scripts/linux/dev.sh
+pnpm run dev   # Windows / Linux / macOS 共通
 ```
 
-```powershell
-# Windows（pnpm run dev は Linux 用スクリプトのため dev:win を使用）
-pnpm run dev:win
-# または
-scripts\windows\dev.bat
-```
-
-いずれも `migrate:dev` 実行後、backend（`:3001`）と frontend（`:5173`）を同時起動します。
+`migrate:dev` 実行後、backend（`:3001`）と frontend（`:5173`）を同じターミナルで同時起動します。Ctrl+C で両方停止します。依存関係のインストールも行うときは `pnpm run dev -- --install` とします。
 
 ## 手動起動
 
@@ -126,25 +116,21 @@ pnpm --filter ./frontend run dev --host
 | スクリプト | 説明 |
 |---|---|
 | `pnpm run setup` | 依存関係をインストール（`pnpm install`） |
-| `pnpm run dev` | 開発サーバー起動（Linux / macOS） |
-| `pnpm run dev:win` | 開発サーバー起動（Windows） |
+| `pnpm run dev` | 開発サーバー起動（`migrate:dev` 後に backend/frontend を起動。`scripts/common/dev.mjs`） |
 | `pnpm run build` | frontend と backend をビルド（`@kando/types` も事前にビルド） |
 | `pnpm run lint` | backend / frontend / `@kando/types` の ESLint を実行 |
 | `pnpm run lint:fix` | backend / frontend / `@kando/types` の ESLint 自動修正 |
 | `pnpm run format` | backend / frontend / `@kando/types` の Prettier 整形 |
+| `pnpm run format:all` | `@kando/types` / backend / frontend の `lint:fix` と `format` を続けて実行（`scripts/common/format.mjs`） |
 | `pnpm run typecheck` | backend / frontend / `@kando/types` の型チェック |
-| `pnpm run test` | 品質チェック（Linux / macOS）。lint、型チェック、単体・ルーターテスト、カバレッジ。E2E は含まない |
-| `pnpm run test:win` | 品質チェック（Windows）。内容は `pnpm run test` と同じ |
+| `pnpm run test` | 品質チェック（`scripts/common/test.mjs`）。lint、型チェック、単体・ルーターテスト、カバレッジ。E2E は含まない |
+| `pnpm run test:scripts` | `scripts/common/*.test.mjs` のテスト（`node --test`）。`pnpm run test` にも含まれる |
 | `pnpm run test:coverage` | ルートワークスペースのテストカバレッジを生成 |
 | `pnpm run test:ci` | CI 向けに compliance/lint/typecheck/test/e2e を実行 |
 | `pnpm run test:e2e` | Playwright による E2E テストを実行 |
 | `pnpm run test:e2e:install` | Playwright の Chromium をインストール |
 | `pnpm run check:licenses` | 本番依存のライセンスチェック（Blue Oak bronze 以上、`scripts/common/check-licenses.mjs`） |
 | `pnpm run check:audit` | 本番依存の脆弱性チェック（`pnpm audit`、moderate 以上で失敗） |
-| `pnpm run check:compliance` | `check:licenses` と `check:audit` を続けて実行（Linux / macOS） |
-| `pnpm run check:compliance:win` | 依存関係のライセンス・監査チェック（Windows） |
-| `./scripts/linux/dev.sh` / `scripts\windows\dev.bat` | 開発起動スクリプト（`migrate:dev` 実行後に backend/frontend を起動） |
-| `./scripts/linux/test.sh` / `scripts\windows\test.bat` | 品質チェック（`@kando/types` / backend / frontend の lint、型チェック、単体・ルーターテスト、カバレッジ） |
-| `./scripts/linux/format.sh` / `scripts\windows\format.bat` | `@kando/types` / backend / frontend の `lint:fix` と `format` を実行 |
+| `pnpm run check:compliance` | `check:licenses` と `check:audit` を続けて実行 |
 | `./scripts/linux/db-backup.sh` / `scripts\windows\db-backup.bat` | Compose 上の DB を論理バックアップ（`.sql`） |
 | `./scripts/linux/db-restore.sh` / `scripts\windows\db-restore.bat` | `.sql` から DB 復元（`public` スキーマを再作成） |
