@@ -135,3 +135,4 @@ pnpm --filter ./frontend run dev --host
 | `pnpm run check:compliance`                                        | `check:licenses` と `check:audit` を続けて実行                                                                                                |
 | `./scripts/linux/db-backup.sh` / `scripts\windows\db-backup.bat`   | Compose 上の DB を論理バックアップ（`.sql`）                                                                                                  |
 | `./scripts/linux/db-restore.sh` / `scripts\windows\db-restore.bat` | `.sql` から DB 復元（`public` スキーマを再作成）                                                                                              |
+| `./scripts/linux/release.sh` / `scripts\windows\release.ps1`       | リリース準備（バージョン・CHANGELOG 更新、品質チェック、コミット。`scripts/common/release.mjs`。手順は contributing.md）                      |

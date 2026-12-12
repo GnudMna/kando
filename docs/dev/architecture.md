@@ -74,7 +74,7 @@ pnpm workspace で 3 パッケージを管理しています。
 ├── .devcontainer/        # Dev Container（VS Code / Cursor）
 ├── docs/dev/             # 開発者向けドキュメント
 ├── e2e/                  # Playwright E2E テスト
-├── scripts/              # dev / test / format / db-backup（linux・windows）
+├── scripts/              # dev / test / format / release / db-backup（linux・windows）
 ├── .env.example
 ├── .editorconfig
 ├── .prettierrc.json      # Prettier 設定（.prettierignore で除外を指定）
