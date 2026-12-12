@@ -22,9 +22,7 @@ test.describe("かんばんボード操作", () => {
       .getByPlaceholder("タスク名・サブタスク・コメントで検索")
       .fill("存在しないキーワード");
 
-    await expect(
-      page.getByText("該当するタスクがありません"),
-    ).toBeVisible();
+    await expect(page.getByText("該当するタスクがありません")).toBeVisible();
     await expect(page.getByLabel("ボード統計")).toContainText("件ヒット");
   });
 

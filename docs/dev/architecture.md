@@ -2,14 +2,14 @@
 
 ## 構成
 
-| レイヤー | 実装 |
-|---|---|
-| フロントエンド | React 19 + TypeScript + Vite + TanStack Query / Virtual |
-| バックエンド | Express 5 + TypeScript（`routes → services → repositories` の 3 層構成） |
-| 共有型 | `@kando/types`（型定義・Zod 4・OpenAPI 生成） |
-| DB | PostgreSQL 18 |
-| 配信 | Nginx（SPA フォールバック対応。`index.html` は `Cache-Control: no-cache` で毎回再検証） |
-| テスト | Vitest（単体・ルーター）と Playwright（E2E） |
+| レイヤー       | 実装                                                                                    |
+| -------------- | --------------------------------------------------------------------------------------- |
+| フロントエンド | React 19 + TypeScript + Vite + TanStack Query / Virtual                                 |
+| バックエンド   | Express 5 + TypeScript（`routes → services → repositories` の 3 層構成）                |
+| 共有型         | `@kando/types`（型定義・Zod 4・OpenAPI 生成）                                           |
+| DB             | PostgreSQL 18                                                                           |
+| 配信           | Nginx（SPA フォールバック対応。`index.html` は `Cache-Control: no-cache` で毎回再検証） |
+| テスト         | Vitest（単体・ルーター）と Playwright（E2E）                                            |
 
 `compose.yaml` では `db`（PostgreSQL）、`backend`（Node.js API）、`frontend`（Nginx で静的Reactアプリ配信）を起動します。
 `backend` コンテナ内では起動時にマイグレーション（`node-pg-migrate` によるバージョン管理。`node dist/migrate.js`）を実行したあと、API サーバーを開始します。サーバーは `exec` で起動して node を PID 1 にしているため、`docker stop` の SIGTERM が届いて graceful shutdown が動きます。backend コンテナは root ではなく `node` ユーザーで動きます。
@@ -18,10 +18,10 @@
 
 ## セキュリティヘッダー
 
-| 配信元 | 内容 |
-|---|---|
-| Nginx（SPA） | `Content-Security-Policy`（スクリプトは `'self'` のみ。外部許可は Google Fonts の CSS / フォントだけ）、`X-Frame-Options`、`X-Content-Type-Options`、`Referrer-Policy`、`Permissions-Policy` |
-| Express（API） | `helmet` の既定ヘッダー。Swagger UI が使う unpkg とインラインスクリプトの許可は `/api/docs` だけに、nonce 付き CSP で限定 |
+| 配信元         | 内容                                                                                                                                                                                         |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Nginx（SPA）   | `Content-Security-Policy`（スクリプトは `'self'` のみ。外部許可は Google Fonts の CSS / フォントだけ）、`X-Frame-Options`、`X-Content-Type-Options`、`Referrer-Policy`、`Permissions-Policy` |
+| Express（API） | `helmet` の既定ヘッダー。Swagger UI が使う unpkg とインラインスクリプトの許可は `/api/docs` だけに、nonce 付き CSP で限定                                                                    |
 
 フロントエンドで外部のスクリプト・スタイル・フォントを追加する場合は、`frontend/nginx.conf` の CSP も更新してください。
 
@@ -29,12 +29,12 @@
 
 pnpm workspace で 3 パッケージを管理しています。
 
-| パッケージ | パス | 役割 |
-| ---------- | ---- | ---- |
-| ルート | `.` | 開発スクリプト・E2E・Compose |
-| `kando-backend` | `backend/` | Express API・DB マイグレーション |
-| `kando-frontend` | `frontend/` | React SPA |
-| `@kando/types` | `packages/types/` | 共有型・Zod・OpenAPI 生成元 |
+| パッケージ       | パス              | 役割                             |
+| ---------------- | ----------------- | -------------------------------- |
+| ルート           | `.`               | 開発スクリプト・E2E・Compose     |
+| `kando-backend`  | `backend/`        | Express API・DB マイグレーション |
+| `kando-frontend` | `frontend/`       | React SPA                        |
+| `@kando/types`   | `packages/types/` | 共有型・Zod・OpenAPI 生成元      |
 
 ```text
 .
@@ -76,6 +76,9 @@ pnpm workspace で 3 パッケージを管理しています。
 ├── e2e/                  # Playwright E2E テスト
 ├── scripts/              # dev / test / format / db-backup（linux・windows）
 ├── .env.example
+├── .editorconfig
+├── .prettierrc.json      # Prettier 設定（.prettierignore で除外を指定）
+├── eslint.config.mjs     # ルート直下（e2e / scripts 等）の ESLint 設定
 ├── compose.yaml
 └── package.json          # workspace ルート
 ```

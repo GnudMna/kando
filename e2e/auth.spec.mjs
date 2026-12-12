@@ -29,9 +29,9 @@ test.describe("認証フロー", () => {
     await ensureBoardVisible(page);
 
     await page.getByRole("button", { name: "ログアウト" }).click();
-    await expect(
-      page.getByRole("button", { name: "ログイン" }),
-    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("button", { name: "ログイン" })).toBeVisible({
+      timeout: 15_000,
+    });
   });
 
   test("ログアウト後に再ログインしてボードに戻れる", async ({ page }) => {
@@ -39,9 +39,9 @@ test.describe("認証フロー", () => {
 
     await ensureBoardVisible(page);
     await page.getByRole("button", { name: "ログアウト" }).click();
-    await expect(
-      page.getByRole("button", { name: "ログイン" }),
-    ).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByRole("button", { name: "ログイン" })).toBeVisible({
+      timeout: 15_000,
+    });
 
     await loginWithCredentials(page, username, password);
 

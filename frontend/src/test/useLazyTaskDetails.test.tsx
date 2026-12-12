@@ -102,7 +102,10 @@ describe("useLazyTaskDetails", () => {
     const staleDetail: Task = { ...fullTask, content: "編集前" };
     const editedTask: Task = { ...fullTask, content: "編集後" };
 
-    queryClient.setQueryData(queryKeys.tasks.detail(editedTask.id), staleDetail);
+    queryClient.setQueryData(
+      queryKeys.tasks.detail(editedTask.id),
+      staleDetail,
+    );
 
     render(<LazyTaskProbe task={editedTask} onLoaded={onLoaded} />, {
       wrapper: createQueryWrapper(queryClient),

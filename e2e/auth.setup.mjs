@@ -47,7 +47,9 @@ setup("認証状態を保存する", async ({ page }) => {
   }
 
   // ログイン完了後、ボードが表示されるまで待ってからセッションを保存する
-  await page.getByLabel("ボード統計").waitFor({ state: "visible", timeout: 30_000 });
+  await page
+    .getByLabel("ボード統計")
+    .waitFor({ state: "visible", timeout: 30_000 });
   await page.context().storageState({ path: authFile });
   writeFileSync(
     path.join(path.dirname(authFile), "credentials.json"),

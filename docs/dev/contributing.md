@@ -10,17 +10,17 @@
 - ブランチ名は `<prefix>/<kebab-case>`。後半は内容が分かる英小文字・数字・ハイフンで書く (例: `fix/ipc-line-limit`, `refactor/split-large-files`)
 - prefix は次から選ぶ。新機能と既存機能の変更はどちらも `feature` を使う (`feat` / `update` は使わない)
 
-| prefix | 用途 | コミットの Type |
-| :--- | :--- | :--- |
-| `feature` | 新機能・既存機能の変更 | `Feat` / `Update` |
-| `fix` | 不具合修正 | `Fix` |
-| `refactor` | 挙動を変えない内部の整理 | `Refactor` |
-| `perf` | パフォーマンス改善 | `Perf` |
-| `chore` | ビルド・依存・設定・開発環境 | `Chore` |
-| `docs` | ドキュメント | `Docs` |
-| `test` | テストの追加・修正 | `Test` |
-| `security` | 脆弱性・防御の強化 | `Security` |
-| `release` | `release/v{version}` の形式 | `Release` |
+| prefix     | 用途                         | コミットの Type   |
+| :--------- | :--------------------------- | :---------------- |
+| `feature`  | 新機能・既存機能の変更       | `Feat` / `Update` |
+| `fix`      | 不具合修正                   | `Fix`             |
+| `refactor` | 挙動を変えない内部の整理     | `Refactor`        |
+| `perf`     | パフォーマンス改善           | `Perf`            |
+| `chore`    | ビルド・依存・設定・開発環境 | `Chore`           |
+| `docs`     | ドキュメント                 | `Docs`            |
+| `test`     | テストの追加・修正           | `Test`            |
+| `security` | 脆弱性・防御の強化           | `Security`        |
+| `release`  | `release/v{version}` の形式  | `Release`         |
 
 ### ブランチの流れ
 
@@ -36,12 +36,12 @@ main
 develop
 ```
 
-| 向き | マージ方法 | 内容 |
-| :--- | :--- | :--- |
-| 作業ブランチ → `develop` | Squash | 通常の変更。1 Pull Request が 1 コミットになる |
-| `develop` → `release/v{version}` | ブランチを切る | リリース準備。バージョン更新と CHANGELOG の確定までをここで行う |
-| `release/v{version}` → `main` | Merge Commit | リリースの取り込み。`main` はリリース済みの状態だけを持つ |
-| `main` → `develop` | Merge Commit | `release/v{version}` のコミットと `main` の履歴を `develop` へ戻す |
+| 向き                             | マージ方法     | 内容                                                               |
+| :------------------------------- | :------------- | :----------------------------------------------------------------- |
+| 作業ブランチ → `develop`         | Squash         | 通常の変更。1 Pull Request が 1 コミットになる                     |
+| `develop` → `release/v{version}` | ブランチを切る | リリース準備。バージョン更新と CHANGELOG の確定までをここで行う    |
+| `release/v{version}` → `main`    | Merge Commit   | リリースの取り込み。`main` はリリース済みの状態だけを持つ          |
+| `main` → `develop`               | Merge Commit   | `release/v{version}` のコミットと `main` の履歴を `develop` へ戻す |
 
 - `release/v{version}` は `main` へ取り込んだ後に削除する
 - `main` へ直接コミットしない。`develop` と `main` の差はリリース時の取り込みだけにする
@@ -73,16 +73,16 @@ git branch -m <prefix>/<kebab-case>
 
 ### Pull Request
 
-- 作成前に品質チェック (`pnpm run lint` / `pnpm run typecheck` / `pnpm run test`) を通す。通せなかった項目は本文に書く
+- 作成前に品質チェック (`pnpm run lint` / `pnpm run typecheck` / `pnpm run test`。整形のずれは `pnpm run format:check` で検出し `pnpm run format` で直す) を通す。通せなかった項目は本文に書く
 - 向き先は `develop`。リリースのときだけ [ブランチの流れ](#ブランチの流れ) の向きに従う
 - タイトルはコミットメッセージと同じ `<Type>: <日本語の要約>` にする。`develop` への Squash で、タイトルとその参照番号がコミットの件名、本文がコミットの本文になる。テンプレート (`.gitea/default_merge_message/SQUASH_TEMPLATE.md`) は件名だけを定める。本文は Gitea が Pull Request の本文と `Co-authored-by:` から組み立てるため、テンプレートに `${PullRequestDescription}` を入れると本文が二重になる。リリースの Merge Commit は `MERGE_TEMPLATE.md` が件名と本文 (Pull Request の本文) を定める
 - 本文は [テンプレート](../../.gitea/PULL_REQUEST_TEMPLATE.md) に沿って書く。項目は次のとおり
 
-| 項目 | 内容 |
-| :--- | :--- |
-| 概要 | 何を変えたか。不具合修正なら症状と原因 |
-| 変更内容 | 具体的な変えた内容 |
-| 動作確認 | 実行した品質チェックと手動確認の内容 |
-| 備考 | 備考 |
+| 項目     | 内容                                   |
+| :------- | :------------------------------------- |
+| 概要     | 何を変えたか。不具合修正なら症状と原因 |
+| 変更内容 | 具体的な変えた内容                     |
+| 動作確認 | 実行した品質チェックと手動確認の内容   |
+| 備考     | 備考                                   |
 
 - 本文がそのままコミットの本文になるため、Squash 後も履歴として読める内容にする

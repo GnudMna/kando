@@ -18,6 +18,7 @@ argument-hint: "<kebab-case の名前 (例: add-task-due-date)>"
    ```
 
    名前は英小文字の kebab-case。`<UTC タイムスタンプ>_<名前>.sql` ができる
+
 3. `-- Up Migration` と `-- Down Migration` の両方を書く
    - Down は Up を逆順に打ち消す
    - NOT NULL 化や制約の追加の前に、違反する既存データの扱い (削除・既定値の埋め込み) を書き、その理由をコメントに残す

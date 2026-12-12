@@ -1,28 +1,16 @@
 /**
- * ESLint の自動修正と Prettier による整形を全パッケージに実行する。
+ * ESLint の自動修正と Prettier による整形をリポジトリ全体に実行する。
  * Usage: node scripts/common/format.mjs [--install|-i]
  */
 import { installIfRequested, pnpm } from "./lib.mjs";
 
-console.log("ESLint の自動修正と Prettier によるコード整形を実行しています...\n");
+console.log(
+  "ESLint の自動修正と Prettier によるコード整形を実行しています...\n",
+);
 installIfRequested();
 
-const packages = [
-  ["共有型パッケージ", "@kando/types"],
-  ["バックエンド", "./backend"],
-  ["フロントエンド", "./frontend"],
-];
-
-for (const [name, filter] of packages) {
-  pnpm(`${name}の ESLint 自動修正`, ["--filter", filter, "run", "lint:fix"]);
-}
-for (const [name, filter] of packages) {
-  pnpm(`${name}の Prettier によるコード整形`, [
-    "--filter",
-    filter,
-    "run",
-    "format",
-  ]);
-}
+// ルートの lint:fix は各 workspace の分も続けて実行する
+pnpm("ESLint 自動修正", ["run", "lint:fix"]);
+pnpm("Prettier によるコード整形", ["run", "format"]);
 
 console.log("ESLint 自動修正と Prettier によるコード整形が完了しました");

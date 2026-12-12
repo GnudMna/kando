@@ -71,9 +71,7 @@ export async function ensureBoardVisible(page) {
  */
 export async function addRow(page, title) {
   const toolbar = page.locator(".board-toolbar");
-  await toolbar
-    .getByRole("button", { name: "行を追加", exact: true })
-    .click();
+  await toolbar.getByRole("button", { name: "行を追加", exact: true }).click();
   await toolbar.getByLabel("行のタイトル").fill(title);
   await toolbar.getByRole("button", { name: "追加", exact: true }).click();
   const rowButton = page.getByRole("button", { name: title, exact: true });
@@ -163,7 +161,10 @@ export async function addTaskInRow(
 export async function openTaskEditModal(page, taskContent, rowTitle) {
   const scope = rowTitle ? rowByTitle(page, rowTitle) : page;
   await scope
-    .getByRole("button", { name: `タスク「${taskContent}」を編集`, exact: true })
+    .getByRole("button", {
+      name: `タスク「${taskContent}」を編集`,
+      exact: true,
+    })
     .click();
   await expect(
     page.getByRole("dialog", { name: "タスクを編集" }),
@@ -177,7 +178,9 @@ export async function openTaskEditModal(page, taskContent, rowTitle) {
  * @returns {Promise<void>}
  */
 export async function saveTaskModal(page) {
-  await page.getByRole("button", { name: "保存して閉じる", exact: true }).click();
+  await page
+    .getByRole("button", { name: "保存して閉じる", exact: true })
+    .click();
   await expect(page.getByRole("dialog", { name: "タスクを編集" })).toBeHidden({
     timeout: 15_000,
   });
@@ -246,7 +249,9 @@ export async function editMemoDraft(page, { title, content }) {
   await autosave;
 
   await expect(
-    dialog.getByRole("list", { name: "メモ一覧" }).getByText(title, { exact: true }),
+    dialog
+      .getByRole("list", { name: "メモ一覧" })
+      .getByText(title, { exact: true }),
   ).toBeVisible({ timeout: 10_000 });
 }
 

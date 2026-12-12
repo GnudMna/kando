@@ -20,13 +20,13 @@ argument-hint: "[all | types | backend | frontend | e2e]"
 
 ## コマンド
 
-| 範囲 | コマンド |
-| :--- | :--- |
-| `all` | `pnpm run test` |
-| `types` | `pnpm --filter @kando/types run lint`、`run typecheck`、`run test`、続けて `run build` |
-| `backend` | `pnpm --filter ./backend run lint`、`run typecheck`、`run test`、`run test:router` |
-| `frontend` | `pnpm --filter ./frontend run lint`、`run typecheck`、`run test` |
-| `e2e` | `pnpm run test:e2e`。PostgreSQL が起動していないと失敗する。起動していなければ実行せずに伝える |
+| 範囲       | コマンド                                                                                       |
+| :--------- | :--------------------------------------------------------------------------------------------- |
+| `all`      | `pnpm run test`                                                                                |
+| `types`    | `pnpm --filter @kando/types run lint`、`run typecheck`、`run test`、続けて `run build`         |
+| `backend`  | `pnpm --filter ./backend run lint`、`run typecheck`、`run test`、`run test:router`             |
+| `frontend` | `pnpm --filter ./frontend run lint`、`run typecheck`、`run test`                               |
+| `e2e`      | `pnpm run test:e2e`。PostgreSQL が起動していないと失敗する。起動していなければ実行せずに伝える |
 
 - `types` を含むときは、backend / frontend より先に `@kando/types` をビルドする
 - 失敗したら原因を調べて修正し、同じコマンドで再実行する。修正の方針が決まらないときは止めて相談する

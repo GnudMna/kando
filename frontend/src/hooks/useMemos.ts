@@ -57,9 +57,7 @@ export function useMemoMutations() {
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: queryKeys.memos.list() });
 
-  const setMemosCache = (
-    updater: (memos: MemoSummary[]) => MemoSummary[],
-  ) => {
+  const setMemosCache = (updater: (memos: MemoSummary[]) => MemoSummary[]) => {
     queryClient.setQueryData<MemoSummary[]>(queryKeys.memos.list(), (old) =>
       updater(old ?? []),
     );

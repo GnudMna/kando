@@ -45,16 +45,16 @@ pnpm install
 
 ## 環境変数
 
-| 変数名                | 必須     | 説明                                                                                      | 既定値                                     |
-| --------------------- | -------- | ----------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `DATABASE_URL`        | はい     | PostgreSQL 接続文字列                                                                     | なし                                       |
-| `AUTH_SECRET`         | 条件付き | JWT 署名シークレット（`NODE_ENV=production` では必須。開発用プレースホルダは拒否）        | なし                                       |
-| `COOKIE_SECURE`       | いいえ   | 認証 Cookie の Secure 属性。`true` / `false`。未指定時は production だけ true             | production で true                         |
-| `TRUST_PROXY`         | いいえ   | 信頼するリバースプロキシの段数（0 以上の整数）。nginx の前段にプロキシを足したら増やす    | `1`                                        |
-| `PORT`                | いいえ   | API 待ち受けポート（1〜65535 の整数。不正な値では起動しない）                             | `3001`                                     |
-| `NODE_ENV`            | いいえ   | 実行環境 (`production` で挙動変更)                                                        | `development`                              |
-| `CORS_ORIGIN`         | 条件付き | CORS 許可オリジン（`NODE_ENV=production` では必須、カンマ区切りで複数指定可）             | `http://localhost:5173`（production 以外） |
-| `SHUTDOWN_TIMEOUT_MS` | いいえ   | Graceful shutdown で接続の終了を待つ上限（ミリ秒、正の整数。不正な値では起動しない）      | `30000`                                    |
+| 変数名                | 必須     | 説明                                                                                        | 既定値                                     |
+| --------------------- | -------- | ------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `DATABASE_URL`        | はい     | PostgreSQL 接続文字列                                                                       | なし                                       |
+| `AUTH_SECRET`         | 条件付き | JWT 署名シークレット（`NODE_ENV=production` では必須。開発用プレースホルダは拒否）          | なし                                       |
+| `COOKIE_SECURE`       | いいえ   | 認証 Cookie の Secure 属性。`true` / `false`。未指定時は production だけ true               | production で true                         |
+| `TRUST_PROXY`         | いいえ   | 信頼するリバースプロキシの段数（0 以上の整数）。nginx の前段にプロキシを足したら増やす      | `1`                                        |
+| `PORT`                | いいえ   | API 待ち受けポート（1〜65535 の整数。不正な値では起動しない）                               | `3001`                                     |
+| `NODE_ENV`            | いいえ   | 実行環境 (`production` で挙動変更)                                                          | `development`                              |
+| `CORS_ORIGIN`         | 条件付き | CORS 許可オリジン（`NODE_ENV=production` では必須、カンマ区切りで複数指定可）               | `http://localhost:5173`（production 以外） |
+| `SHUTDOWN_TIMEOUT_MS` | いいえ   | Graceful shutdown で接続の終了を待つ上限（ミリ秒、正の整数。不正な値では起動しない）        | `30000`                                    |
 | `E2E_TEST`            | いいえ   | `true` で認証レートリミットを無効化する（E2E 専用。`scripts/common/e2e-server.mjs` が設定） | なし                                       |
 
 `.env` 例（ルートの `.env.example` を参照）:
@@ -329,8 +329,8 @@ Docker Compose 起動時:
 
 ## pnpm scripts
 
-| コマンド                   | 説明                                                 |
-| -------------------------- | ---------------------------------------------------- |
+| コマンド                    | 説明                                                 |
+| --------------------------- | ---------------------------------------------------- |
 | `pnpm run migrate:dev`      | マイグレーションを TypeScript で実行                 |
 | `pnpm run migrate`          | ビルド済みマイグレーションを実行                     |
 | `pnpm run migrate:create`   | 新しい SQL マイグレーションファイルを作成            |

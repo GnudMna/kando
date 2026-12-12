@@ -11,6 +11,9 @@
       "extensions": [
         "dbaeumer.vscode-eslint",
         "esbenp.prettier-vscode",
+        "editorconfig.editorconfig",
+        "vitest.explorer",
+        "ms-playwright.playwright",
         "mtxr.sqltools",
         "mtxr.sqltools-driver-pg",
         "fill-labs.dependi",

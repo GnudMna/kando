@@ -35,5 +35,7 @@ const frontend = spawnPnpm("フロントエンド Vite (Port 5173)", [
   "--host",
 ]);
 
-console.log("\n開発サーバーが起動しました。終了するには Ctrl+C を押してください。");
+console.log(
+  "\n開発サーバーが起動しました。終了するには Ctrl+C を押してください。",
+);
 await superviseUntilExit([backend, frontend]);

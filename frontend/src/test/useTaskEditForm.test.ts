@@ -65,7 +65,12 @@ describe("useTaskEditForm", () => {
     const renderDraft = () =>
       renderHook(
         () =>
-          useTaskEditForm({ task: draftTask, onClose, onTaskUpdated, onCreate }),
+          useTaskEditForm({
+            task: draftTask,
+            onClose,
+            onTaskUpdated,
+            onCreate,
+          }),
         { wrapper: createQueryWrapper() },
       );
 

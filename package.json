@@ -9,17 +9,22 @@
   },
   "devDependencies": {
     "@blueoak/list": "^15.0.0",
+    "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.2",
+    "eslint": "^10.16.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
     "spdx-expression-parse": "^5.0.0"
   },
   "scripts": {
     "setup": "pnpm install",
     "dev": "node scripts/common/dev.mjs",
     "build": "pnpm --filter ./frontend run build && pnpm --filter ./backend run build",
-    "lint": "pnpm --filter ./backend run lint && pnpm --filter ./frontend run lint && pnpm --filter @kando/types run lint",
-    "lint:fix": "pnpm --filter ./backend run lint:fix && pnpm --filter ./frontend run lint:fix && pnpm --filter @kando/types run lint:fix",
+    "lint": "eslint . && pnpm --filter ./backend run lint && pnpm --filter ./frontend run lint && pnpm --filter @kando/types run lint",
+    "lint:fix": "eslint . --fix && pnpm --filter ./backend run lint:fix && pnpm --filter ./frontend run lint:fix && pnpm --filter @kando/types run lint:fix",
     "format:all": "node scripts/common/format.mjs",
-    "format": "pnpm --filter ./backend run format && pnpm --filter ./frontend run format && pnpm --filter @kando/types run format",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
     "typecheck": "pnpm --filter ./backend run typecheck && pnpm --filter ./frontend run typecheck && pnpm --filter @kando/types run typecheck",
     "test": "node scripts/common/test.mjs",
     "test:scripts": "node --test scripts/common/*.test.mjs",
@@ -27,7 +32,7 @@
     "check:licenses": "node scripts/common/check-licenses.mjs",
     "check:audit": "pnpm audit --prod --audit-level moderate",
     "check:compliance": "pnpm run check:licenses && pnpm run check:audit",
-    "test:ci": "pnpm run check:compliance && pnpm run lint && pnpm run typecheck && pnpm run test && pnpm run test:e2e",
+    "test:full": "pnpm run check:compliance && pnpm run test && pnpm run test:e2e",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium --with-deps"
   }

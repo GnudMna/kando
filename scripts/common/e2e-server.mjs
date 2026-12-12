@@ -11,12 +11,7 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 import { resolveE2eDatabase } from "./e2e-db.mjs";
-import {
-  pnpm,
-  projectRoot,
-  spawnPnpm,
-  superviseUntilExit,
-} from "./lib.mjs";
+import { pnpm, projectRoot, spawnPnpm, superviseUntilExit } from "./lib.mjs";
 
 const baseUrl =
   process.env.DATABASE_URL ??
@@ -72,9 +67,13 @@ try {
   process.exit(1);
 }
 
-pnpm("E2E: DB マイグレーション", ["--filter", "./backend", "run", "migrate:dev"], {
-  env,
-});
+pnpm(
+  "E2E: DB マイグレーション",
+  ["--filter", "./backend", "run", "migrate:dev"],
+  {
+    env,
+  },
+);
 pnpm("E2E: 共有型パッケージのビルド", [
   "--filter",
   "@kando/types",
@@ -82,21 +81,16 @@ pnpm("E2E: 共有型パッケージのビルド", [
   "build",
 ]);
 
-const backend = spawnPnpm("E2E: バックエンド (port " + port + ")", [
-  "--filter",
-  "./backend",
-  "run",
-  "dev",
-], { env });
-const frontend = spawnPnpm("E2E: フロントエンド (port 5173)", [
-  "--filter",
-  "./frontend",
-  "run",
-  "dev",
-  "--host",
-  "--port",
-  "5173",
-], { env });
+const backend = spawnPnpm(
+  "E2E: バックエンド (port " + port + ")",
+  ["--filter", "./backend", "run", "dev"],
+  { env },
+);
+const frontend = spawnPnpm(
+  "E2E: フロントエンド (port 5173)",
+  ["--filter", "./frontend", "run", "dev", "--host", "--port", "5173"],
+  { env },
+);
 
 // 起動完了の判定は Playwright の webServer.url が行う
 await superviseUntilExit([backend, frontend]);

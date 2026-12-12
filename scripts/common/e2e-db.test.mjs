@@ -25,7 +25,10 @@ test("引用符や記号を含む名前は拒否する", () => {
 test("DATABASE_URL が指す DB と同名なら拒否する", () => {
   assert.throws(
     () =>
-      resolveE2eDatabase("postgres://u:p@db:5432/kanban_db_e2e", "kanban_db_e2e"),
+      resolveE2eDatabase(
+        "postgres://u:p@db:5432/kanban_db_e2e",
+        "kanban_db_e2e",
+      ),
     /同じ/,
   );
 });

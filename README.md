@@ -93,15 +93,15 @@ AUTH_SECRET=$(openssl rand -hex 32) docker compose up --build
 
 ### Compose 環境変数
 
-| 変数名 | 既定値 | 用途 |
-|---|---|---|
-| `POSTGRES_USER` | `kando_user` | DB ユーザー |
-| `POSTGRES_PASSWORD` | `kando_password` | DB パスワード |
-| `POSTGRES_DB` | `kanban_db` | DB 名 |
-| `AUTH_SECRET` | なし（必須） | JWT 署名シークレット。開発用の既定値では起動しない |
-| `CORS_ORIGIN` | `http://localhost:8080` | 許可するブラウザオリジン |
-| `COOKIE_SECURE` | `false` | 平文 HTTP のため。TLS の前段を置いたら `true` |
-| `TRUST_PROXY` | `1` | 信頼するプロキシの段数。TLS の前段を置いたら `2`（レートリミットの IP 判定に使う） |
+| 変数名              | 既定値                  | 用途                                                                               |
+| ------------------- | ----------------------- | ---------------------------------------------------------------------------------- |
+| `POSTGRES_USER`     | `kando_user`            | DB ユーザー                                                                        |
+| `POSTGRES_PASSWORD` | `kando_password`        | DB パスワード                                                                      |
+| `POSTGRES_DB`       | `kanban_db`             | DB 名                                                                              |
+| `AUTH_SECRET`       | なし（必須）            | JWT 署名シークレット。開発用の既定値では起動しない                                 |
+| `CORS_ORIGIN`       | `http://localhost:8080` | 許可するブラウザオリジン                                                           |
+| `COOKIE_SECURE`     | `false`                 | 平文 HTTP のため。TLS の前段を置いたら `true`                                      |
+| `TRUST_PROXY`       | `1`                     | 信頼するプロキシの段数。TLS の前段を置いたら `2`（レートリミットの IP 判定に使う） |
 
 例:
 
@@ -136,7 +136,7 @@ pnpm run dev   # Windows / Linux / macOS 共通
 ## 🧪 テスト
 
 ```bash
-pnpm run test        # lint・型チェック・単体/ルーターテスト・カバレッジ
+pnpm run test        # 整形チェック・lint・型チェック・単体/ルーターテスト・カバレッジ
 pnpm run test:e2e    # Playwright E2E
 ```
 
@@ -158,18 +158,18 @@ pnpm run test:e2e    # Playwright E2E
 
 エンドポイントの一覧・リクエスト/レスポンス形式・認証の詳細は **[backend/README.md](backend/README.md)** を参照してください。
 
-| ドメイン | ベースパス | 概要 |
-| -------- | ---------- | ---- |
-| ヘルス | `/api/health`, `/api/liveness` | 死活監視 |
-| 認証 | `/api/auth` | 登録・ログイン・ログアウト・初回判定 |
-| ボード | `/api/board` | 行単位の階層取得（ページング・`detail` 対応） |
-| 行 | `/api/rows` | 行 CRUD・デフォルト列付き作成 |
-| カラム | `/api/columns` | カラム CRUD・並び替え |
-| タスク | `/api/tasks` | タスク CRUD・スナップショット保存・コピー |
-| サブタスク | `/api/subtasks` | サブタスク CRUD |
-| チェックリスト | `/api/checklist-items` | チェックリスト項目 CRUD |
-| コメント | `/api/task-comments` | コメント CRUD |
-| メモ | `/api/memos` | メモ CRUD・タスクリンク（一覧は本文なし、本文は 1 件取得で返す） |
+| ドメイン       | ベースパス                     | 概要                                                             |
+| -------------- | ------------------------------ | ---------------------------------------------------------------- |
+| ヘルス         | `/api/health`, `/api/liveness` | 死活監視                                                         |
+| 認証           | `/api/auth`                    | 登録・ログイン・ログアウト・初回判定                             |
+| ボード         | `/api/board`                   | 行単位の階層取得（ページング・`detail` 対応）                    |
+| 行             | `/api/rows`                    | 行 CRUD・デフォルト列付き作成                                    |
+| カラム         | `/api/columns`                 | カラム CRUD・並び替え                                            |
+| タスク         | `/api/tasks`                   | タスク CRUD・スナップショット保存・コピー                        |
+| サブタスク     | `/api/subtasks`                | サブタスク CRUD                                                  |
+| チェックリスト | `/api/checklist-items`         | チェックリスト項目 CRUD                                          |
+| コメント       | `/api/task-comments`           | コメント CRUD                                                    |
+| メモ           | `/api/memos`                   | メモ CRUD・タスクリンク（一覧は本文なし、本文は 1 件取得で返す） |
 
 **OpenAPI（機械可読）:** `GET /api/openapi.json` / Swagger UI `GET /api/docs`（Compose 起動時: http://localhost:8080/api/docs）。Swagger UI は unpkg から読み込むため、閲覧にはインターネット接続が必要
 
@@ -181,19 +181,19 @@ pnpm run test:e2e    # Playwright E2E
 
 ## 📘 ドキュメント
 
-| ドキュメント | 内容 |
-| ------------ | ---- |
-| [docs/dev/setup.md](docs/dev/setup.md) | ローカル開発・環境変数・開発スクリプト |
-| [docs/dev/testing.md](docs/dev/testing.md) | テストの実行方法 |
+| ドキュメント                                         | 内容                                                   |
+| ---------------------------------------------------- | ------------------------------------------------------ |
+| [docs/dev/setup.md](docs/dev/setup.md)               | ローカル開発・環境変数・開発スクリプト                 |
+| [docs/dev/testing.md](docs/dev/testing.md)           | テストの実行方法                                       |
 | [docs/dev/architecture.md](docs/dev/architecture.md) | アーキテクチャ・セキュリティヘッダー・プロジェクト構成 |
-| [docs/dev/api.md](docs/dev/api.md) | API の横断的な仕様 |
-| [docs/dev/db-backup.md](docs/dev/db-backup.md) | DB バックアップ / 復元 |
-| [docs/dev/contributing.md](docs/dev/contributing.md) | Git 運用・開発規約 |
-| [README.md](README.md)（本ファイル） | 概要・機能・クイックスタート |
-| [backend/README.md](backend/README.md) | API エンドポイント・環境変数・マイグレーション |
-| [frontend/README.md](frontend/README.md) | 画面機能・フロントエンド構成・Vite 設定 |
-| [packages/types/README.md](packages/types/README.md) | 共有型・Zod スキーマ・OpenAPI 生成 |
-| [CHANGELOG.md](CHANGELOG.md) | 変更履歴 |
+| [docs/dev/api.md](docs/dev/api.md)                   | API の横断的な仕様                                     |
+| [docs/dev/db-backup.md](docs/dev/db-backup.md)       | DB バックアップ / 復元                                 |
+| [docs/dev/contributing.md](docs/dev/contributing.md) | Git 運用・開発規約                                     |
+| [README.md](README.md)（本ファイル）                 | 概要・機能・クイックスタート                           |
+| [backend/README.md](backend/README.md)               | API エンドポイント・環境変数・マイグレーション         |
+| [frontend/README.md](frontend/README.md)             | 画面機能・フロントエンド構成・Vite 設定                |
+| [packages/types/README.md](packages/types/README.md) | 共有型・Zod スキーマ・OpenAPI 生成                     |
+| [CHANGELOG.md](CHANGELOG.md)                         | 変更履歴                                               |
 
 ---
 

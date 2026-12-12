@@ -21,7 +21,9 @@ const allowed = new Set(
 function isAllowed(node) {
   if ("conjunction" in node) {
     const results = [isAllowed(node.left), isAllowed(node.right)];
-    return node.conjunction === "or" ? results.some(Boolean) : results.every(Boolean);
+    return node.conjunction === "or"
+      ? results.some(Boolean)
+      : results.every(Boolean);
   }
   return allowed.has(node.license);
 }
@@ -54,7 +56,9 @@ for (const [license, packages] of Object.entries(byLicense)) {
 
 // 取得結果が空なら対象を拾えていないので、成功扱いにせず失敗させる
 if (total === 0) {
-  console.error("本番依存を 1 件も取得できませんでした (pnpm licenses の結果が空)");
+  console.error(
+    "本番依存を 1 件も取得できませんでした (pnpm licenses の結果が空)",
+  );
   process.exit(1);
 }
 

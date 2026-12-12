@@ -13,13 +13,13 @@ const authFile = path.join(__dirname, "e2e/.auth/user.json");
 export default defineConfig({
   testDir: "./e2e",
   fullyParallel: false,
-  forbidOnly: !!process.env.CI,
-  retries: process.env.CI ? 1 : 0,
+  forbidOnly: true,
+  retries: 0,
   workers: 1,
-  reporter: process.env.CI ? "github" : "list",
+  reporter: "list",
   use: {
     baseURL,
-    trace: "on-first-retry",
+    trace: "retain-on-failure",
   },
   projects: [
     {

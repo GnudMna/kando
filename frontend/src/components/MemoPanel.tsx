@@ -80,9 +80,7 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
     [memos, activeMemoId],
   );
 
-  const [selectedOverride, setSelectedOverride] = useState<number | null>(
-    null,
-  );
+  const [selectedOverride, setSelectedOverride] = useState<number | null>(null);
   const [userDraft, setUserDraft] = useState<MemoDraft | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MemoSummary | null>(null);
   const [error, setError] = useState<string | null>(null);

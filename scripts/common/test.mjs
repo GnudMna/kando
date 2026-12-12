@@ -7,6 +7,10 @@ import { installIfRequested, pnpm } from "./lib.mjs";
 console.log("品質チェック（Lint / 型チェック / テスト）を実行しています...\n");
 installIfRequested();
 
+// 手で書いたコードの整形漏れ (Claude Code の hook は編集したファイルしか整形しない) を拾う
+pnpm("整形チェック（Prettier）", ["run", "format:check"]);
+pnpm("ルート直下のスクリプト・E2E の Lint", ["exec", "eslint", "."]);
+
 // 単体テストはカバレッジ付きの test:coverage で一度だけ実行する
 pnpm("共有型パッケージの Lint", ["--filter", "@kando/types", "run", "lint"]);
 pnpm("共有型パッケージの型チェック", [
