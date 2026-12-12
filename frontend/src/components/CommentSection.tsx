@@ -344,6 +344,7 @@ export function CommentSection({
                         saveCommentEdit(comment.id);
                       }
                       if (e.key === "Escape") {
+                        e.preventDefault();
                         cancelCommentEdit();
                       }
                     }}
@@ -414,6 +415,7 @@ export function CommentSection({
                 addComment();
               }
               if (e.key === "Escape") {
+                e.preventDefault();
                 setAddingComment(false);
                 setNewCommentContent("");
               }

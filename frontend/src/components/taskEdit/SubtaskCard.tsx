@@ -144,7 +144,10 @@ export function SubtaskCard({
               onChange={(e) => onEditingSubtaskContentChange(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter") onSaveEdit(subtask.id);
-                if (e.key === "Escape") onCancelEdit();
+                if (e.key === "Escape") {
+                  e.preventDefault();
+                  onCancelEdit();
+                }
               }}
               onBlur={() => onSaveEdit(subtask.id)}
             />

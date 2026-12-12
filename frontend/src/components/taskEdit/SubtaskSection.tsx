@@ -147,7 +147,10 @@ export function SubtaskSection({
             onChange={(e) => onNewSubtaskContentChange(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") onAddSubtask();
-              if (e.key === "Escape") onCancelAddingSubtask();
+              if (e.key === "Escape") {
+                e.preventDefault();
+                onCancelAddingSubtask();
+              }
             }}
           />
           <div className="form-actions">

@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useDraggable } from "../hooks/useDraggable";
@@ -11,6 +11,7 @@ import { TaskChecklistSection } from "./taskEdit/TaskChecklistSection";
 import { SubtaskSection } from "./taskEdit/SubtaskSection";
 import { DEFAULT_DUE_SOON_DAYS } from "./kanban/constants";
 import { MemoLinkSection } from "./taskEdit/MemoLinkSection";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 /** `TaskEditModal` コンポーネントの props。 */
 interface Props {
@@ -26,6 +27,7 @@ interface Props {
 /**
  * タスク詳細を編集するモーダルコンポーネント。
  * チェックリスト・サブタスク・コメント・メモ連携を含む編集内容を保存時に API へ一括反映する。
+ * Esc キーまたは×ボタンで閉じられる。未保存の編集がある場合は破棄の確認を挟む。
  * @param task - 編集対象タスク
  * @param onClose - モーダル終了コールバック(保存または破棄の理由を渡す)
  * @param onTaskUpdated - 保存後のタスク更新コールバック
@@ -46,6 +48,30 @@ export function TaskEditModal({
   const modalTitleId = useId();
   const taskContentInputId = useId();
   const taskDueDateInputId = useId();
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+
+  const requestClose = () => {
+    if (form.isDirty) setConfirmDiscard(true);
+    else onClose("dismiss");
+  };
+
+  // インライン編集中の Esc はそちらのキャンセルを優先し、モーダルは閉じない
+  const inlineEditing =
+    form.editingSubtaskId !== null ||
+    form.addingSubtask ||
+    form.addingChecklist !== null;
+
+  useEffect(() => {
+    if (confirmDiscard || inlineEditing || form.isSaving) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      // IME の変換取り消しの Esc ではモーダルを閉じない
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+      if (form.isDirty) setConfirmDiscard(true);
+      else onClose("dismiss");
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [confirmDiscard, inlineEditing, form.isSaving, form.isDirty, onClose]);
 
   return createPortal(
     <div
@@ -80,7 +106,7 @@ export function TaskEditModal({
           <button
             type="button"
             className="action-btn"
-            onClick={() => onClose("dismiss")}
+            onClick={requestClose}
             aria-label="編集モーダルを閉じる"
           >
             <X size={18} />
@@ -213,6 +239,19 @@ export function TaskEditModal({
           </button>
         </div>
       </div>
+      {confirmDiscard && (
+        <ConfirmDialog
+          title="変更の破棄"
+          message="保存されていない変更があります。破棄して閉じますか？"
+          confirmLabel="破棄する"
+          cancelLabel="編集を続ける"
+          onConfirm={() => {
+            setConfirmDiscard(false);
+            onClose("dismiss");
+          }}
+          onCancel={() => setConfirmDiscard(false)}
+        />
+      )}
     </div>,
     document.body,
   );

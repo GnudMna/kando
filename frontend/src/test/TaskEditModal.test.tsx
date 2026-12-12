@@ -1,6 +1,6 @@
 // TaskEditModal コンポーネントのユニットテスト
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TaskEditModal } from "../components/TaskEditModal";
 import * as api from "../api/boardApi";
@@ -66,6 +66,66 @@ describe("TaskEditModal", () => {
     await renderModal();
     await user.click(screen.getByLabelText("編集モーダルを閉じる"));
     expect(onClose).toHaveBeenCalledWith("dismiss");
+  });
+
+  it("未編集で Esc を押すと確認なしで onClose('dismiss') が呼ばれること", async () => {
+    const user = userEvent.setup();
+    await renderModal();
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledWith("dismiss");
+  });
+
+  it("編集後に×ボタンで閉じると確認が出て、破棄するまで閉じないこと", async () => {
+    const user = userEvent.setup();
+    await renderModal();
+    await user.type(screen.getByLabelText("タスク内容"), "追記");
+    await user.click(screen.getByLabelText("編集モーダルを閉じる"));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText("変更の破棄")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "破棄する" }));
+    expect(onClose).toHaveBeenCalledWith("dismiss");
+  });
+
+  it("編集後に Esc を押すと確認が出て、「編集を続ける」で閉じずに戻れること", async () => {
+    const user = userEvent.setup();
+    await renderModal();
+    await user.type(screen.getByLabelText("タスク内容"), "追記");
+    await user.keyboard("{Escape}");
+    expect(screen.getByText("変更の破棄")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByText("変更の破棄")).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("タスク内容")).toHaveValue("テストタスク追記");
+  });
+
+  it("チェックリスト入力中の Esc は入力の取り消しだけでモーダルを閉じないこと", async () => {
+    const user = userEvent.setup();
+    await renderModal();
+    await user.click(screen.getByText("チェック項目を追加"));
+    await user.type(screen.getByPlaceholderText("チェック項目..."), "あ");
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByPlaceholderText("チェック項目..."),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("変更の破棄")).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("サブタスク入力中の Esc は入力の取り消しだけでモーダルを閉じないこと", async () => {
+    const user = userEvent.setup();
+    await renderModal();
+    await user.click(screen.getByText("サブタスクを追加"));
+    await user.keyboard("{Escape}");
+    expect(screen.getByText("サブタスクを追加")).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("IME 変換中の Esc ではモーダルを閉じないこと", async () => {
+    await renderModal();
+    fireEvent.keyDown(document, { key: "Escape", isComposing: true });
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("保存成功時に saveTaskSnapshot・onTaskUpdated・onClose が呼ばれること", async () => {

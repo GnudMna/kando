@@ -48,6 +48,8 @@ export function useTaskEditForm({
     cloned.due_date = normalizeDueDateValue(cloned.due_date);
     return cloned;
   });
+  // 未保存判定の基準。初期表示と詳細読み込み完了時点の内容を JSON で保持する
+  const [baseline, setBaseline] = useState(() => JSON.stringify(localTask));
   const [editingSubtaskId, setEditingSubtaskId] = useState<
     number | TempId | null
   >(null);
@@ -94,6 +96,14 @@ export function useTaskEditForm({
   const linkedMemoIds = linkedOverride ?? initialLinkedMemoIds;
   const setLinkedMemoIds = (updater: (prev: Set<number>) => Set<number>) =>
     setLinkedOverride((prev) => updater(prev ?? initialLinkedMemoIds));
+  const linkedMemosChanged =
+    linkedOverride !== null &&
+    (linkedOverride.size !== initialLinkedMemoIds.size ||
+      [...linkedOverride].some((id) => !initialLinkedMemoIds.has(id)));
+  /** 保存していない編集内容があるか。 */
+  const isDirty =
+    !isLoadingDetails &&
+    (JSON.stringify(localTask) !== baseline || linkedMemosChanged);
   const [showMemoPicker, setShowMemoPicker] = useState(false);
 
   useEffect(() => {
@@ -106,6 +116,7 @@ export function useTaskEditForm({
         const cloned = structuredClone(fullTask) as LocalTask;
         cloned.due_date = normalizeDueDateValue(cloned.due_date);
         setLocalTask(cloned);
+        setBaseline(JSON.stringify(cloned));
         setLoadedTaskId(task.id);
       })
       .catch(() => {
@@ -404,6 +415,7 @@ export function useTaskEditForm({
     saveError,
     isSaving,
     isLoadingDetails,
+    isDirty,
     allMemos,
     linkedMemoIds,
     setLinkedMemoIds,
