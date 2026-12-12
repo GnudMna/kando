@@ -335,6 +335,7 @@ export function CommentSection({
                     className="task-content-input"
                     style={{ resize: "vertical" }}
                     rows={3}
+                    maxLength={2000}
                     autoFocus
                     value={editingCommentContent}
                     onChange={(e) => setEditingCommentContent(e.target.value)}
@@ -402,6 +403,7 @@ export function CommentSection({
           <textarea
             autoFocus
             rows={3}
+            maxLength={2000}
             placeholder="コメントを入力..."
             className="task-content-input"
             style={{ resize: "vertical" }}

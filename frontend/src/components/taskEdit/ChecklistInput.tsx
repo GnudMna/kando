@@ -27,6 +27,7 @@ export function ChecklistInput({
         placeholder="チェック項目..."
         className="task-content-input"
         style={{ fontSize: "0.85rem", padding: "0.35rem" }}
+        maxLength={500}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {

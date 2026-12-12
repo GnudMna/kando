@@ -142,6 +142,7 @@ export function SubtaskSection({
             placeholder="サブタスク名..."
             className="task-content-input"
             style={{ fontSize: "0.85rem" }}
+            maxLength={2000}
             value={newSubtaskContent}
             onChange={(e) => onNewSubtaskContentChange(e.target.value)}
             onKeyDown={(e) => {

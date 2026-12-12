@@ -37,6 +37,7 @@ export function TaskDetailsFields({
             onLocalTaskChange((prev) => ({ ...prev, content: e.target.value }))
           }
           rows={3}
+          maxLength={2000}
           autoFocus
           style={{ resize: "vertical" }}
         />

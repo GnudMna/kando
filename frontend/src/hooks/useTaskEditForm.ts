@@ -182,11 +182,13 @@ export function useTaskEditForm({
       onTaskUpdated(savedTask);
       onClose("saved");
     } catch (err) {
-      setSaveError(
-        err instanceof ApiError && err.status === 409
-          ? err.message
-          : "保存中にエラーが発生しました。再試行してください。",
-      );
+      if (err instanceof ApiError && err.status === 409) {
+        setSaveError(err.message);
+      } else if (err instanceof ApiError && err.status === 400) {
+        setSaveError(`入力内容に問題があります: ${err.message}`);
+      } else {
+        setSaveError("保存中にエラーが発生しました。再試行してください。");
+      }
     } finally {
       setIsSaving(false);
     }

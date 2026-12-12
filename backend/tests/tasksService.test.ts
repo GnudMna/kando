@@ -629,6 +629,47 @@ describe("tasksService", () => {
       expect(client.release).toHaveBeenCalledTimes(1);
     });
 
+    it("本文が上限近くの場合は接尾辞を含めて 2000 文字以内に切り詰める", async () => {
+      const client = createMockClient();
+      mockedPool.connect.mockResolvedValueOnce(client);
+      const sourceTask: Task = {
+        ...baseTask,
+        content: "あ".repeat(2000),
+        checklists: [],
+        comments: [],
+        subtasks: [],
+      };
+
+      vi.mocked(repository.lockTasksInColumns).mockResolvedValueOnce([
+        { id: 1, column_id: 10, position: 1000 },
+      ]);
+      client.query.mockImplementation(async (sql: unknown) => {
+        const statement = String(sql);
+        if (statement === "BEGIN" || statement === "COMMIT") {
+          return { rows: [] };
+        }
+        if (statement.includes("SELECT t.column_id")) {
+          return { rows: [{ column_id: 10 }] };
+        }
+        if (statement.startsWith("INSERT INTO tasks")) {
+          return { rows: [{ id: 2, column_id: 10 }] };
+        }
+        throw new Error(`Unexpected SQL: ${statement}`);
+      });
+      vi.mocked(repository.fetchTaskSnapshot)
+        .mockResolvedValueOnce(sourceTask)
+        .mockResolvedValueOnce({ ...sourceTask, id: 2 });
+
+      await service.copyTask(1, 99);
+
+      const insertTask = client.query.mock.calls.find(([sql]) =>
+        String(sql).startsWith("INSERT INTO tasks"),
+      );
+      const content = (insertTask?.[1] as unknown[])[1] as string;
+      expect(content).toHaveLength(2000);
+      expect(content.endsWith(" のコピー")).toBe(true);
+    });
+
     it("タスクが無い場合 NotFoundError を投げる", async () => {
       const client = createMockClient();
       mockedPool.connect.mockResolvedValueOnce(client);

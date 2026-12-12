@@ -194,6 +194,22 @@ describe("useTaskEditForm", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("400 の ApiError はサーバーのメッセージを入力エラーとして表示する", async () => {
+    vi.mocked(api.saveTaskSnapshot).mockRejectedValue(
+      new ApiError("'content' must be 2000 characters or fewer", 400),
+    );
+
+    const { result } = renderForm();
+    await act(async () => {
+      await result.current.saveAndClose();
+    });
+
+    expect(result.current.saveError).toBe(
+      "入力内容に問題があります: 'content' must be 2000 characters or fewer",
+    );
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("409 以外の ApiError は文言が競合風でも汎用メッセージにする", async () => {
     vi.mocked(api.saveTaskSnapshot).mockRejectedValue(
       new ApiError("他の変更が先に保存されています", 500),

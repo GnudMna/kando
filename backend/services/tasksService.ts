@@ -415,6 +415,25 @@ export async function moveTask(
   }
 }
 
+/** タスク本文の最大文字数(`taskSnapshotBodySchema` と同じ値)。 */
+const TASK_CONTENT_MAX_LENGTH = 2000;
+const COPY_SUFFIX = " のコピー";
+
+/**
+ * コピー後のタスク本文を作る。接尾辞を含めて上限を超える場合は元の本文を切り詰める。
+ * @param content - コピー元の本文
+ * @returns 上限以内に収めたコピー後の本文
+ */
+function buildCopyContent(content: string): string {
+  const maxBodyLength = TASK_CONTENT_MAX_LENGTH - COPY_SUFFIX.length;
+  if (content.length <= maxBodyLength) return `${content}${COPY_SUFFIX}`;
+  let body = content.slice(0, maxBodyLength);
+  // サロゲートペアの途中で切れた場合は、壊れた上位サロゲートを落とす
+  const last = body.charCodeAt(body.length - 1);
+  if (last >= 0xd800 && last <= 0xdbff) body = body.slice(0, -1);
+  return `${body}${COPY_SUFFIX}`;
+}
+
 /**
  * タスクを同一カラムの末尾にコピーする(サブタスク・チェックリスト・コメントも複製)。
  * @param id - コピー元タスク ID
@@ -460,7 +479,7 @@ export async function copyTask(id: number, userId: number): Promise<Task> {
        RETURNING ${TASK_RETURNING_COLUMNS}`,
       [
         srcTask.column_id,
-        `${srcTask.content} のコピー`,
+        buildCopyContent(srcTask.content),
         srcTask.due_date,
         newPosition,
       ],

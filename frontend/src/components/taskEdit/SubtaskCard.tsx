@@ -139,6 +139,7 @@ export function SubtaskCard({
                 padding: "0.2rem 0.4rem",
                 flex: 1,
               }}
+              maxLength={2000}
               value={editingSubtaskContent}
               onChange={(e) => onEditingSubtaskContentChange(e.target.value)}
               onKeyDown={(e) => {
