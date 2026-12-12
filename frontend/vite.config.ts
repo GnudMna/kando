@@ -2,11 +2,20 @@
  * Vite / Vitest 設定。
  * React プラグイン、テスト環境、本番ビルドのチャンク分割を定義する。
  */
+import { defaultClientConditions } from "vite";
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 
-export default defineConfig({
+export default defineConfig(({ command }) => ({
   plugins: [react()],
+  resolve: {
+    // dev サーバーとテストでは @kando/types の src を直接読み、dist のビルドを不要にする。
+    // 本番ビルドは既定の条件のまま dist を使う
+    conditions:
+      command === "build"
+        ? [...defaultClientConditions]
+        : [...defaultClientConditions, "development"],
+  },
   build: {
     rollupOptions: {
       output: {
@@ -63,4 +72,4 @@ export default defineConfig({
       exclude: ["**/dist/**", "**/node_modules/**", "src/main.tsx"],
     },
   },
-});
+}));

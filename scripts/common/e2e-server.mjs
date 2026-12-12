@@ -74,13 +74,6 @@ pnpm(
     env,
   },
 );
-pnpm("E2E: 共有型パッケージのビルド", [
-  "--filter",
-  "@kando/types",
-  "run",
-  "build",
-]);
-
 const backend = spawnPnpm(
   "E2E: バックエンド (port " + port + ")",
   ["--filter", "./backend", "run", "dev"],

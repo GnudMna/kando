@@ -18,8 +18,6 @@ pnpm("バックエンドの DB マイグレーション", [
   "run",
   "migrate:dev",
 ]);
-// Vite 8 は起動時に依存関係を走査するため、@kando/types の dist が先に必要
-pnpm("共有型パッケージのビルド", ["--filter", "@kando/types", "run", "build"]);
 
 const backend = spawnPnpm("バックエンド API (Port 3001)", [
   "--filter",

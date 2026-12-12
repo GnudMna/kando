@@ -47,4 +47,4 @@ CI は置いていないため、PR 前などに手元で全チェックを通�
 pnpm run test:full
 ```
 
-`check:compliance`（ライセンス・脆弱性）、`test`（整形・lint・型チェック・単体・ルーターテスト・カバレッジ）、`test:e2e` を続けて実行する。
+`check:compliance`（ライセンス・脆弱性）、`test`（整形・lint・型チェック・単体・ルーターテスト・カバレッジ）、`build`（本番が読む `dist/` の確認）、`test:e2e` を続けて実行する。

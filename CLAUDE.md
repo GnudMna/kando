@@ -22,7 +22,7 @@
 
 ## 間違えやすい点
 
-- `@kando/types` は、型チェックでは `src/` を直接参照するが、実行時 (テスト・dev サーバー・ビルド) は `dist/` を読む。共有型を変えたら `pnpm --filter @kando/types run build` を通してから frontend のテストや dev サーバーを動かす (backend の `test`・`test:coverage` は `pretest`、`dev` / `build` はスクリプト内でビルドする)
+- `@kando/types` の `exports` には `development` 条件があり、型チェック・テスト・dev サーバーは `src/` を直接読む (Vite / Vitest は `resolve.conditions`・`ssr.resolve.conditions`、tsx は `--conditions=development`)。共有型を変えてもビルドは要らない。本番ビルドと Docker だけが `dist/` を読むので、`pnpm --filter @kando/types run build` はそこでだけ使う。新しい実行経路 (スクリプトなど) を足すときは `development` 条件を渡す
 - OpenAPI 仕様は `@kando/types` から生成する。パスやスキーマを変えたら `packages/types/src/openapi/__snapshots__/` のスナップショットが変わるので、差分を確認したうえで `pnpm --filter @kando/types run test -u` で更新する。`backend/openapi/openapi.json` は生成物で Git 管理外
 - DB スキーマは既存のマイグレーションを書き換えず、新しいファイルを追加する。追加したら `docs/dev/architecture.md` の `migrations/` の説明も更新する
 - フロントエンドで外部のスクリプト・スタイル・フォントを追加するときは `frontend/nginx.conf` の CSP も更新する

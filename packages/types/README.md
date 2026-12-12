@@ -34,7 +34,12 @@ packages/types/
 pnpm --filter @kando/types run build
 ```
 
-`backend` の `dev` / `build` / `test` と `frontend` の `build` は、実行前にこのビルドを自動で行います。
+`dist/` を読むのは本番ビルド (`backend` / `frontend` の `build`、Docker) だけで、それらは実行前にこのビルドを自動で行います。
+
+開発中は `package.json` の `exports` にある `development` 条件で `src/` を直接読むため、共有型を変えてもビルドは不要です。dev サーバー・テストはそのまま変更を拾います。
+
+- Vite / Vitest: `resolve.conditions` (frontend)、`ssr.resolve.conditions` (backend の Vitest)
+- tsx: `--conditions=development`
 
 ## OpenAPI 仕様の更新手順
 

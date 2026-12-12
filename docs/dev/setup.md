@@ -127,7 +127,7 @@ pnpm --filter ./frontend run dev --host
 | `pnpm run test`                                                    | 品質チェック（`scripts/common/test.mjs`）。整形チェック（`format:check`）、lint、型チェック、単体・ルーターテスト、カバレッジ。E2E は含まない |
 | `pnpm run test:scripts`                                            | `scripts/common/*.test.mjs` のテスト（`node --test`）。`pnpm run test` にも含まれる                                                           |
 | `pnpm run test:coverage`                                           | ルートワークスペースのテストカバレッジを生成                                                                                                  |
-| `pnpm run test:full`                                               | ローカルでの全チェック。`check:compliance` → `test` → `test:e2e` を実行                                                                       |
+| `pnpm run test:full`                                               | ローカルでの全チェック。`check:compliance` → `test` → `build` → `test:e2e` を実行                                                             |
 | `pnpm run test:e2e`                                                | Playwright による E2E テストを実行                                                                                                            |
 | `pnpm run test:e2e:install`                                        | Playwright の Chromium をインストール                                                                                                         |
 | `pnpm run check:licenses`                                          | 本番依存のライセンスチェック（Blue Oak bronze 以上、`scripts/common/check-licenses.mjs`）                                                     |

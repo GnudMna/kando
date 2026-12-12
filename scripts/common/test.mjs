@@ -28,9 +28,6 @@ pnpm("共有型パッケージの単体テスト（カバレッジ付き）", [
 
 pnpm("スクリプトのテスト", ["run", "test:scripts"]);
 
-// backend のテストと frontend のテストは実行時に @kando/types の dist を読む
-pnpm("共有型パッケージのビルド", ["--filter", "@kando/types", "run", "build"]);
-
 pnpm("バックエンドの Lint", ["--filter", "./backend", "run", "lint"]);
 pnpm("バックエンドの型チェック", ["--filter", "./backend", "run", "typecheck"]);
 pnpm("バックエンドのルーターテスト（DB モック）", [

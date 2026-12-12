@@ -28,7 +28,7 @@ argument-hint: "[all | types | backend | frontend | e2e]"
 | `frontend` | `pnpm --filter ./frontend run lint`、`run typecheck`、`run test`                               |
 | `e2e`      | `pnpm run test:e2e`。PostgreSQL が起動していないと失敗する。起動していなければ実行せずに伝える |
 
-- `types` を含むときは、backend / frontend より先に `@kando/types` をビルドする
+- backend / frontend のテストは `@kando/types` の `src/` を直接読むので、先にビルドする必要はない
 - 失敗したら原因を調べて修正し、同じコマンドで再実行する。修正の方針が決まらないときは止めて相談する
 - テストのスキップ (`.skip`・`--exclude`・カバレッジ閾値の変更など) で通さない
 - OpenAPI のスナップショットだけが失敗した場合は差分を確認し、意図した変更なら `pnpm --filter @kando/types run test -u` で更新する
