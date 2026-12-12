@@ -84,6 +84,26 @@ describe("tasksService", () => {
       expect(client.release).toHaveBeenCalledTimes(1);
     });
 
+    it("本文の前後の空白を除いて保存する", async () => {
+      const client = createMockClient();
+      mockedPool.connect.mockResolvedValueOnce(client);
+      client.query.mockImplementation(async (sql: unknown) => {
+        if (String(sql).includes("SELECT c.id")) return { rows: [{ id: 10 }] };
+        return { rows: [] };
+      });
+      vi.mocked(repository.insertTask).mockResolvedValueOnce(baseTask);
+
+      await service.createTask(10, "  新タスク  ", null, 1000, 99);
+
+      expect(repository.insertTask).toHaveBeenCalledWith(
+        client,
+        10,
+        "新タスク",
+        null,
+        1000,
+      );
+    });
+
     it("snapshot 指定時は同一トランザクションで子要素も保存する", async () => {
       const client = createMockClient();
       mockedPool.connect.mockResolvedValueOnce(client);
@@ -178,6 +198,17 @@ describe("tasksService", () => {
           "UPDATE tasks SET content = $1, completed = $2",
         ),
         ["更新後", true, 1, 99],
+      );
+    });
+
+    it("本文の前後の空白を除いて更新する", async () => {
+      mockedPool.query.mockResolvedValueOnce({ rows: [baseTask] });
+
+      await service.updateTask(1, { content: "  更新後  " }, 99);
+
+      expect(mockedPool.query).toHaveBeenCalledWith(
+        expect.stringContaining("content = $1"),
+        ["更新後", 1, 99],
       );
     });
 
@@ -687,6 +718,86 @@ describe("tasksService", () => {
 
       await expect(service.copyTask(1, 99)).rejects.toThrow(NotFoundError);
       expect(client.query).toHaveBeenCalledWith("ROLLBACK");
+    });
+  });
+
+  describe("saveTaskSnapshot", () => {
+    it("タスク・サブタスク・チェックリスト・コメントの本文の前後の空白を除いて保存する", async () => {
+      const client = createMockClient();
+      mockedPool.connect.mockResolvedValueOnce(client);
+      client.query.mockImplementation(async (sql: unknown) => {
+        const statement = String(sql);
+        if (statement.includes("FOR UPDATE") && statement.includes("t.id")) {
+          return { rows: [{ id: 1, revision: 1 }] };
+        }
+        if (statement.includes("SELECT id FROM subtasks")) {
+          return { rows: [{ id: 7 }] };
+        }
+        if (statement.includes("INSERT INTO subtasks")) {
+          return { rows: [{ id: 50 }] };
+        }
+        return { rows: [] };
+      });
+      vi.mocked(repository.idsToDelete).mockReturnValue([]);
+      vi.mocked(repository.fetchTaskSnapshot).mockResolvedValueOnce(baseTask);
+
+      await service.saveTaskSnapshot(
+        1,
+        {
+          content: "  タスク  ",
+          due_date: null,
+          completed: false,
+          checklists: [{ content: " タスク項目 " }],
+          subtasks: [
+            {
+              id: 7,
+              content: " 既存サブ ",
+              checklists: [{ content: " 既存サブ項目 " }],
+            },
+            {
+              content: " 新規サブ ",
+              checklists: [{ content: " 新規サブ項目 " }],
+            },
+          ],
+          comments: [{ content: " コメント " }],
+          revision: 1,
+        },
+        null,
+        99,
+      );
+
+      const calls = client.query.mock.calls as Array<[string, unknown[]]>;
+      const taskUpdate = calls.find(([sql]) => sql.includes("UPDATE tasks"));
+      expect(taskUpdate?.[1][0]).toBe("タスク");
+      const subtaskUpdate = calls.find(([sql]) =>
+        sql.includes("UPDATE subtasks SET"),
+      );
+      expect(subtaskUpdate?.[1][1]).toEqual(["既存サブ"]);
+      const subtaskInsert = calls.find(([sql]) =>
+        sql.includes("INSERT INTO subtasks"),
+      );
+      expect(subtaskInsert?.[1][1]).toBe("新規サブ");
+      expect(repository.syncChecklists).toHaveBeenNthCalledWith(
+        1,
+        client,
+        { type: "task", id: 1 },
+        [{ content: "タスク項目" }],
+      );
+      expect(repository.syncChecklists).toHaveBeenNthCalledWith(
+        2,
+        client,
+        { type: "subtask", id: 7 },
+        [{ content: "既存サブ項目" }],
+      );
+      expect(repository.syncChecklists).toHaveBeenNthCalledWith(
+        3,
+        client,
+        { type: "subtask", id: 50 },
+        [{ content: "新規サブ項目" }],
+      );
+      expect(repository.syncTaskComments).toHaveBeenCalledWith(client, 1, [
+        { content: "コメント" },
+      ]);
     });
   });
 });

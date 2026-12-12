@@ -107,6 +107,41 @@ describe("task-comments router", () => {
     expect(client.release).toHaveBeenCalledTimes(1);
   });
 
+  it("POST /api/task-comments は本文の前後の空白を除いて保存する", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FOR UPDATE")) return { rows: [{ id: 10 }] };
+      if (sql.includes("MAX(position)")) {
+        return { rows: [{ next_position: 1000 }] };
+      }
+      if (sql.includes("INSERT INTO task_comments")) {
+        return { rows: [{ id: 1, task_id: 10, content: "本文" }] };
+      }
+    });
+
+    const res = await request(createApp())
+      .post("/api/task-comments")
+      .send({ task_id: 10, content: "  本文\n" });
+
+    expect(res.status).toBe(200);
+    expect(issuedStatements(client)[2][1]).toEqual([10, "本文", 1000]);
+  });
+
+  it("PUT /api/task-comments/:id は本文の前後の空白を除いて更新する", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FOR UPDATE OF t")) return { rows: [{ id: 10 }] };
+      if (sql.includes("UPDATE task_comments SET")) {
+        return { rows: [{ id: 3, task_id: 10, content: "本文" }] };
+      }
+    });
+
+    const res = await request(createApp())
+      .put("/api/task-comments/3")
+      .send({ content: "  本文  " });
+
+    expect(res.status).toBe(200);
+    expect(issuedStatements(client)[1][1]).toEqual(["本文", 3, 99]);
+  });
+
   it("PUT /api/task-comments/:id は更新対象が存在しない場合 404 で revision を進めない", async () => {
     const client = setupTransactionClient(mockedPool.connect, () => undefined);
 

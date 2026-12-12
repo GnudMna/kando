@@ -251,6 +251,22 @@ describe("checklist-items router", () => {
     expect(client.release).toHaveBeenCalledTimes(1);
   });
 
+  it("PUT /api/checklist-items/:id は content の前後の空白を除いて更新する", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FOR UPDATE OF t")) return { rows: [{ id: 1 }] };
+      if (sql.includes("UPDATE checklist_items SET")) {
+        return { rows: [{ id: 5, task_id: 1, content: "更新後" }] };
+      }
+    });
+
+    const res = await request(createApp())
+      .put("/api/checklist-items/5")
+      .send({ content: "  更新後  " });
+
+    expect(res.status).toBe(200);
+    expect(issuedStatements(client)[1][1]).toEqual(["更新後", 5, 99]);
+  });
+
   it("PUT /api/checklist-items/:id は対象が無ければ 404 で revision を進めない", async () => {
     const client = setupTransactionClient(mockedPool.connect, () => undefined);
 

@@ -56,10 +56,11 @@ export async function createTask(
     const locked = await lockTasksInColumns(client, [column_id]);
     const placed = assignPosition(locked, null, position);
     await updateTaskPositions(client, placed.rebalance);
+    const trimmedContent = content.trim();
     const created = await insertTask(
       client,
       column_id,
-      content,
+      trimmedContent,
       due_date,
       placed.position,
     );
@@ -67,7 +68,7 @@ export async function createTask(
       ? await applyTaskSnapshot(
           client,
           created.id,
-          { ...snapshot, content, due_date },
+          { ...snapshot, content: trimmedContent, due_date },
           due_date,
         )
       : created;
@@ -101,7 +102,7 @@ export async function updateTask(
   // キー未指定(フィールドを変更しない)を区別する
   if (Object.prototype.hasOwnProperty.call(patch, "content")) {
     updates.push(`content = $${values.length + 1}`);
-    values.push(patch.content as string);
+    values.push((patch.content as string).trim());
   }
   if (Object.prototype.hasOwnProperty.call(patch, "due_date")) {
     updates.push(`due_date = $${values.length + 1}`);
@@ -139,6 +140,27 @@ export async function updateTask(
 type SnapshotContent = Omit<TaskSnapshotPayload, "revision">;
 
 /**
+ * スナップショット内の全 `content` (タスク・サブタスク・チェックリスト・コメント) の前後空白を除く。
+ * @param payload - 保存内容
+ * @returns `content` を trim した保存内容
+ */
+function trimSnapshotContent(payload: SnapshotContent): SnapshotContent {
+  const trimItems = <T extends { content: string }>(items: T[]): T[] =>
+    items.map((item) => ({ ...item, content: item.content.trim() }));
+  return {
+    ...payload,
+    content: payload.content.trim(),
+    checklists: trimItems(payload.checklists),
+    subtasks: payload.subtasks.map((subtask) => ({
+      ...subtask,
+      content: subtask.content.trim(),
+      checklists: trimItems(subtask.checklists),
+    })),
+    comments: trimItems(payload.comments),
+  };
+}
+
+/**
  * 既存トランザクション内でタスク本体・サブタスク・チェックリスト・コメントを保存する。
  * 呼び出し元が BEGIN/COMMIT と対象タスクの所有権・排他確認を行う前提。
  * @param client - トランザクション中の DB クライアント
@@ -154,6 +176,7 @@ async function applyTaskSnapshot(
   payload: SnapshotContent,
   due_date: string | null,
 ): Promise<Task> {
+  payload = trimSnapshotContent(payload);
   await client.query(
     `UPDATE tasks
      SET content = $1, due_date = $2, completed = $3, revision = revision + 1

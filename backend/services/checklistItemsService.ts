@@ -91,7 +91,16 @@ export async function updateChecklistItem(
     if (parentTaskId === null) {
       throw new NotFoundError("Checklist item not found");
     }
-    const item = await updateChecklistItemQuery(client, id, patch, userId);
+    const normalizedPatch =
+      patch.content === undefined
+        ? patch
+        : { ...patch, content: patch.content.trim() };
+    const item = await updateChecklistItemQuery(
+      client,
+      id,
+      normalizedPatch,
+      userId,
+    );
     if (!item) {
       throw new NotFoundError("Checklist item not found");
     }

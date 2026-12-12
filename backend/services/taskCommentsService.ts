@@ -35,7 +35,12 @@ export async function createTaskComment(
       throw new NotFoundError("Task not found");
     }
     const position = await nextCommentPosition(client, taskId);
-    const comment = await insertTaskComment(client, taskId, content, position);
+    const comment = await insertTaskComment(
+      client,
+      taskId,
+      content.trim(),
+      position,
+    );
     await bumpTaskRevision(client, taskId);
     return comment;
   });
@@ -64,7 +69,16 @@ export async function updateTaskComment(
     if (parentTaskId === null) {
       throw new NotFoundError("Comment not found");
     }
-    const comment = await updateTaskCommentQuery(client, id, patch, userId);
+    const normalizedPatch =
+      patch.content === undefined
+        ? patch
+        : { ...patch, content: patch.content.trim() };
+    const comment = await updateTaskCommentQuery(
+      client,
+      id,
+      normalizedPatch,
+      userId,
+    );
     if (!comment) {
       throw new NotFoundError("Comment not found");
     }

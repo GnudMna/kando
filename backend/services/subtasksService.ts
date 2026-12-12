@@ -41,7 +41,7 @@ export async function createSubtask(
     const subtask = await insertSubtask(
       client,
       taskId,
-      content,
+      content.trim(),
       dueDate,
       completed,
     );
@@ -68,7 +68,16 @@ export async function updateSubtask(
     if (parentTaskId === null) {
       throw new NotFoundError("Subtask not found");
     }
-    const subtask = await updateSubtaskFields(client, id, patch, userId);
+    const normalizedPatch =
+      patch.content === undefined
+        ? patch
+        : { ...patch, content: patch.content.trim() };
+    const subtask = await updateSubtaskFields(
+      client,
+      id,
+      normalizedPatch,
+      userId,
+    );
     if (!subtask) {
       throw new NotFoundError("Subtask not found");
     }

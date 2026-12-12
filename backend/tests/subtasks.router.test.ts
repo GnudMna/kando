@@ -82,6 +82,44 @@ describe("subtasks router", () => {
     expect(client.release).toHaveBeenCalledTimes(1);
   });
 
+  it("POST /api/subtasks は本文の前後の空白を除いて保存する", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FOR UPDATE")) return { rows: [{ id: 1 }] };
+      if (sql.includes("INSERT INTO subtasks")) {
+        return { rows: [{ id: 10, task_id: 1, content: "サブタスク" }] };
+      }
+    });
+
+    const res = await request(createApp())
+      .post("/api/subtasks")
+      .send({ task_id: 1, content: "  サブタスク  " });
+
+    expect(res.status).toBe(200);
+    const insert = issuedStatements(client).find(([sql]) =>
+      sql.includes("INSERT INTO subtasks"),
+    );
+    expect(insert?.[1]).toContain("サブタスク");
+  });
+
+  it("PUT /api/subtasks/:id は本文の前後の空白を除いて更新する", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("UPDATE subtasks SET content = $1")) {
+        return { rows: [{ id: 10, task_id: 1, content: "更新後" }] };
+      }
+      if (sql.includes("FOR UPDATE")) return { rows: [{ id: 1 }] };
+    });
+
+    const res = await request(createApp())
+      .put("/api/subtasks/10")
+      .send({ content: "  更新後  " });
+
+    expect(res.status).toBe(200);
+    const update = issuedStatements(client).find(([sql]) =>
+      sql.includes("UPDATE subtasks SET content = $1"),
+    );
+    expect(update?.[1][0]).toBe("更新後");
+  });
+
   it("POST /api/subtasks は親タスクが無い場合 404 で revision を進めない", async () => {
     const client = setupTransactionClient(mockedPool.connect, () => undefined);
 

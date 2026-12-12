@@ -74,7 +74,7 @@ router.put(
       position?: number;
     } = {};
     if (completed !== undefined) patch.completed = completed;
-    if (content !== undefined) patch.content = content.trim();
+    if (content !== undefined) patch.content = content;
     if (position !== undefined) patch.position = position;
 
     if (Object.keys(patch).length === 0) {
