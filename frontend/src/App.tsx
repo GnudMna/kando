@@ -14,6 +14,61 @@ import { useOperationError } from "./providers/useOperationError";
 type ThemeMode = "dark" | "light";
 
 const THEME_STORAGE_KEY = "kando-theme";
+const LIGHT_SCHEME_QUERY = "(prefers-color-scheme: light)";
+
+/**
+ * 保存済みのテーマを読み出す。未保存・不正値なら `null`。
+ * @returns 保存済みのテーマ
+ */
+function readStoredTheme(): ThemeMode | null {
+  if (typeof window === "undefined") return null;
+  const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+  return stored === "light" || stored === "dark" ? stored : null;
+}
+
+/**
+ * OS のカラースキーム設定からテーマを決める。判定できなければダーク。
+ * @returns OS 設定に対応するテーマ
+ */
+function readSystemTheme(): ThemeMode {
+  if (typeof window === "undefined" || !window.matchMedia) return "dark";
+  return window.matchMedia(LIGHT_SCHEME_QUERY).matches ? "light" : "dark";
+}
+
+/**
+ * テーマを管理する。利用者が切り替えるまでは OS 設定に追従し、
+ * 切り替えた後は保存したテーマを使う。
+ * @returns 現在のテーマと切り替え関数
+ */
+function useThemeMode() {
+  const [storedTheme, setStoredTheme] = useState<ThemeMode | null>(
+    readStoredTheme,
+  );
+  const [systemTheme, setSystemTheme] = useState<ThemeMode>(readSystemTheme);
+  const themeMode = storedTheme ?? systemTheme;
+
+  useEffect(() => {
+    if (!window.matchMedia) return;
+    const query = window.matchMedia(LIGHT_SCHEME_QUERY);
+    const handleChange = (event: MediaQueryListEvent) => {
+      setSystemTheme(event.matches ? "light" : "dark");
+    };
+    query.addEventListener?.("change", handleChange);
+    return () => query.removeEventListener?.("change", handleChange);
+  }, []);
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = themeMode;
+  }, [themeMode]);
+
+  const toggleTheme = () => {
+    const next: ThemeMode = themeMode === "dark" ? "light" : "dark";
+    window.localStorage.setItem(THEME_STORAGE_KEY, next);
+    setStoredTheme(next);
+  };
+
+  return { themeMode, toggleTheme };
+}
 
 /**
  * アプリケーションのルートレイアウトを描画する。
@@ -23,18 +78,9 @@ function App() {
   const { status, login, register, logout, error, clearError, retry } =
     useAuth();
 
-  const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
-    if (typeof window === "undefined") return "dark";
-    const stored = window.localStorage.getItem(THEME_STORAGE_KEY);
-    return stored === "light" || stored === "dark" ? stored : "dark";
-  });
+  const { themeMode, toggleTheme } = useThemeMode();
 
   const { memoOpen, setMemoOpen, closeMemo } = useAppNavigation();
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = themeMode;
-    window.localStorage.setItem(THEME_STORAGE_KEY, themeMode);
-  }, [themeMode]);
 
   const isDarkMode = themeMode === "dark";
 
@@ -81,8 +127,7 @@ function App() {
         logout={logout}
         authError={error}
         clearAuthError={clearError}
-        themeMode={themeMode}
-        setThemeMode={setThemeMode}
+        onToggleTheme={toggleTheme}
         isDarkMode={isDarkMode}
         memoOpen={memoOpen}
         setMemoOpen={setMemoOpen}
@@ -97,8 +142,7 @@ type AuthenticatedAppProps = {
   logout: () => Promise<void>;
   authError: string | null;
   clearAuthError: () => void;
-  themeMode: ThemeMode;
-  setThemeMode: Dispatch<SetStateAction<ThemeMode>>;
+  onToggleTheme: () => void;
   isDarkMode: boolean;
   memoOpen: boolean;
   setMemoOpen: Dispatch<SetStateAction<boolean>>;
@@ -110,7 +154,7 @@ function AuthenticatedApp({
   logout,
   authError,
   clearAuthError,
-  setThemeMode,
+  onToggleTheme,
   isDarkMode,
   memoOpen,
   setMemoOpen,
@@ -134,25 +178,10 @@ function AuthenticatedApp({
             <h1 className="app-title">Kando</h1>
           </div>
           <div className="app-header-right">
-            <button
-              type="button"
-              className="btn theme-toggle"
-              onClick={() =>
-                setThemeMode((prev) => (prev === "dark" ? "light" : "dark"))
-              }
-              aria-label={
-                isDarkMode ? "ライトモードに切り替え" : "ダークモードに切り替え"
-              }
-            >
-              {isDarkMode ? <Sun size={16} /> : <Moon size={16} />}
-              <span className="header-btn-label">
-                {isDarkMode ? "ライトモード" : "ダークモード"}
-              </span>
-            </button>
             {status === "authenticated" && (
               <button
                 type="button"
-                className="btn theme-toggle"
+                className={`header-btn${memoOpen ? " is-active" : ""}`}
                 onClick={() => setMemoOpen((prev) => !prev)}
                 aria-label="メモ帳を開く"
                 aria-expanded={memoOpen}
@@ -161,15 +190,26 @@ function AuthenticatedApp({
                 <span className="header-btn-label">メモ帳</span>
               </button>
             )}
+            <button
+              type="button"
+              className="header-btn header-icon-btn"
+              onClick={onToggleTheme}
+              aria-label={
+                isDarkMode ? "ライトモードに切り替え" : "ダークモードに切り替え"
+              }
+              title={isDarkMode ? "ライトモード" : "ダークモード"}
+            >
+              {isDarkMode ? <Sun size={16} /> : <Moon size={16} />}
+            </button>
             {status === "authenticated" && (
               <button
                 type="button"
-                className="btn theme-toggle"
+                className="header-btn header-icon-btn"
                 onClick={logout}
                 aria-label="ログアウト"
+                title="ログアウト"
               >
                 <LogOut size={16} />
-                <span className="header-btn-label">ログアウト</span>
               </button>
             )}
           </div>

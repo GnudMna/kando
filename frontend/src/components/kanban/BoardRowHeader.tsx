@@ -78,7 +78,7 @@ export function BoardRowHeader({
         ) : (
           <button
             type="button"
-            className="btn btn-compact"
+            className="btn btn-ghost btn-compact"
             onClick={() => onStartAddColumn(row.id)}
           >
             <Plus size={14} /> ステータスを追加

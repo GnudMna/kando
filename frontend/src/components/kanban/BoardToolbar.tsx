@@ -23,7 +23,7 @@ interface BoardToolbarProps {
 }
 
 /**
- * ボード上部のツールバー(行追加・検索・統計・表示切替)を描画する。
+ * ボード上部のツールバー(表示切替・検索・期限設定・行追加・統計)を描画する。
  * @param props - `BoardToolbarProps`(同ファイル interface を参照)
  * @returns ツールバーの JSX 要素
  */
@@ -50,59 +50,60 @@ export function BoardToolbar({
 
   return (
     <div className="board-toolbar">
-      {isAddingRow ? (
-        <InlineNameForm
-          label="行のタイトル"
-          placeholder="行のタイトルを入力"
-          value={newRowTitle}
-          onChange={onNewRowTitleChange}
-          onSubmit={onSubmitAddRow}
-          onCancel={onCancelAddRow}
-          className="inline-name-form-toolbar"
-        />
-      ) : (
-        <button
-          type="button"
-          className="btn btn-primary"
-          onClick={onStartAddRow}
-        >
-          <Plus size={16} /> 行を追加
-        </button>
-      )}
-
-      <div className="board-toolbar-right">
-        <div className="task-search" role="search">
-          <label htmlFor={taskSearchInputId} className="task-search-label">
-            タスク検索
-          </label>
-          <div className="task-search-input-wrap">
-            <Search size={14} className="task-search-icon" />
-            <input
-              id={taskSearchInputId}
-              type="search"
-              className="task-search-input"
-              placeholder="タスク名・サブタスク・コメントで検索"
-              value={searchQuery}
-              onChange={(e) => onSearchQueryChange(e.currentTarget.value)}
-            />
-            {isSearchActive && (
-              <button
-                type="button"
-                className="task-search-clear"
-                onClick={() => onSearchQueryChange("")}
-                aria-label="検索キーワードをクリア"
-              >
-                <X size={14} />
-              </button>
-            )}
-          </div>
+      <div className="board-toolbar-main">
+        <div className="view-switch" role="tablist" aria-label="表示モード">
+          <button
+            type="button"
+            className={`view-switch-btn${activeViewMode === "kanban" ? " is-active" : ""}`}
+            onClick={() => onViewModeChange("kanban")}
+            aria-pressed={activeViewMode === "kanban"}
+            disabled={isSearchActive}
+            title={
+              isSearchActive ? "検索中はリスト表示のみ利用できます" : undefined
+            }
+          >
+            <LayoutTemplate size={15} /> かんばん
+          </button>
+          <button
+            type="button"
+            className={`view-switch-btn${activeViewMode === "list" ? " is-active" : ""}`}
+            onClick={() => onViewModeChange("list")}
+            aria-pressed={activeViewMode === "list"}
+          >
+            <List size={15} /> リスト
+          </button>
         </div>
 
-        <div className="due-soon-setting">
-          <label htmlFor={dueSoonDaysInputId} className="due-soon-label">
-            期限間近の強調
+        <div className="task-search" role="search">
+          <label htmlFor={taskSearchInputId} className="visually-hidden">
+            タスク検索
           </label>
-          <div className="due-soon-input-wrap">
+          <Search size={15} className="task-search-icon" aria-hidden="true" />
+          <input
+            id={taskSearchInputId}
+            type="search"
+            className="task-search-input"
+            placeholder="タスク名・サブタスク・コメントで検索"
+            value={searchQuery}
+            onChange={(e) => onSearchQueryChange(e.currentTarget.value)}
+          />
+          {isSearchActive && (
+            <button
+              type="button"
+              className="task-search-clear"
+              onClick={() => onSearchQueryChange("")}
+              aria-label="検索キーワードをクリア"
+            >
+              <X size={14} />
+            </button>
+          )}
+        </div>
+
+        <div className="board-toolbar-right">
+          <div className="due-soon-setting">
+            <label htmlFor={dueSoonDaysInputId} className="due-soon-label">
+              期限間近の強調
+            </label>
             <input
               id={dueSoonDaysInputId}
               type="number"
@@ -119,46 +120,45 @@ export function BoardToolbar({
             />
             <span className="due-soon-unit">日以内</span>
           </div>
-        </div>
 
+          {isAddingRow ? (
+            <InlineNameForm
+              label="行のタイトル"
+              placeholder="行のタイトルを入力"
+              value={newRowTitle}
+              onChange={onNewRowTitleChange}
+              onSubmit={onSubmitAddRow}
+              onCancel={onCancelAddRow}
+              className="inline-name-form-toolbar"
+            />
+          ) : (
+            <button
+              type="button"
+              className="btn btn-primary board-add-row-btn"
+              onClick={onStartAddRow}
+            >
+              <Plus size={16} /> 行を追加
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div className="board-toolbar-meta">
         <div className="board-stats" aria-label="ボード統計">
-          <span className="stat-pill">
+          <span className="stat-item">
             <strong>{boardStats.rows}</strong> 行
           </span>
-          <span className="stat-pill">
+          <span className="stat-item">
             <strong>{boardStats.columns}</strong> 列
           </span>
-          <span className="stat-pill">
+          <span className="stat-item">
             <strong>{boardStats.tasks}</strong> タスク
           </span>
           {isDeferredSearchActive && (
-            <span className="stat-pill">
+            <span className="stat-item stat-item-accent">
               <strong>{matchedTaskCount}</strong> 件ヒット
             </span>
           )}
-        </div>
-
-        <div className="view-switch" role="tablist" aria-label="表示モード">
-          <button
-            type="button"
-            className={`btn btn-toggle ${activeViewMode === "kanban" ? "btn-primary" : ""}`}
-            onClick={() => onViewModeChange("kanban")}
-            aria-pressed={activeViewMode === "kanban"}
-            disabled={isSearchActive}
-            title={
-              isSearchActive ? "検索中はリスト表示のみ利用できます" : undefined
-            }
-          >
-            <LayoutTemplate size={16} /> かんばん
-          </button>
-          <button
-            type="button"
-            className={`btn btn-toggle ${activeViewMode === "list" ? "btn-primary" : ""}`}
-            onClick={() => onViewModeChange("list")}
-            aria-pressed={activeViewMode === "list"}
-          >
-            <List size={16} /> リスト
-          </button>
         </div>
 
         {isSearchActive && (
