@@ -8,7 +8,11 @@ export type AuthStatus =
   | "checking" // 認証要否を確認中
   | "unregistered" // ユーザー未登録(初回セットアップ)
   | "unauthenticated" // 未ログイン
+  | "unavailable" // サーバーに接続できず登録状況を確認できない
   | "authenticated"; // 認証済み
+
+/** `unavailable` のとき自動で再確認するまでの間隔(ミリ秒)。 */
+export const AUTH_RETRY_INTERVAL_MS = 3000;
 
 /** `useAuth` フックの戻り値型。 */
 export interface UseAuthReturn {
@@ -24,6 +28,24 @@ export interface UseAuthReturn {
   error: string | null;
   /** 表示中のエラーメッセージをクリアする */
   clearError: () => void;
+  /** 認証状態を確認し直す(`unavailable` からの再試行用) */
+  retry: () => void;
+}
+
+/**
+ * Cookie の JWT を検証し、無効なら登録状況を確認して認証フェーズを決める。
+ * 登録状況を確認できない(サーバー停止・起動中など)ときは、ログイン画面に倒すと
+ * 未登録環境でも登録画面が出なくなるため `unavailable` を返す。
+ * @returns 確認結果の認証フェーズ
+ */
+async function resolveAuthStatus(): Promise<AuthStatus> {
+  if (await api.verify()) return "authenticated";
+  try {
+    const result = await api.checkStatus();
+    return result.hasUsers ? "unauthenticated" : "unregistered";
+  } catch {
+    return "unavailable";
+  }
 }
 
 /**
@@ -49,33 +71,36 @@ export function useAuth(): UseAuthReturn {
     setOnUnauthorized(handleUnauthorized);
   }, [handleUnauthorized]);
 
-  // マウント時: Cookie の JWT を検証し、無効なら登録状況を確認する
+  // 増やすと認証状態を確認し直す
+  const [checkCount, setCheckCount] = useState(0);
+  // 接続失敗のたびに増やし、同じ `unavailable` のままでも再試行タイマーを張り直す
+  const [failureCount, setFailureCount] = useState(0);
+
+  // マウント時と再確認の要求時に認証状態を確認する
   useEffect(() => {
     let cancelled = false;
 
-    (async () => {
-      const authenticated = await api.verify();
+    void resolveAuthStatus().then((next) => {
       if (cancelled) return;
-
-      if (authenticated) {
-        setStatus("authenticated");
-        return;
-      }
-
-      try {
-        const result = await api.checkStatus();
-        if (!cancelled) {
-          setStatus(result.hasUsers ? "unauthenticated" : "unregistered");
-        }
-      } catch {
-        if (!cancelled) setStatus("unauthenticated");
-      }
-    })();
+      setStatus(next);
+      if (next === "unavailable") setFailureCount((n) => n + 1);
+    });
 
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [checkCount]);
+
+  // 接続できない間は一定間隔で確認し直す(サーバーの起動待ちを自動で抜ける)
+  useEffect(() => {
+    if (status !== "unavailable") return;
+    const timer = window.setTimeout(() => {
+      setCheckCount((n) => n + 1);
+    }, AUTH_RETRY_INTERVAL_MS);
+    return () => window.clearTimeout(timer);
+  }, [status, failureCount]);
+
+  const retry = useCallback(() => setCheckCount((n) => n + 1), []);
 
   const login = useCallback(async (username: string, password: string) => {
     setError(null);
@@ -114,5 +139,5 @@ export function useAuth(): UseAuthReturn {
 
   const clearError = useCallback(() => setError(null), []);
 
-  return { status, login, register, logout, error, clearError };
+  return { status, login, register, logout, error, clearError, retry };
 }

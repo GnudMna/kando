@@ -5,6 +5,7 @@ import { ErrorBanner } from "./components/ErrorBanner";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LoginScreen } from "./components/LoginScreen";
 import { MemoPanel } from "./components/MemoPanel";
+import { ServerUnavailableScreen } from "./components/ServerUnavailableScreen";
 import { useAuth } from "./hooks/useAuth";
 import { useAppNavigation } from "./providers/useAppNavigation";
 import { OperationErrorProvider } from "./providers/OperationErrorProvider";
@@ -19,7 +20,8 @@ const THEME_STORAGE_KEY = "kando-theme";
  * @returns ルートアプリの JSX 要素
  */
 function App() {
-  const { status, login, register, logout, error, clearError } = useAuth();
+  const { status, login, register, logout, error, clearError, retry } =
+    useAuth();
 
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
     if (typeof window === "undefined") return "dark";
@@ -39,6 +41,11 @@ function App() {
   // 認証確認中はスピナーなしで待機(チラつき防止)
   if (status === "checking") {
     return null;
+  }
+
+  // サーバーに接続できない場合は、登録とログインのどちらを出すか決められないため接続エラーを表示
+  if (status === "unavailable") {
+    return <ServerUnavailableScreen onRetry={retry} />;
   }
 
   // ユーザー未登録の場合は登録画面を表示(初回セットアップ)

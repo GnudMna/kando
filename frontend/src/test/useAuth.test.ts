@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
-import { useAuth } from "../hooks/useAuth";
+import { AUTH_RETRY_INTERVAL_MS, useAuth } from "../hooks/useAuth";
 import * as api from "../api/boardApi";
 import { queryClient } from "../providers/queryClient";
 
@@ -38,13 +38,62 @@ describe("useAuth", () => {
     await waitFor(() => expect(result.current.status).toBe("unauthenticated"));
   });
 
-  it("checkStatus 失敗時は unauthenticated になる", async () => {
+  it("checkStatus 失敗時は登録・ログインを決めず unavailable になる", async () => {
     vi.mocked(api.verify).mockResolvedValue(false);
     vi.mocked(api.checkStatus).mockRejectedValue(new Error("network"));
 
     const { result } = renderHook(() => useAuth());
 
-    await waitFor(() => expect(result.current.status).toBe("unauthenticated"));
+    await waitFor(() => expect(result.current.status).toBe("unavailable"));
+  });
+
+  it("retry で確認し直し、接続できれば登録状況に応じた状態になる", async () => {
+    vi.mocked(api.verify).mockResolvedValue(false);
+    vi.mocked(api.checkStatus)
+      .mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValueOnce({ hasUsers: false });
+
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.status).toBe("unavailable"));
+
+    await act(async () => {
+      result.current.retry();
+    });
+
+    await waitFor(() => expect(result.current.status).toBe("unregistered"));
+  });
+
+  it("unavailable の間は一定間隔で自動的に確認し直す", async () => {
+    vi.useFakeTimers();
+    try {
+      vi.mocked(api.verify).mockResolvedValue(false);
+      vi.mocked(api.checkStatus)
+        .mockRejectedValueOnce(new Error("network"))
+        .mockRejectedValueOnce(new Error("network"))
+        .mockResolvedValueOnce({ hasUsers: false });
+
+      const { result } = renderHook(() => useAuth());
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(0);
+      });
+      expect(result.current.status).toBe("unavailable");
+      expect(api.checkStatus).toHaveBeenCalledTimes(1);
+
+      // 2 回目も失敗して unavailable のまま、さらに次の再試行が予約される
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(AUTH_RETRY_INTERVAL_MS);
+      });
+      expect(api.checkStatus).toHaveBeenCalledTimes(2);
+      expect(result.current.status).toBe("unavailable");
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(AUTH_RETRY_INTERVAL_MS);
+      });
+      expect(api.checkStatus).toHaveBeenCalledTimes(3);
+      expect(result.current.status).toBe("unregistered");
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("login 成功時は authenticated になる", async () => {

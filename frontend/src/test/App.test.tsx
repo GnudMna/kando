@@ -24,6 +24,7 @@ describe("App", () => {
   const register = vi.fn();
   const logout = vi.fn();
   const clearError = vi.fn();
+  const retry = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -41,10 +42,34 @@ describe("App", () => {
       logout,
       error: null,
       clearError,
+      retry,
     });
 
     const { container } = renderApp();
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("サーバーに接続できないときは接続エラーと再試行ボタンを表示する", async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      status: "unavailable",
+      login,
+      register,
+      logout,
+      error: null,
+      clearError,
+      retry,
+    });
+
+    renderApp();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "サーバーに接続できません",
+    );
+    expect(
+      screen.queryByRole("button", { name: "ログイン" }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "再試行" }));
+    expect(retry).toHaveBeenCalled();
   });
 
   it("未登録時は登録画面を表示する", () => {
@@ -55,6 +80,7 @@ describe("App", () => {
       logout,
       error: null,
       clearError,
+      retry,
     });
 
     renderApp();
@@ -71,6 +97,7 @@ describe("App", () => {
       logout,
       error: null,
       clearError,
+      retry,
     });
 
     renderApp();
@@ -90,6 +117,7 @@ describe("App", () => {
       logout,
       error: null,
       clearError,
+      retry,
     });
 
     renderApp();
@@ -109,6 +137,7 @@ describe("App", () => {
       logout,
       error: null,
       clearError,
+      retry,
     });
 
     renderApp();

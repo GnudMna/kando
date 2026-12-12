@@ -2253,6 +2253,12 @@ body::after {
   margin-top: 0.25rem;
 }
 
+.server-unavailable-hint {
+  margin: 0;
+  font-size: 0.82rem;
+  color: var(--text-secondary);
+}
+
 .login-hint {
   font-size: 0.78rem;
   opacity: 0.65;
