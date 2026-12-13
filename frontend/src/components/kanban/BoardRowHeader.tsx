@@ -1,7 +1,11 @@
-import { Plus, Trash2 } from "lucide-react";
+import { useState } from "react";
+import { Plus, Trash2, Users } from "lucide-react";
 import type { Row } from "../../types";
 import type { InlineEditState } from "./types";
 import { InlineNameForm } from "./InlineNameForm";
+import { RowMembersDialog } from "./RowMembersDialog";
+import { useCurrentUser } from "../../context/useCurrentUser";
+import { isOwnedBy } from "../../utils/ownership";
 
 interface BoardRowHeaderProps {
   row: Row;
@@ -20,6 +24,7 @@ interface BoardRowHeaderProps {
 
 /**
  * 行ヘッダー(タイトル編集と操作ボタン)を描画する。
+ * ほかのユーザーから共有された行では、タイトルの編集と削除を出さず、所有者名を表示する。
  * @param props - `BoardRowHeaderProps`(同ファイル interface を参照)
  * @returns 行ヘッダーの JSX 要素
  */
@@ -37,9 +42,24 @@ export function BoardRowHeader({
   onRemoveRow,
   confirmAction,
 }: BoardRowHeaderProps) {
+  const me = useCurrentUser();
+  const isOwner = isOwnedBy(row.user_id, me);
+  const [membersOpen, setMembersOpen] = useState(false);
+  const isShared = row.member_count > 0 || !isOwner;
+
   return (
     <div className="board-row-header">
-      {editingRow?.id === row.id ? (
+      {!isOwner ? (
+        <div className="board-row-title-group">
+          <span className="board-row-title">{row.title}</span>
+          <span
+            className="row-owner-badge"
+            title={`${row.owner_username ?? "不明なユーザー"} さんから共有`}
+          >
+            {row.owner_username ?? "不明なユーザー"} さんから共有
+          </span>
+        </div>
+      ) : editingRow?.id === row.id ? (
         <input
           autoFocus
           className="board-row-title-input"
@@ -86,18 +106,33 @@ export function BoardRowHeader({
         )}
         <button
           type="button"
-          className="action-btn"
-          aria-label={`行「${row.title}」を削除`}
-          onClick={() =>
-            confirmAction(
-              `「${row.title}」行を削除しますか？配下のすべてのタスクも削除されます。`,
-              () => void onRemoveRow(row.id),
-            )
-          }
+          className={`btn btn-ghost btn-compact row-share-btn${isShared ? " is-shared" : ""}`}
+          onClick={() => setMembersOpen(true)}
+          aria-label={`行「${row.title}」の共有`}
+          title="共有メンバー"
         >
-          <Trash2 size={16} />
+          <Users size={14} />
+          {isShared ? `共有中 ${row.member_count + 1}人` : "共有"}
         </button>
+        {isOwner && (
+          <button
+            type="button"
+            className="action-btn"
+            aria-label={`行「${row.title}」を削除`}
+            onClick={() =>
+              confirmAction(
+                `「${row.title}」行を削除しますか？配下のすべてのタスクも削除されます。`,
+                () => void onRemoveRow(row.id),
+              )
+            }
+          >
+            <Trash2 size={16} />
+          </button>
+        )}
       </div>
+      {membersOpen && (
+        <RowMembersDialog row={row} onClose={() => setMembersOpen(false)} />
+      )}
     </div>
   );
 }

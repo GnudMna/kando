@@ -106,6 +106,19 @@ describe("DELETE API response consistency", () => {
       });
       return;
     }
+    if (testCase.path.startsWith("/api/rows/")) {
+      // 行の削除は、通知先にするメンバーを先に取得してから削除する
+      if (!found) {
+        mockedPool.query.mockResolvedValueOnce({ rowCount: 0, rows: [] });
+        return;
+      }
+      mockedPool.query
+        .mockResolvedValueOnce({ rows: [{ is_owner: true }] })
+        .mockResolvedValueOnce({ rows: [{ id: 99, username: "alice" }] })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rowCount: 1, rows: [] });
+      return;
+    }
     mockedPool.query.mockResolvedValueOnce({
       rowCount: found ? 1 : 0,
       rows: [],

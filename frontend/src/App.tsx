@@ -1,5 +1,17 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
-import { Moon, Sun, NotebookPen, LogOut } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import {
+  Moon,
+  Sun,
+  NotebookPen,
+  LogOut,
+  UserRound,
+  UsersRound,
+} from "lucide-react";
+import { fetchMe, queryKeys } from "./api";
+import { AccountDialog } from "./components/account/AccountDialog";
+import { UserAdminDialog } from "./components/account/UserAdminDialog";
+import { CurrentUserContext } from "./context/currentUserContext";
 import { KanbanBoard } from "./components/kanban/KanbanBoard";
 import { ErrorBanner } from "./components/ErrorBanner";
 import { ErrorBoundary } from "./components/ErrorBoundary";
@@ -166,72 +178,109 @@ function AuthenticatedApp({
   useRealtimeSync();
   const bannerError = authError ?? operationError;
   const dismissBanner = authError ? clearAuthError : clearError;
+  // 所有者だけの操作の表示切り替えと、ヘッダーのユーザー名・管理メニューに使う
+  const { data: me = null } = useQuery({
+    queryKey: queryKeys.me,
+    queryFn: fetchMe,
+    staleTime: Infinity,
+  });
+  const [accountOpen, setAccountOpen] = useState(false);
+  const [adminOpen, setAdminOpen] = useState(false);
 
   return (
-    <div className="App app-shell">
-      <header className="app-header">
-        <div className="app-header-inner">
-          <div className="app-brand">
-            <img
-              src="/favicon.svg"
-              alt=""
-              className="app-logo"
-              aria-hidden="true"
-            />
-            <h1 className="app-title">Kando</h1>
-          </div>
-          <div className="app-header-right">
-            {status === "authenticated" && (
-              <button
-                type="button"
-                className={`header-btn${memoOpen ? " is-active" : ""}`}
-                onClick={() => setMemoOpen((prev) => !prev)}
-                aria-label="メモ帳を開く"
-                aria-expanded={memoOpen}
-              >
-                <NotebookPen size={16} />
-                <span className="header-btn-label">メモ帳</span>
-              </button>
-            )}
-            <button
-              type="button"
-              className="header-btn header-icon-btn"
-              onClick={onToggleTheme}
-              aria-label={
-                isDarkMode ? "ライトモードに切り替え" : "ダークモードに切り替え"
-              }
-              title={isDarkMode ? "ライトモード" : "ダークモード"}
-            >
-              {isDarkMode ? <Sun size={16} /> : <Moon size={16} />}
-            </button>
-            {status === "authenticated" && (
+    <CurrentUserContext.Provider value={me}>
+      <div className="App app-shell">
+        <header className="app-header">
+          <div className="app-header-inner">
+            <div className="app-brand">
+              <img
+                src="/favicon.svg"
+                alt=""
+                className="app-logo"
+                aria-hidden="true"
+              />
+              <h1 className="app-title">Kando</h1>
+            </div>
+            <div className="app-header-right">
+              {status === "authenticated" && (
+                <button
+                  type="button"
+                  className={`header-btn${memoOpen ? " is-active" : ""}`}
+                  onClick={() => setMemoOpen((prev) => !prev)}
+                  aria-label="メモ帳を開く"
+                  aria-expanded={memoOpen}
+                >
+                  <NotebookPen size={16} />
+                  <span className="header-btn-label">メモ帳</span>
+                </button>
+              )}
+              {me?.is_admin && (
+                <button
+                  type="button"
+                  className="header-btn"
+                  onClick={() => setAdminOpen(true)}
+                  aria-label="ユーザー管理を開く"
+                >
+                  <UsersRound size={16} />
+                  <span className="header-btn-label">ユーザー管理</span>
+                </button>
+              )}
+              {me && (
+                <button
+                  type="button"
+                  className="header-btn"
+                  onClick={() => setAccountOpen(true)}
+                  aria-label={`アカウント (${me.username})`}
+                  title="アカウント"
+                >
+                  <UserRound size={16} />
+                  <span className="header-btn-label">{me.username}</span>
+                </button>
+              )}
               <button
                 type="button"
                 className="header-btn header-icon-btn"
-                onClick={logout}
-                aria-label="ログアウト"
-                title="ログアウト"
+                onClick={onToggleTheme}
+                aria-label={
+                  isDarkMode
+                    ? "ライトモードに切り替え"
+                    : "ダークモードに切り替え"
+                }
+                title={isDarkMode ? "ライトモード" : "ダークモード"}
               >
-                <LogOut size={16} />
+                {isDarkMode ? <Sun size={16} /> : <Moon size={16} />}
               </button>
-            )}
+              {status === "authenticated" && (
+                <button
+                  type="button"
+                  className="header-btn header-icon-btn"
+                  onClick={logout}
+                  aria-label="ログアウト"
+                  title="ログアウト"
+                >
+                  <LogOut size={16} />
+                </button>
+              )}
+            </div>
           </div>
-        </div>
-      </header>
-      {bannerError && (
-        <div className="app-error-banner-wrap">
-          <ErrorBanner message={bannerError} onDismiss={dismissBanner} />
-        </div>
-      )}
-      <main className="app-main">
-        <ErrorBoundary>
-          <KanbanBoard />
-        </ErrorBoundary>
-      </main>
-      {memoOpen && status === "authenticated" && (
-        <MemoPanel onClose={closeMemo} />
-      )}
-    </div>
+        </header>
+        {bannerError && (
+          <div className="app-error-banner-wrap">
+            <ErrorBanner message={bannerError} onDismiss={dismissBanner} />
+          </div>
+        )}
+        <main className="app-main">
+          <ErrorBoundary>
+            <KanbanBoard />
+          </ErrorBoundary>
+        </main>
+        {memoOpen && status === "authenticated" && (
+          <MemoPanel onClose={closeMemo} />
+        )}
+        {accountOpen && <AccountDialog onClose={() => setAccountOpen(false)} />}
+        {adminOpen && <UserAdminDialog onClose={() => setAdminOpen(false)} />}
+      </div>
+    </CurrentUserContext.Provider>
   );
 }
 

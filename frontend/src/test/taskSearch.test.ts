@@ -80,6 +80,9 @@ const rows: Row[] = [
     id: 1,
     title: "Project A",
     position: 1000,
+    user_id: 1,
+    owner_username: "alice",
+    member_count: 0,
     columns: [
       {
         id: 10,
@@ -101,6 +104,9 @@ const rows: Row[] = [
     id: 2,
     title: "Project B",
     position: 2000,
+    user_id: 1,
+    owner_username: "alice",
+    member_count: 0,
     columns: [
       {
         id: 20,

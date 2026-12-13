@@ -95,8 +95,13 @@ export async function addRow(page, title) {
  * @returns {import('@playwright/test').Locator}
  */
 export function rowByTitle(page, title) {
-  return page.locator(".board-row").filter({
-    has: page.getByRole("button", { name: title, exact: true }),
+  // 自分の行ではタイトルがボタン、共有された行では文字列で表示されるため、クラスで探す
+  const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // 読み込み中の枠 (.board-row-placeholder) は対象にしない
+  return page.locator(".board-row:not(.board-row-placeholder)").filter({
+    has: page.locator(".board-row-title", {
+      hasText: new RegExp(`^${escaped}$`),
+    }),
   });
 }
 

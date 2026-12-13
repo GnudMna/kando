@@ -3017,6 +3017,217 @@ select {
   }
 }
 
+/* =========================================================================
+   アカウント・ユーザー管理・行の共有ダイアログ
+   ========================================================================= */
+/* メモ帳パネル(z-index: 1010)より上、確認ダイアログ(1020)より下に表示する */
+.settings-dialog-overlay {
+  z-index: 1015;
+}
+
+.settings-dialog {
+  max-width: 480px;
+}
+
+.user-admin-dialog {
+  max-width: 560px;
+}
+
+.settings-dialog-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.6;
+}
+
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.settings-section-title {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.settings-form-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.65rem;
+}
+
+.settings-checkbox {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.settings-form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+}
+
+.settings-inline-form {
+  display: flex;
+  gap: 0.5rem;
+}
+
+.settings-inline-form select {
+  flex: 1;
+  min-width: 0;
+}
+
+.settings-success {
+  padding: 0.55rem 0.75rem;
+  border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  border-radius: var(--radius-md);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 0.8125rem;
+}
+
+.user-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  list-style: none;
+}
+
+.user-list > li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.user-list > .settings-dialog-note {
+  padding: 0.55rem 0.75rem;
+}
+
+.user-list-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0.5rem 0.75rem;
+}
+
+.user-list-main {
+  display: flex;
+  align-items: center;
+  gap: 0.45rem;
+  min-height: 1.75rem;
+}
+
+.user-list-name {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-list-actions {
+  display: flex;
+  gap: 0.15rem;
+  margin-left: auto;
+}
+
+.user-list-actions .action-btn {
+  opacity: 1;
+}
+
+.user-role-badge,
+.user-self-badge {
+  padding: 0 0.4rem;
+  border-radius: 4px;
+  font-size: 0.6875rem;
+  line-height: 1.125rem;
+  white-space: nowrap;
+}
+
+.user-role-badge {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.user-self-badge {
+  background: var(--surface-active);
+  color: var(--text-secondary);
+}
+
+.user-reset-form {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.board-row-title-group {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  min-width: 0;
+}
+
+.row-owner-badge,
+.memo-shared-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  padding: 0 0.45rem;
+  border-radius: 4px;
+  background: var(--surface-active);
+  color: var(--text-secondary);
+  font-size: 0.6875rem;
+  line-height: 1.25rem;
+  white-space: nowrap;
+}
+
+.memo-shared-badge {
+  margin-left: 0.35rem;
+  line-height: 1.125rem;
+}
+
+.row-share-btn.is-shared {
+  color: var(--accent-text);
+}
+
+.memo-share-toggle {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  font-size: 0.8125rem;
+  color: var(--text);
+  cursor: pointer;
+}
+
+.memo-share-toggle input {
+  margin-top: 0.2rem;
+}
+
+.memo-share-hint {
+  display: block;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+}
+
+.memo-share-note {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  line-height: 1.5;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
@@ -3286,6 +3497,10 @@ select {
 }
 
 @media (max-width: 560px) {
+  .settings-form-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
   .gantt-grid {
     --gantt-name-width: 9.5rem;
   }

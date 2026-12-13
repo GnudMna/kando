@@ -94,7 +94,9 @@ describe("task-comments router", () => {
 
     const statements = issuedStatements(client);
     expect(statements[0][0]).toContain("FOR UPDATE");
-    expect(statements[0][0]).toContain("r.user_id = $2");
+    expect(statements[0][0]).toContain(
+      "r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)",
+    );
     expect(statements[0][1]).toEqual([10, 99]);
     expect(statements[1]).toEqual([
       "SELECT COALESCE(MAX(position), 0) + 1000 AS next_position FROM task_comments WHERE task_id = $1",
@@ -256,7 +258,9 @@ describe("task-comments router", () => {
     expect(statements[1][0]).toContain(
       "DELETE FROM task_comments WHERE id = $1",
     );
-    expect(statements[1][0]).toContain("r.user_id = $2");
+    expect(statements[1][0]).toContain(
+      "r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)",
+    );
     expect(statements[1][1]).toEqual([3, 99]);
     expect(statements[2]).toEqual([BUMP_REVISION_SQL, [10]]);
     expect(transactionControls(client)).toEqual(["BEGIN", "COMMIT"]);

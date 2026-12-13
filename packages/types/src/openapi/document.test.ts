@@ -25,9 +25,32 @@ describe("generateOpenApiDocument", () => {
         "/api/tasks",
         "/api/tasks/{id}/snapshot",
         "/api/memos",
+        "/api/memos/{id}/shared",
         "/api/events",
+        "/api/auth/me",
+        "/api/auth/password",
+        "/api/users",
+        "/api/admin/users",
+        "/api/rows/{id}/members",
+        "/api/rows/{id}/members/{userId}",
       ]),
     );
+  });
+
+  it("パスで使うタグをすべて tags に宣言する", () => {
+    const doc = generateOpenApiDocument();
+    const declared = new Set((doc.tags ?? []).map((tag) => tag.name));
+    const used = new Set(
+      Object.values(doc.paths ?? {}).flatMap((item) =>
+        Object.values(item ?? {}).flatMap((operation) =>
+          operation && typeof operation === "object" && "tags" in operation
+            ? ((operation as { tags?: string[] }).tags ?? [])
+            : [],
+        ),
+      ),
+    );
+
+    expect([...used].filter((tag) => !declared.has(tag))).toEqual([]);
   });
 
   it("認証スキームを登録する", () => {

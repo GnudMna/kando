@@ -1,5 +1,5 @@
 import type { DbRow, Row, RowSummary } from "../types.js";
-import type { Queryable } from "./rowsRepository.js";
+import { ROW_SHARING_COLUMNS, type Queryable } from "./rowsRepository.js";
 
 /** ボード取得の詳細度。`summary` は子要素を件数のみ返し、表示時に遅延読み込みする。 */
 export type BoardDetailLevel = "summary" | "full";
@@ -132,6 +132,7 @@ SELECT
   r.id,
   r.title,
   r.position,
+  ${ROW_SHARING_COLUMNS},
   COALESCE(ac.columns, '[]'::json) AS columns
 FROM rows r
 LEFT JOIN agg_cols ac ON ac.row_id = r.id
@@ -237,6 +238,7 @@ SELECT
   r.id,
   r.title,
   r.position,
+  ${ROW_SHARING_COLUMNS},
   COALESCE(ac.columns, '[]'::json) AS columns
 FROM rows r
 LEFT JOIN agg_cols ac ON ac.row_id = r.id
@@ -264,7 +266,7 @@ export async function findMatchingTaskIds(
      FROM tasks t
      JOIN columns c ON c.id = t.column_id
      JOIN rows r ON r.id = c.row_id
-     WHERE r.user_id = $1
+     WHERE r.id IN (SELECT row_id FROM row_access WHERE user_id = $1)
        AND (
          t.content ILIKE $2
          OR EXISTS (
@@ -313,7 +315,7 @@ export async function fetchRowsForTaskIds(
      FROM rows r
      JOIN columns c ON c.row_id = r.id
      JOIN tasks t ON t.column_id = c.id
-     WHERE r.user_id = $1 AND t.id = ANY($2::int[])
+     WHERE r.id IN (SELECT row_id FROM row_access WHERE user_id = $1) AND t.id = ANY($2::int[])
      ORDER BY r.position ASC, r.id ASC`,
     [userId, taskIds],
   );
@@ -378,7 +380,9 @@ export async function fetchUserRows(
   const rowWhereClauses: string[] = [];
 
   rowQueryParams.push(userId);
-  rowWhereClauses.push(`user_id = $${rowQueryParams.length}`);
+  rowWhereClauses.push(
+    `id IN (SELECT row_id FROM row_access WHERE user_id = $${rowQueryParams.length})`,
+  );
 
   if (rowIdFilter !== null) {
     rowQueryParams.push(rowIdFilter);
@@ -421,13 +425,13 @@ export async function fetchUserRowSummaries(
   userId: number,
 ): Promise<RowSummary[]> {
   const result = await client.query<RowSummary>(
-    `SELECT r.id, r.title, r.position,
+    `SELECT r.id, r.title, r.position, ${ROW_SHARING_COLUMNS},
             COUNT(DISTINCT c.id)::int AS column_count,
             COUNT(t.id)::int AS task_count
      FROM rows r
      LEFT JOIN columns c ON c.row_id = r.id
      LEFT JOIN tasks t ON t.column_id = c.id
-     WHERE r.user_id = $1
+     WHERE r.id IN (SELECT row_id FROM row_access WHERE user_id = $1)
      GROUP BY r.id
      ORDER BY r.position ASC, r.id ASC`,
     [userId],

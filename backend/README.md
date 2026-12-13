@@ -91,19 +91,20 @@ pnpm run migrate:down
 
 ### マイグレーション履歴
 
-| ファイル                                            | 内容                                                                                                    |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
-| `20260101000000_initial_schema.sql`                 | テーブル・インデックス・制約の作成                                                                      |
-| `20260101000001_seed_data.sql`                      | 初期データ投入・レガシーデータ移行                                                                      |
-| `20260924140000_user_token_version.sql`             | `users.token_version` を追加（ログアウトで JWT を失効させる。後続の user_sessions で置き換え済み）      |
-| `20260924150000_task_revision.sql`                  | `tasks.revision` を追加（スナップショット保存の競合検出）                                               |
-| `20261028000000_search_trgm_indexes.sql`            | `pg_trgm` と検索対象 `content` の GIN インデックスを追加                                                |
-| `20261115000000_tighten_schema_constraints.sql`     | `columns.row_id`・`tasks.column_id`・`checklist_items.completed` を NOT NULL 化（親のない孤児行は削除） |
-| `20261212083832_subtask_due_date_and_completed.sql` | `subtasks.due_date`・`subtasks.completed` を追加                                                        |
-| `20261213035916_user_sessions.sql`                  | `user_sessions` を追加し `users.token_version` を削除（ログアウトを端末単位にする）                     |
-| `20261213035931_memo_revision.sql`                  | `memos.revision` を追加（メモ更新の競合検出）                                                           |
-| `20261213064508_start_date.sql`                     | `tasks.start_date`・`subtasks.start_date` と、開始日 <= 期限日の CHECK 制約を追加                       |
-| `20261213110034_trim-usernames.sql`                 | `users.username` の前後の空白を除く（JS の trim と同じ範囲。除去後に重複する行は変更しない）            |
+| ファイル                                            | 内容                                                                                                                                    |
+| --------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `20260101000000_initial_schema.sql`                 | テーブル・インデックス・制約の作成                                                                                                      |
+| `20260101000001_seed_data.sql`                      | 初期データ投入・レガシーデータ移行                                                                                                      |
+| `20260924140000_user_token_version.sql`             | `users.token_version` を追加（ログアウトで JWT を失効させる。後続の user_sessions で置き換え済み）                                      |
+| `20260924150000_task_revision.sql`                  | `tasks.revision` を追加（スナップショット保存の競合検出）                                                                               |
+| `20261028000000_search_trgm_indexes.sql`            | `pg_trgm` と検索対象 `content` の GIN インデックスを追加                                                                                |
+| `20261115000000_tighten_schema_constraints.sql`     | `columns.row_id`・`tasks.column_id`・`checklist_items.completed` を NOT NULL 化（親のない孤児行は削除）                                 |
+| `20261212083832_subtask_due_date_and_completed.sql` | `subtasks.due_date`・`subtasks.completed` を追加                                                                                        |
+| `20261213035916_user_sessions.sql`                  | `user_sessions` を追加し `users.token_version` を削除（ログアウトを端末単位にする）                                                     |
+| `20261213035931_memo_revision.sql`                  | `memos.revision` を追加（メモ更新の競合検出）                                                                                           |
+| `20261213064508_start_date.sql`                     | `tasks.start_date`・`subtasks.start_date` と、開始日 <= 期限日の CHECK 制約を追加                                                       |
+| `20261213110034_trim-usernames.sql`                 | `users.username` の前後の空白を除く（JS の trim と同じ範囲。除去後に重複する行は変更しない）                                            |
+| `20261213142218_multi-user-sharing.sql`             | `users.is_admin`（既存の最初のユーザーを管理者にする）・`row_members`・ビュー `row_access`・`memos.shared` を追加（複数ユーザーと共有） |
 
 ### レガシー DB からの移行
 
@@ -148,21 +149,25 @@ backend/
 ├── scripts/      # OpenAPI 生成スクリプト等
 ├── tests/        # Vitest テスト（services / middleware / router）
 ├── src/
-│   ├── middleware/   # asyncHandler, authenticate, validateBody/validateQuery, errorHandler, requestLogger
+│   ├── middleware/   # asyncHandler, authenticate, requireAdmin, validateBody/validateQuery, errorHandler, requestLogger, publishChanges
 │   ├── repositories/ # DB アクセス層
 │   │   ├── boardRepository.ts
 │   │   ├── rowsRepository.ts, columnsRepository.ts, tasksRepository.ts
 │   │   ├── memosRepository.ts, subtasksRepository.ts
 │   │   ├── checklistItemsRepository.ts, taskCommentsRepository.ts
-│   │   └── ownershipRepository.ts
+│   │   ├── usersRepository.ts          # ユーザー・パスワード・セッション
+│   │   ├── collaboratorsRepository.ts  # 変更通知の宛先 (行を共有している相手)
+│   │   └── ownershipRepository.ts      # タスク・メモのアクセス確認
 │   ├── routes/       # HTTP ルーティング（薄いハンドラ）
 │   ├── services/     # ビジネスロジック
 │   │   ├── boardService.ts
 │   │   ├── rowsService.ts, columnsService.ts, tasksService.ts
 │   │   ├── memosService.ts, subtasksService.ts
-│   │   └── checklistItemsService.ts, taskCommentsService.ts
+│   │   ├── checklistItemsService.ts, taskCommentsService.ts
+│   │   └── usersService.ts             # パスワード変更・ユーザー管理
 │   ├── utils/        # groupMap（汎用ヘルパー）、positionSlot（並び順の採番と振り直し）
 │   ├── authToken.ts      # JWT の署名・検証（セッション ID を含む）
+│   ├── changeEvents.ts   # 変更通知 (SSE) の購読者と配信
 │   ├── db.ts             # DB 接続と接続待機
 │   ├── errors.ts         # HTTP ステータス付きエラー
 │   ├── migrate.ts        # マイグレーション実行エントリーポイント

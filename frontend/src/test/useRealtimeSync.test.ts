@@ -58,6 +58,9 @@ const serverSummaries = [
     id: 1,
     title: "サーバーの行",
     position: 1000,
+    user_id: 1,
+    owner_username: "alice",
+    member_count: 0,
     column_count: 0,
     task_count: 0,
   },
@@ -84,7 +87,17 @@ describe("useRealtimeSync", () => {
   const setup = () => {
     const queryClient = createQueryClient();
     queryClient.setQueryData<BoardCache>(queryKeys.board.list(), {
-      rows: [{ id: 1, title: "古い行", position: 1000, columns: [] }],
+      rows: [
+        {
+          id: 1,
+          title: "古い行",
+          position: 1000,
+          user_id: 1,
+          owner_username: "alice",
+          member_count: 0,
+          columns: [],
+        },
+      ],
       pending: {},
       counts: {},
     });

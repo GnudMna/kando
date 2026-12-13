@@ -46,6 +46,8 @@ export function generateOpenApiDocument(): ReturnType<
     tags: [
       { name: "System", description: "ヘルスチェック" },
       { name: "Auth", description: "認証" },
+      { name: "Users", description: "ユーザー一覧(共有相手の選択)" },
+      { name: "Admin", description: "ユーザー管理(管理者のみ)" },
       { name: "Board", description: "ボード取得" },
       { name: "Rows", description: "行(プロジェクト)" },
       { name: "Columns", description: "カラム(ステータス列)" },

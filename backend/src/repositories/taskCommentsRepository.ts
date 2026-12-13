@@ -83,7 +83,7 @@ export async function updateTaskComment(
        SELECT t.id FROM tasks t
        JOIN columns c ON c.id = t.column_id
        JOIN rows r ON r.id = c.row_id
-       WHERE r.user_id = $${idx + 1}
+       WHERE r.id IN (SELECT row_id FROM row_access WHERE user_id = $${idx + 1})
      ) RETURNING *`,
     vals,
   );
@@ -108,7 +108,7 @@ export async function deleteTaskComment(
        SELECT t.id FROM tasks t
        JOIN columns c ON c.id = t.column_id
        JOIN rows r ON r.id = c.row_id
-       WHERE r.user_id = $2
+       WHERE r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)
      )`,
     [id, userId],
   );

@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { Plus, Trash2, X, FileText } from "lucide-react";
+import { Plus, Trash2, X, FileText, Users } from "lucide-react";
 import { fetchMemo, updateMemo, type MemoSummary } from "../api/memos";
 import { ApiError } from "../api/client";
 import { queryKeys } from "../api/queryKeys";
@@ -16,6 +16,8 @@ import {
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useDraggable } from "../hooks/useDraggable";
 import { useAppNavigation } from "../context/useAppNavigation";
+import { useCurrentUser } from "../context/useCurrentUser";
+import { isOwnedBy } from "../utils/ownership";
 
 const memoDateFormatter = new Intl.DateTimeFormat("ja-JP", {
   month: "short",
@@ -61,16 +63,64 @@ function resolveInitialTarget(
   return memos[0];
 }
 
+/** `MemoShareControl` コンポーネントの props。 */
+interface MemoShareControlProps {
+  memo: MemoSummary;
+  isOwner: boolean;
+  pending: boolean;
+  onChange: (shared: boolean) => void;
+}
+
+/**
+ * メモの共有設定。作成者には切り替えを、共有されたメモでは作成者名を表示する。
+ * @param props - `MemoShareControlProps`(同ファイル interface を参照)
+ * @returns 共有設定の JSX 要素
+ */
+function MemoShareControl({
+  memo,
+  isOwner,
+  pending,
+  onChange,
+}: MemoShareControlProps) {
+  if (!isOwner) {
+    return (
+      <p className="memo-share-note">
+        <Users size={12} aria-hidden="true" />
+        {memo.owner_username}{" "}
+        さんが共有したメモです。編集できますが、削除と関連タスクの変更は作成者だけが行えます。
+      </p>
+    );
+  }
+  return (
+    <label className="memo-share-toggle">
+      <input
+        type="checkbox"
+        checked={memo.shared}
+        disabled={pending}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span>
+        共有する
+        <span className="memo-share-hint">
+          関連タスクの行のメンバーも閲覧・編集できます
+        </span>
+      </span>
+    </label>
+  );
+}
+
 /**
  * メモ帳パネル。
- * メモの一覧・作成・編集・削除・自動保存を提供する。
+ * メモの一覧・作成・編集・削除・自動保存と共有設定を提供する。
+ * ほかのユーザーから共有されたメモは編集できるが、削除と共有設定の変更は作成者だけが行える。
  * @param onClose - パネルを閉じるコールバック
  * @returns メモ帳パネルの JSX 要素
  */
 export function MemoPanel({ onClose }: MemoPanelProps) {
   const { data: memos = [], isLoading, error: queryError } = useMemosQuery();
   const queryClient = useQueryClient();
-  const { create, update, remove } = useMemoMutations();
+  const { create, update, remove, setShared } = useMemoMutations();
+  const me = useCurrentUser();
   const { activeMemoId, openTask, registerSelectMemoHandler } =
     useAppNavigation();
   const updateMutationRef = useRef(update);
@@ -567,6 +617,22 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
               </div>
               <div className="memo-list-item-meta">
                 {formatDate(memo.updated_at)}
+                {!isOwnedBy(memo.user_id, me) ? (
+                  <span
+                    className="memo-shared-badge"
+                    title={`${memo.owner_username} さんから共有`}
+                  >
+                    <Users size={10} aria-hidden="true" />
+                    {memo.owner_username}
+                  </span>
+                ) : (
+                  memo.shared && (
+                    <span className="memo-shared-badge" title="共有中">
+                      <Users size={10} aria-hidden="true" />
+                      共有中
+                    </span>
+                  )
+                )}
                 {memo.tasks.length > 0 && (
                   <span
                     className="memo-task-badge"
@@ -576,18 +642,20 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
                   </span>
                 )}
               </div>
-              <button
-                type="button"
-                className="memo-delete-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setDeleteTarget(memo);
-                }}
-                aria-label={`「${memo.title || "メモ"}」を削除`}
-                title="削除"
-              >
-                <Trash2 size={12} />
-              </button>
+              {isOwnedBy(memo.user_id, me) && (
+                <button
+                  type="button"
+                  className="memo-delete-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDeleteTarget(memo);
+                  }}
+                  aria-label={`「${memo.title || "メモ"}」を削除`}
+                  title="削除"
+                >
+                  <Trash2 size={12} />
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -618,6 +686,27 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
                 maxLength={MAX_MEMO_CONTENT_LENGTH}
                 disabled={!ready}
               />
+              {selectedMemo && (
+                <MemoShareControl
+                  memo={selectedMemo}
+                  isOwner={isOwnedBy(selectedMemo.user_id, me)}
+                  pending={setShared.isPending}
+                  onChange={(shared) => {
+                    setError(null);
+                    setShared.mutate(
+                      { id: selectedMemo.id, shared },
+                      {
+                        onError: (err) =>
+                          setError(
+                            err instanceof Error
+                              ? err.message
+                              : "共有設定の変更に失敗しました",
+                          ),
+                      },
+                    );
+                  }}
+                />
+              )}
               {selectedMemo && selectedMemo.tasks.length > 0 && (
                 <div className="memo-linked-tasks">
                   <div className="memo-linked-tasks-label">関連タスク</div>

@@ -23,7 +23,15 @@ describe("boardApi", () => {
 
   it("fetchBoard sends correct query parameters", async () => {
     const mockRows: Row[] = [
-      { id: 1, title: "Project A", position: 1000, columns: [] },
+      {
+        id: 1,
+        title: "Project A",
+        position: 1000,
+        user_id: 1,
+        owner_username: "alice",
+        member_count: 0,
+        columns: [],
+      },
     ];
     respondWithJson(fetchMock, mockRows);
 
@@ -77,7 +85,15 @@ describe("boardApi", () => {
   });
 
   it("createRow posts JSON and returns created row", async () => {
-    const createdRow = { id: 2, title: "New Row", position: 2000, columns: [] };
+    const createdRow = {
+      id: 2,
+      title: "New Row",
+      position: 2000,
+      user_id: 1,
+      owner_username: "alice",
+      member_count: 0,
+      columns: [],
+    };
     respondWithJson(fetchMock, createdRow);
 
     const result = await api.createRow("New Row", 2000);
@@ -99,6 +115,9 @@ describe("boardApi", () => {
       id: 3,
       title: "Default Row",
       position: 3000,
+      user_id: 1,
+      owner_username: "alice",
+      member_count: 0,
       columns: [],
     };
     respondWithJson(fetchMock, createdRow);
@@ -122,6 +141,9 @@ describe("boardApi", () => {
       id: 4,
       title: "Updated",
       position: 4000,
+      user_id: 1,
+      owner_username: "alice",
+      member_count: 0,
       columns: [],
     };
     respondWithJson(fetchMock, updatedRow);

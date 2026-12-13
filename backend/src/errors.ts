@@ -26,6 +26,18 @@ export class NotFoundError extends HttpError {
   }
 }
 
+/** 403 Forbidden エラー。対象は見えるが操作の権限がないときに使う。 */
+export class ForbiddenError extends HttpError {
+  /**
+   * 403 Forbidden エラーを生成する。
+   * @param message - エラーメッセージ
+   */
+  constructor(message: string) {
+    super(403, message);
+    this.name = "ForbiddenError";
+  }
+}
+
 /** 409 Conflict エラー。 */
 export class ConflictError extends HttpError {
   /**

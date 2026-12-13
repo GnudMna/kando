@@ -5,6 +5,7 @@ import {
   fetchMemo,
   fetchMemos,
   linkMemoTask,
+  setMemoShared,
   unlinkMemoTask,
   updateMemo,
 } from "../api/memos";
@@ -48,8 +49,8 @@ function toSummary(memo: Memo): MemoSummary {
 }
 
 /**
- * メモの作成・更新・削除ミューテーション。
- * @returns `create` / `update` / `remove` ミューテーションとキャッシュ操作関数
+ * メモの作成・更新・削除・共有設定のミューテーション。
+ * @returns `create` / `update` / `remove` / `setShared` ミューテーションとキャッシュ操作関数
  */
 export function useMemoMutations() {
   const queryClient = useQueryClient();
@@ -99,6 +100,22 @@ export function useMemoMutations() {
     },
   });
 
+  const setShared = useMutation({
+    mutationFn: ({ id, shared }: { id: number; shared: boolean }) =>
+      setMemoShared(id, shared),
+    onSuccess: (memo) => {
+      // 共有設定は本文と revision を変えないため、表示中の下書きと競合しない
+      queryClient.setQueryData<Memo>(queryKeys.memos.detail(memo.id), (old) =>
+        old ? { ...old, shared: memo.shared } : memo,
+      );
+      setMemosCache((memos) =>
+        memos.map((m) =>
+          m.id === memo.id ? { ...m, shared: memo.shared } : m,
+        ),
+      );
+    },
+  });
+
   /**
    * タスクとメモの関連付けを一括で追加・解除し、メモ一覧キャッシュを無効化する。
    * 一部が失敗しても残りは実行し、最初の失敗を返す。
@@ -121,5 +138,13 @@ export function useMemoMutations() {
     );
   };
 
-  return { create, update, remove, invalidate, setMemosCache, syncTaskLinks };
+  return {
+    create,
+    update,
+    remove,
+    setShared,
+    invalidate,
+    setMemosCache,
+    syncTaskLinks,
+  };
 }

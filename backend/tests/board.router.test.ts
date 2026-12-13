@@ -109,7 +109,10 @@ describe("board router", () => {
       unknown[],
     ];
     expect(rowsSql).toContain("SELECT * FROM rows");
-    expect(rowsSql).toContain("WHERE user_id = $1");
+    // 所有する行と共有された行を返す
+    expect(rowsSql).toContain(
+      "WHERE id IN (SELECT row_id FROM row_access WHERE user_id = $1)",
+    );
     expect(rowsSql).toContain("AND id = $2");
     expect(rowsSql).toContain("LIMIT $3");
     expect(rowsSql).toContain("OFFSET $4");
@@ -142,7 +145,10 @@ describe("board router", () => {
       string,
       unknown[],
     ];
-    expect(rowsSql).toContain("WHERE user_id = $1");
+    // 所有する行と共有された行を返す
+    expect(rowsSql).toContain(
+      "WHERE id IN (SELECT row_id FROM row_access WHERE user_id = $1)",
+    );
     expect(rowsSql).toContain("AND id = ANY($2::int[])");
     expect(rowsParams).toEqual([99, [5, 3]]);
     const [, cteParams] = mockedPool.query.mock.calls[1] as [string, unknown[]];
@@ -168,7 +174,12 @@ describe("board router", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual(summaries);
     const [sql, params] = mockedPool.query.mock.calls[0] as [string, unknown[]];
-    expect(sql).toContain("WHERE r.user_id = $1");
+    expect(sql).toContain(
+      "WHERE r.id IN (SELECT row_id FROM row_access WHERE user_id = $1)",
+    );
+    // 所有者名と共有メンバー数を返す
+    expect(sql).toContain("AS owner_username");
+    expect(sql).toContain("AS member_count");
     expect(sql).toContain("ORDER BY r.position ASC, r.id ASC");
     expect(params).toEqual([99]);
   });

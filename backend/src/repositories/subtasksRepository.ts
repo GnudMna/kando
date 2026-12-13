@@ -80,7 +80,7 @@ export async function updateSubtaskFields(
        SELECT t.id FROM tasks t
        JOIN columns c ON c.id = t.column_id
        JOIN rows r ON r.id = c.row_id
-       WHERE r.user_id = $${values.length}
+       WHERE r.id IN (SELECT row_id FROM row_access WHERE user_id = $${values.length})
      ) RETURNING ${SUBTASK_RETURNING_COLUMNS}`,
     values,
   );
@@ -104,7 +104,7 @@ export async function deleteSubtask(
        SELECT t.id FROM tasks t
        JOIN columns c ON c.id = t.column_id
        JOIN rows r ON r.id = c.row_id
-       WHERE r.user_id = $2
+       WHERE r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)
      )`,
     [id, userId],
   );

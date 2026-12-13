@@ -6,7 +6,11 @@ import { withTransaction } from "../transaction.js";
 import { HttpError, ConflictError } from "../errors.js";
 import { validateBody } from "../middleware/validate.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
-import { loginBodySchema, registerBodySchema } from "@kando/types/validation";
+import {
+  changePasswordBodySchema,
+  loginBodySchema,
+  registerBodySchema,
+} from "@kando/types/validation";
 import { authenticate } from "../middleware/authenticate.js";
 import {
   authCookieOptions,
@@ -15,11 +19,14 @@ import {
   TOKEN_EXPIRY_MS,
   verifyAuthToken,
 } from "../authToken.js";
+import { isUniqueViolation } from "../repositories/usersRepository.js";
+import {
+  BCRYPT_ROUNDS,
+  changeOwnPassword,
+  getCurrentUser,
+} from "../services/usersService.js";
 
 const router = Router();
-
-/** bcrypt コスト係数 */
-const BCRYPT_ROUNDS = 12;
 /**
  * ユーザーが存在しない場合のタイミング攻撃対策用ダミーハッシュ。
  * bcrypt.compare は常に実行されるため、ユーザー名の存否がタイミングで露出しない。
@@ -76,7 +83,8 @@ router.get(
 
 /**
  * POST /api/auth/register
- * ユーザーが未登録のときだけアカウントを作り、JWT を返す。
+ * ユーザーが未登録のときだけアカウントを作り、JWT を返す。初回のユーザーは管理者になる。
+ * 2 人目以降は管理者が `POST /api/admin/users` で作る。
  * セットアップ前から残っている所有者なしの行は、この初回登録だけに割り当てる。
  */
 router.post(
@@ -113,18 +121,13 @@ router.post(
       let createdUserId: number;
       try {
         const userResult = await client.query<{ id: number }>(
-          "INSERT INTO users (username, password_hash) VALUES ($1, $2) RETURNING id",
+          "INSERT INTO users (username, password_hash, is_admin) VALUES ($1, $2, true) RETURNING id",
           [username, passwordHash],
         );
         createdUserId = userResult.rows[0].id;
       } catch (err: unknown) {
         // ユニーク制約違反(重複ユーザー名)
-        if (
-          err != null &&
-          typeof err === "object" &&
-          "code" in err &&
-          (err as { code: unknown }).code === "23505"
-        ) {
+        if (isUniqueViolation(err)) {
           throw new ConflictError("このユーザー名は既に使用されています");
         }
         throw err;
@@ -215,5 +218,41 @@ router.get("/verify", authenticate, (_req, res) => {
   res.json({ ok: true });
 });
 
-/** 認証 API(登録・ログイン・ステータス確認)の Express ルーター。 */
+/**
+ * GET /api/auth/me
+ * ログイン中のユーザー (ID・ユーザー名・管理者か) を返す。
+ */
+router.get(
+  "/me",
+  authenticate,
+  asyncHandler(async (req, res) => {
+    res.json(await getCurrentUser(req.userId!));
+  }),
+);
+
+/**
+ * PUT /api/auth/password
+ * 現在のパスワードを確かめてから自分のパスワードを変える。
+ * ほかの端末のセッションは失効し、今の端末はログインしたまま残る。
+ */
+router.put(
+  "/password",
+  authenticate,
+  validateBody(changePasswordBodySchema),
+  asyncHandler(async (req, res) => {
+    const { current_password, new_password } = req.body as {
+      current_password: string;
+      new_password: string;
+    };
+    await changeOwnPassword(
+      req.userId!,
+      req.sessionId!,
+      current_password,
+      new_password,
+    );
+    res.json({ ok: true });
+  }),
+);
+
+/** 認証 API(登録・ログイン・ステータス確認・パスワード変更)の Express ルーター。 */
 export default router;

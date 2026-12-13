@@ -519,6 +519,8 @@ describe("useTaskEditForm", () => {
       title: `メモ${id}`,
       content: "内容",
       revision: 1,
+      shared: false,
+      owner_username: "alice",
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",
       tasks: taskIds.map((tid) => ({ id: tid, content: "タスク" })),

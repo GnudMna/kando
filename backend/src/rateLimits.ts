@@ -48,4 +48,6 @@ export function applyRateLimits(
   });
   app.use("/api/auth/login", authLimiter);
   app.use("/api/auth/register", authLimiter);
+  // 現在のパスワードの総当たりを防ぐ (失敗は 400 で数えられる)
+  app.use("/api/auth/password", authLimiter);
 }

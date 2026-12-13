@@ -1,5 +1,5 @@
 import { pool } from "../db.js";
-import { ConflictError, NotFoundError } from "../errors.js";
+import { ConflictError, ForbiddenError, NotFoundError } from "../errors.js";
 import {
   deleteMemo as deleteMemoQuery,
   fetchMemoWithTasks,
@@ -8,17 +8,42 @@ import {
   linkMemoTask,
   unlinkMemoTask,
   updateMemo as updateMemoQuery,
+  updateMemoShared,
   type MemoSummaryWithTasks,
   type MemoWithTasks,
 } from "../repositories/memosRepository.js";
 import {
+  verifyMemoAccessibleByUser,
   verifyMemoOwnedByUser,
   verifyTaskOwnedByUser,
 } from "../repositories/ownershipRepository.js";
 import { withTransaction } from "../transaction.js";
+import type { Queryable } from "../repositories/rowsRepository.js";
 
 /**
- * ユーザーのメモ一覧を取得する(本文は含まない)。
+ * 所有者だけができるメモの操作の前に、権限を確かめる。
+ * @param client - クエリ実行クライアント
+ * @param memoId - メモ ID
+ * @param userId - 操作ユーザー ID
+ * @param options.forUpdate - `true` のときメモを `FOR UPDATE` でロックする
+ * @throws NotFoundError メモがない、またはアクセスできない場合
+ * @throws ForbiddenError 共有されたメモだが所有者ではない場合
+ */
+async function assertMemoOwner(
+  client: Queryable,
+  memoId: number,
+  userId: number,
+  options?: { forUpdate?: boolean },
+): Promise<void> {
+  if (await verifyMemoOwnedByUser(client, memoId, userId, options)) return;
+  if (await verifyMemoAccessibleByUser(client, memoId, userId)) {
+    throw new ForbiddenError("この操作はメモの作成者だけが行えます");
+  }
+  throw new NotFoundError("Memo not found");
+}
+
+/**
+ * ユーザーが見られるメモ (自分のメモと共有されたメモ) の一覧を取得する(本文は含まない)。
  * @param userId - 操作ユーザー ID
  * @returns 関連タスク付きメモ概要配列
  */
@@ -59,7 +84,11 @@ export async function createMemo(
   content: string,
 ): Promise<MemoWithTasks> {
   const memo = await insertMemo(pool, userId, title, content);
-  return { ...memo, tasks: [] };
+  const created = await fetchMemoWithTasks(pool, memo.id, userId);
+  if (!created) {
+    throw new NotFoundError("Memo not found");
+  }
+  return created;
 }
 
 /**
@@ -92,7 +121,7 @@ export async function updateMemo(
     );
     if (updated === 0) {
       // 更新 0 件は「対象なし」と「別の更新が先に入った」のどちらか
-      if (await verifyMemoOwnedByUser(client, id, userId)) {
+      if (await verifyMemoAccessibleByUser(client, id, userId)) {
         throw new ConflictError(
           "他の変更が先に保存されています。開き直してから保存してください。",
         );
@@ -108,20 +137,49 @@ export async function updateMemo(
 }
 
 /**
- * メモを削除する。
+ * メモを削除する。作成者だけが削除できる。
  * @param id - 削除対象メモ ID
  * @param userId - 操作ユーザー ID
  * @throws NotFoundError メモが見つからない場合
+ * @throws ForbiddenError 作成者でない場合
  */
 export async function deleteMemo(id: number, userId: number): Promise<void> {
   const deleted = await deleteMemoQuery(pool, id, userId);
   if (deleted === 0) {
+    await assertMemoOwner(pool, id, userId);
     throw new NotFoundError("Memo not found");
   }
 }
 
 /**
- * タスクとメモを関連付ける。
+ * メモの共有設定を変える。作成者だけが変えられる。
+ * @param id - メモ ID
+ * @param userId - 操作ユーザー ID
+ * @param shared - 共有するか
+ * @returns 更新後メモ
+ * @throws NotFoundError メモが見つからない場合
+ * @throws ForbiddenError 作成者でない場合
+ */
+export async function setMemoShared(
+  id: number,
+  userId: number,
+  shared: boolean,
+): Promise<MemoWithTasks> {
+  return withTransaction(async (client) => {
+    if ((await updateMemoShared(client, id, userId, shared)) === 0) {
+      await assertMemoOwner(client, id, userId);
+      throw new NotFoundError("Memo not found");
+    }
+    const memo = await fetchMemoWithTasks(client, id, userId);
+    if (!memo) {
+      throw new NotFoundError("Memo not found");
+    }
+    return memo;
+  });
+}
+
+/**
+ * タスクとメモを関連付ける。メモの作成者だけが関連付けられる。
  * @param memoId - メモ ID
  * @param taskId - タスク ID
  * @param userId - 操作ユーザー ID
@@ -137,9 +195,7 @@ export async function linkTaskToMemo(
   // 行ロックを取ったまま同一トランザクションで関連付ける。
   return withTransaction(async (client) => {
     const lockOptions = { forUpdate: true };
-    if (!(await verifyMemoOwnedByUser(client, memoId, userId, lockOptions))) {
-      throw new NotFoundError("Memo not found");
-    }
+    await assertMemoOwner(client, memoId, userId, lockOptions);
     if (!(await verifyTaskOwnedByUser(client, taskId, userId, lockOptions))) {
       throw new NotFoundError("Task not found");
     }
@@ -153,7 +209,7 @@ export async function linkTaskToMemo(
 }
 
 /**
- * タスクとメモの関連付けを解除する。
+ * タスクとメモの関連付けを解除する。メモの作成者だけが解除できる。
  * @param memoId - メモ ID
  * @param taskId - タスク ID
  * @param userId - 操作ユーザー ID
@@ -165,9 +221,7 @@ export async function unlinkTaskFromMemo(
   taskId: number,
   userId: number,
 ): Promise<MemoWithTasks> {
-  if (!(await verifyMemoOwnedByUser(pool, memoId, userId))) {
-    throw new NotFoundError("Memo not found");
-  }
+  await assertMemoOwner(pool, memoId, userId);
   await unlinkMemoTask(pool, taskId, memoId);
   const memo = await fetchMemoWithTasks(pool, memoId, userId);
   if (!memo) {

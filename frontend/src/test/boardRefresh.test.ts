@@ -18,6 +18,9 @@ const makeRow = (id: number): Row => ({
   id,
   title: `行${id}`,
   position: id * 1000,
+  user_id: 1,
+  owner_username: "alice",
+  member_count: 0,
   columns: [],
 });
 
@@ -30,6 +33,9 @@ const rowWithTask = (task: Task): Row => ({
   id: 1,
   title: "行1",
   position: 1000,
+  user_id: 1,
+  owner_username: "alice",
+  member_count: 0,
   columns: [
     { id: 10, row_id: 1, title: "カラム", position: 1000, tasks: [task] },
   ],
@@ -45,6 +51,9 @@ const summary = (id: number, title = `行${id}`): RowSummary => ({
   id,
   title,
   position: id * 1000,
+  user_id: 1,
+  owner_username: "alice",
+  member_count: 0,
   column_count: 1,
   task_count: 2,
 });
@@ -70,6 +79,21 @@ describe("buildBoardCache", () => {
 });
 
 describe("applyRowSummaries", () => {
+  it("所有者と共有人数の変化を取得済みの行へ反映する", () => {
+    const cache = buildBoardCache([summary(1)], [loadedRow(1)]);
+
+    const next = applyRowSummaries(cache, [
+      { ...summary(1), user_id: 2, owner_username: "bob", member_count: 3 },
+    ]);
+
+    expect(next.rows[0]).toMatchObject({
+      user_id: 2,
+      owner_username: "bob",
+      member_count: 3,
+    });
+    expect(next.rows[0].columns).toEqual(loadedRow(1).columns);
+  });
+
   it("目次に合わせて並べ替え・追加・削除し、取得済みの行を古いとする", () => {
     const cache = buildBoardCache(
       [summary(1), summary(2), summary(3)],

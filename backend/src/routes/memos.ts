@@ -6,6 +6,7 @@ import {
   createMemoBodySchema,
   linkMemoTaskBodySchema,
   updateMemoBodySchema,
+  updateMemoSharedBodySchema,
 } from "@kando/types/validation";
 import {
   listMemos,
@@ -15,6 +16,7 @@ import {
   deleteMemo,
   linkTaskToMemo,
   unlinkTaskFromMemo,
+  setMemoShared,
 } from "../services/memosService.js";
 
 const router = Router();
@@ -74,6 +76,7 @@ router.put(
   /**
    * PUT /api/memos/:id
    * 指定 ID のメモを更新する。`revision` が現在値と違う場合は 409 を返す。
+   * 共有されたメモは、紐付いたタスクの行のメンバーも更新できる。
    */
   asyncHandler(async (req, res) => {
     const id = parseId(req.params.id);
@@ -95,7 +98,7 @@ router.delete(
   "/:id",
   /**
    * DELETE /api/memos/:id
-   * 指定 ID のメモを削除する。
+   * 指定 ID のメモを削除する。作成者だけが削除できる(共有先のメンバーは 403)。
    */
   asyncHandler(async (req, res) => {
     const id = parseId(req.params.id);
@@ -105,6 +108,24 @@ router.delete(
     }
     await deleteMemo(id, req.userId!);
     res.status(204).send();
+  }),
+);
+
+router.put(
+  "/:id/shared",
+  validateBody(updateMemoSharedBodySchema),
+  /**
+   * PUT /api/memos/:id/shared
+   * メモの共有設定を変える。作成者だけが変えられる。`revision` は進まない。
+   */
+  asyncHandler(async (req, res) => {
+    const id = parseId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: "Invalid memo id" });
+      return;
+    }
+    const { shared } = req.body as { shared: boolean };
+    res.json(await setMemoShared(id, req.userId!, shared));
   }),
 );
 

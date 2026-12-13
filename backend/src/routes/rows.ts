@@ -1,17 +1,21 @@
 import { Router } from "express";
 import {
+  addRowMember,
   createRow,
   createRowWithDefaultColumns,
   deleteRow,
+  getRowMembers,
+  removeRowMember,
   updateRowTitle,
 } from "../services/rowsService.js";
 import { parseId, validateBody } from "../middleware/validate.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
 import {
+  addRowMemberBodySchema,
   createRowBodySchema,
   updateRowTitleBodySchema,
 } from "@kando/types/validation";
-import { NotFoundError } from "../errors.js";
+import { addChangeRecipients } from "../middleware/publishChanges.js";
 
 const router = Router();
 
@@ -52,7 +56,7 @@ router.put(
   validateBody(updateRowTitleBodySchema),
   /**
    * PUT /api/rows/:id
-   * 行タイトルを更新する。
+   * 行タイトルを更新する。所有者だけが更新できる(メンバーは 403)。
    */
   asyncHandler(async (req, res) => {
     const id = parseId(req.params.id);
@@ -61,11 +65,7 @@ router.put(
       return;
     }
     const { title } = req.body as { title: string };
-    const row = await updateRowTitle(id, title, req.userId!);
-    if (!row) {
-      throw new NotFoundError("Row not found");
-    }
-    res.json(row);
+    res.json(await updateRowTitle(id, title, req.userId!));
   }),
 );
 
@@ -74,6 +74,7 @@ router.delete(
   /**
    * DELETE /api/rows/:id
    * 行を削除する(配下のカラム・タスクも CASCADE で削除される)。
+   * 所有者だけが削除できる(メンバーは 403)。
    */
   asyncHandler(async (req, res) => {
     const id = parseId(req.params.id);
@@ -81,10 +82,67 @@ router.delete(
       res.status(400).json({ error: "Invalid ID" });
       return;
     }
-    const deleted = await deleteRow(id, req.userId!);
-    if (!deleted) {
-      throw new NotFoundError("Row not found");
+    // 削除後はメンバーとの共有が消え、共同メンバーとして通知先に入らないため、先に控える
+    const { owner, members } = await getRowMembers(id, req.userId!);
+    await deleteRow(id, req.userId!);
+    addChangeRecipients(res, [
+      ...(owner ? [owner.id] : []),
+      ...members.map((member) => member.id),
+    ]);
+    res.json({ success: true });
+  }),
+);
+
+router.get(
+  "/:id/members",
+  /**
+   * GET /api/rows/:id/members
+   * 行の所有者と共有メンバーを返す。所有者・メンバーのどちらでも取得できる。
+   */
+  asyncHandler(async (req, res) => {
+    const id = parseId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: "Invalid ID" });
+      return;
     }
+    res.json(await getRowMembers(id, req.userId!));
+  }),
+);
+
+router.post(
+  "/:id/members",
+  validateBody(addRowMemberBodySchema),
+  /**
+   * POST /api/rows/:id/members
+   * ユーザー名を指定して共有メンバーを追加する。所有者だけが追加できる。
+   */
+  asyncHandler(async (req, res) => {
+    const id = parseId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: "Invalid ID" });
+      return;
+    }
+    const { username } = req.body as { username: string };
+    res.json(await addRowMember(id, username, req.userId!));
+  }),
+);
+
+router.delete(
+  "/:id/members/:userId",
+  /**
+   * DELETE /api/rows/:id/members/:userId
+   * 共有メンバーを外す。所有者は誰でも外せ、メンバーは自分を外して共有から抜けられる。
+   */
+  asyncHandler(async (req, res) => {
+    const id = parseId(req.params.id);
+    const memberId = parseId(req.params.userId);
+    if (!id || !memberId) {
+      res.status(400).json({ error: "Invalid ID" });
+      return;
+    }
+    await removeRowMember(id, memberId, req.userId!);
+    // 外されたユーザーは共同メンバーでなくなるため、明示して通知する
+    addChangeRecipients(res, [memberId]);
     res.json({ success: true });
   }),
 );

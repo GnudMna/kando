@@ -20,6 +20,12 @@ import {
   updateChecklistItemBodySchema,
   updateColumnTitleBodySchema,
   updateMemoBodySchema,
+  updateMemoSharedBodySchema,
+  changePasswordBodySchema,
+  createUserBodySchema,
+  resetPasswordBodySchema,
+  updateUserAdminBodySchema,
+  addRowMemberBodySchema,
   updateRowTitleBodySchema,
   updateSubtaskBodySchema,
   updateTaskBodySchema,
@@ -31,6 +37,12 @@ export const pathIdParam = z
   .string()
   .regex(/^\d+$/)
   .openapi({ param: { name: "id", in: "path" }, example: "1" });
+
+/** パスパラメータ用のユーザー ID。 */
+export const pathUserIdParam = z
+  .string()
+  .regex(/^\d+$/)
+  .openapi({ param: { name: "userId", in: "path" }, example: "2" });
 
 /** パスパラメータ用のタスク ID。 */
 export const pathTaskIdParam = z
@@ -158,6 +170,18 @@ export const Row = z
     id: z.number().int(),
     title: z.string(),
     position: z.number(),
+    user_id: z
+      .number()
+      .int()
+      .nullable()
+      .openapi({ description: "所有者のユーザー ID" }),
+    owner_username: z
+      .string()
+      .nullable()
+      .openapi({ description: "所有者のユーザー名" }),
+    member_count: z.number().int().openapi({
+      description: "所有者を除く共有メンバーの人数。0 なら共有していない",
+    }),
     columns: z.array(Column).optional(),
   })
   .openapi("Row");
@@ -167,6 +191,18 @@ export const RowSummary = z
     id: z.number().int(),
     title: z.string(),
     position: z.number(),
+    user_id: z
+      .number()
+      .int()
+      .nullable()
+      .openapi({ description: "所有者のユーザー ID" }),
+    owner_username: z
+      .string()
+      .nullable()
+      .openapi({ description: "所有者のユーザー名" }),
+    member_count: z.number().int().openapi({
+      description: "所有者を除く共有メンバーの人数。0 なら共有していない",
+    }),
     column_count: z.number().int(),
     task_count: z.number().int(),
   })
@@ -218,11 +254,40 @@ export const Memo = z
     title: z.string(),
     content: z.string(),
     revision: z.number().int(),
+    shared: z.boolean().openapi({
+      description:
+        "共有フラグ。true のメモは、紐付いたタスクの行のメンバーも閲覧・編集できる",
+    }),
+    owner_username: z.string().openapi({ description: "作成者のユーザー名" }),
     created_at: z.string().datetime(),
     updated_at: z.string().datetime(),
-    tasks: z.array(MemoTaskLink),
+    tasks: z.array(MemoTaskLink).openapi({
+      description: "紐付いたタスクのうち、取得したユーザーがアクセスできるもの",
+    }),
   })
   .openapi("Memo");
+
+export const UserRef = z
+  .object({
+    id: z.number().int(),
+    username: z.string(),
+  })
+  .openapi("UserRef");
+
+export const CurrentUser = UserRef.extend({
+  is_admin: z.boolean(),
+}).openapi("CurrentUser");
+
+export const AdminUser = CurrentUser.extend({
+  created_at: z.string().datetime(),
+}).openapi("AdminUser");
+
+export const RowMembers = z
+  .object({
+    owner: UserRef.nullable(),
+    members: z.array(UserRef),
+  })
+  .openapi("RowMembers");
 
 export const MemoSummary = Memo.omit({ content: true }).openapi("MemoSummary");
 
@@ -247,6 +312,12 @@ const requestBodySchemas = {
   CreateMemoBody: createMemoBodySchema,
   UpdateMemoBody: updateMemoBodySchema,
   LinkMemoTaskBody: linkMemoTaskBodySchema,
+  UpdateMemoSharedBody: updateMemoSharedBodySchema,
+  ChangePasswordBody: changePasswordBodySchema,
+  CreateUserBody: createUserBodySchema,
+  ResetPasswordBody: resetPasswordBodySchema,
+  UpdateUserAdminBody: updateUserAdminBodySchema,
+  AddRowMemberBody: addRowMemberBodySchema,
 } as const;
 
 /**

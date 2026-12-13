@@ -17,11 +17,41 @@ export const MAX_ROWS_PER_FETCH = 100;
  */
 function emptyRow(summary: RowSummary): Row {
   return {
+    ...rowHeaderOf(summary),
+    columns: [],
+  };
+}
+
+/**
+ * 目次から、行の見出しに使う項目 (タイトル・並び順・所有者・共有の状態) を取り出す。
+ * @param summary - 行の目次
+ * @returns 行の見出しの項目
+ */
+function rowHeaderOf(summary: RowSummary): Omit<Row, "columns"> {
+  return {
     id: summary.id,
     title: summary.title,
     position: summary.position,
-    columns: [],
+    user_id: summary.user_id,
+    owner_username: summary.owner_username,
+    member_count: summary.member_count,
   };
+}
+
+/**
+ * 取得済みの行の見出しが目次と同じかを返す。
+ * @param row - 取得済みの行
+ * @param summary - 最新の目次
+ * @returns 同じなら `true`
+ */
+function sameRowHeader(row: Row, summary: RowSummary): boolean {
+  return (
+    row.title === summary.title &&
+    row.position === summary.position &&
+    row.user_id === summary.user_id &&
+    row.owner_username === summary.owner_username &&
+    row.member_count === summary.member_count
+  );
 }
 
 /**
@@ -61,7 +91,7 @@ export function buildBoardCache(
 
 /**
  * ほかのブラウザで変更があったときに、最新の目次をキャッシュへ反映する。
- * - 行の並び・追加・削除・タイトルは目次に合わせる
+ * - 行の並び・追加・削除・タイトル・所有者・共有の状態は目次に合わせる
  * - 取得済みの行は中身が古い可能性があるため `stale` にする (表示中の行から取り直す)
  * @param cache - 現在のボードキャッシュ
  * @param summaries - 最新の目次
@@ -80,10 +110,9 @@ export function applyRowSummaries(
       return emptyRow(summary);
     }
     pending[summary.id] = "stale";
-    return current.title === summary.title &&
-      current.position === summary.position
+    return sameRowHeader(current, summary)
       ? current
-      : { ...current, title: summary.title, position: summary.position };
+      : { ...current, ...rowHeaderOf(summary) };
   });
   return { rows, pending, counts: countsOf(summaries) };
 }

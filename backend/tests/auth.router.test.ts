@@ -137,6 +137,11 @@ describe("auth router", () => {
     expect(res.status).toBe(201);
     expect(res.body).toEqual({ ok: true });
     expect(res.headers["set-cookie"]?.[0]).toMatch(/^token=/);
+    // 初回のユーザーは管理者になる
+    expect(client.query).toHaveBeenCalledWith(
+      expect.stringContaining("is_admin) VALUES ($1, $2, true)"),
+      ["newuser", expect.any(String)],
+    );
     expect(mockedPool.query).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO user_sessions"),
       [expect.any(String), 7, expect.any(Number)],
@@ -381,5 +386,91 @@ describe("auth router", () => {
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ ok: true });
+  });
+
+  it("GET /api/auth/me はログイン中のユーザーを返す", async () => {
+    mockedPool.query
+      .mockResolvedValueOnce({ rows: [{ "?column?": 1 }] })
+      .mockResolvedValueOnce({
+        rows: [{ id: 5, username: "alice", is_admin: true }],
+      });
+    const cookie = await createAuthCookie(5);
+
+    const res = await request(createApp())
+      .get("/api/auth/me")
+      .set("Cookie", cookie);
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: 5, username: "alice", is_admin: true });
+    expect(mockedPool.query.mock.calls[1][1]).toEqual([5]);
+  });
+
+  it("GET /api/auth/me は未ログインなら 401 を返す", async () => {
+    const res = await request(createApp()).get("/api/auth/me");
+
+    expect(res.status).toBe(401);
+  });
+
+  it("PUT /api/auth/password は現在のパスワードを確かめて変更し、ほかの端末だけを失効させる", async () => {
+    const currentHash = await bcrypt.hash("old-password", 4);
+    mockedPool.query
+      .mockResolvedValueOnce({ rows: [{ "?column?": 1 }] })
+      .mockResolvedValueOnce({ rows: [{ password_hash: currentHash }] });
+    const client: MockedClient = { query: vi.fn(), release: vi.fn() };
+    client.query.mockResolvedValue({ rows: [], rowCount: 1 });
+    mockedPool.connect.mockResolvedValue(client);
+    const cookie = await createAuthCookie(5);
+
+    const res = await request(createApp())
+      .put("/api/auth/password")
+      .set("Cookie", cookie)
+      .send({ current_password: "old-password", new_password: "new-password" });
+
+    expect(res.status).toBe(200);
+    const statements = client.query.mock.calls.map(
+      ([sql, params]) => [String(sql), params] as const,
+    );
+    const update = statements.find(([sql]) =>
+      sql.includes("UPDATE users SET password_hash"),
+    );
+    expect(update?.[1]).toEqual([expect.any(String), 5]);
+    expect(
+      await bcrypt.compare("new-password", (update?.[1] as string[])[0]),
+    ).toBe(true);
+    const revoke = statements.find(([sql]) =>
+      sql.includes("DELETE FROM user_sessions"),
+    );
+    expect(revoke?.[0]).toContain("id <> $2");
+    expect(revoke?.[1]).toEqual([5, TEST_SESSION_ID]);
+  });
+
+  it("PUT /api/auth/password は現在のパスワードが違えば 400 で変更しない", async () => {
+    const currentHash = await bcrypt.hash("old-password", 4);
+    mockedPool.query
+      .mockResolvedValueOnce({ rows: [{ "?column?": 1 }] })
+      .mockResolvedValueOnce({ rows: [{ password_hash: currentHash }] });
+    const cookie = await createAuthCookie(5);
+
+    const res = await request(createApp())
+      .put("/api/auth/password")
+      .set("Cookie", cookie)
+      .send({ current_password: "wrong", new_password: "new-password" });
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: "現在のパスワードが正しくありません" });
+    expect(mockedPool.connect).not.toHaveBeenCalled();
+  });
+
+  it("PUT /api/auth/password は短い新しいパスワードを 400 で拒否する", async () => {
+    mockedPool.query.mockResolvedValueOnce({ rows: [{ "?column?": 1 }] });
+    const cookie = await createAuthCookie(5);
+
+    const res = await request(createApp())
+      .put("/api/auth/password")
+      .set("Cookie", cookie)
+      .send({ current_password: "old-password", new_password: "short" });
+
+    expect(res.status).toBe(400);
+    expect(mockedPool.query).toHaveBeenCalledTimes(1);
   });
 });

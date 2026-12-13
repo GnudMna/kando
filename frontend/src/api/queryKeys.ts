@@ -16,4 +16,17 @@ export const queryKeys = {
     list: () => [...queryKeys.memos.all, "list"] as const,
     detail: (id: number) => [...queryKeys.memos.all, "detail", id] as const,
   },
+  /** ログイン中のユーザー */
+  me: ["me"] as const,
+  users: {
+    all: ["users"] as const,
+    /** 共有相手の選択に使う全ユーザー */
+    list: () => [...queryKeys.users.all, "list"] as const,
+    /** 管理画面のユーザー一覧 */
+    admin: () => [...queryKeys.users.all, "admin"] as const,
+  },
+  rowMembers: {
+    all: ["rowMembers"] as const,
+    detail: (rowId: number) => [...queryKeys.rowMembers.all, rowId] as const,
+  },
 } as const;

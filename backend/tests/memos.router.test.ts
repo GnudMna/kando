@@ -31,6 +31,8 @@ const sampleMemo = {
   title: "メモA",
   content: "内容A",
   revision: 1,
+  shared: false,
+  owner_username: "alice",
   created_at: "2026-01-01T00:00:00.000Z",
   updated_at: "2026-01-01T00:00:00.000Z",
   tasks: [],
@@ -54,7 +56,8 @@ function createApp() {
 
 describe("memos router", () => {
   beforeEach(() => {
-    vi.clearAllMocks();
+    // mockResolvedValue / mockImplementation を次のテストへ持ち越さない
+    vi.resetAllMocks();
   });
 
   it("GET /api/memos はユーザーのメモ一覧を本文なしで取得する", async () => {
@@ -66,7 +69,9 @@ describe("memos router", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual([summary]);
     const [sql, params] = mockedPool.query.mock.calls[0] as [string, unknown[]];
-    expect(sql).toContain("WHERE m.user_id = $1");
+    // 自分のメモと、共有されたメモ(紐付いたタスクの行にアクセスできるもの)を返す
+    expect(sql).toContain("m.user_id = $1 OR (m.shared");
+    expect(sql).toContain("FROM row_access WHERE user_id = $1");
     expect(sql).not.toContain("m.*");
     expect(sql).not.toMatch(/m\.content/);
     expect(params).toEqual([99]);
@@ -80,7 +85,7 @@ describe("memos router", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual(sampleMemo);
     const [sql, params] = mockedPool.query.mock.calls[0] as [string, unknown[]];
-    expect(sql).toContain("WHERE m.id = $1 AND m.user_id = $2");
+    expect(sql).toContain("WHERE m.id = $1 AND (m.user_id = $2 OR (m.shared");
     expect(params).toEqual([1, 99]);
   });
 
@@ -110,8 +115,25 @@ describe("memos router", () => {
           title: "新規",
           content: "本文",
           revision: 1,
+          shared: false,
           created_at: "2026-01-02T00:00:00.000Z",
           updated_at: "2026-01-02T00:00:00.000Z",
+        },
+      ],
+    });
+    mockedPool.query.mockResolvedValueOnce({
+      rows: [
+        {
+          id: 2,
+          user_id: 99,
+          title: "新規",
+          content: "本文",
+          revision: 1,
+          shared: false,
+          owner_username: "alice",
+          created_at: "2026-01-02T00:00:00.000Z",
+          updated_at: "2026-01-02T00:00:00.000Z",
+          tasks: [],
         },
       ],
     });
@@ -123,6 +145,7 @@ describe("memos router", () => {
     expect(res.status).toBe(201);
     expect(res.body.title).toBe("新規");
     expect(res.body.tasks).toEqual([]);
+    expect(res.body.owner_username).toBe("alice");
     const [sql, params] = mockedPool.query.mock.calls[0] as [string, unknown[]];
     expect(sql).toContain("INSERT INTO memos");
     expect(params).toEqual([99, "新規", "本文"]);
@@ -147,8 +170,9 @@ describe("memos router", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual(updatedMemo);
     const [updateSql, updateParams] = issuedStatements(client)[0];
+    // 共有されたメモはメンバーも更新できる
     expect(updateSql).toContain(
-      "WHERE id = $3 AND user_id = $4 AND revision = $5",
+      "WHERE m.id = $3 AND m.revision = $5 AND (m.user_id = $4 OR (m.shared",
     );
     expect(updateSql).toContain("revision = revision + 1");
     expect(updateParams).toEqual(["更新後", "更新本文", 1, 99, 1]);
@@ -186,7 +210,7 @@ describe("memos router", () => {
   it("PUT /api/memos/:id は revision が古いと 409 で拒否する", async () => {
     const client = setupTransactionClient(mockedPool.connect, (sql) => {
       if (sql.includes("UPDATE memos")) return { rowCount: 0, rows: [] };
-      if (sql.includes("SELECT id FROM memos")) {
+      if (sql.includes("SELECT m.id FROM memos m")) {
         return { rowCount: 1, rows: [{ id: 1 }] };
       }
     });
@@ -220,12 +244,76 @@ describe("memos router", () => {
   });
 
   it("DELETE /api/memos/:id は存在しないメモを 404 で返す", async () => {
-    mockedPool.query.mockResolvedValueOnce({ rowCount: 0, rows: [] });
+    mockedPool.query.mockResolvedValue({ rowCount: 0, rows: [] });
 
     const res = await request(createApp()).delete("/api/memos/999");
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: "Memo not found" });
+  });
+
+  it("DELETE /api/memos/:id は共有されたメモの作成者でなければ 403 を返す", async () => {
+    mockedPool.query.mockImplementation(async (sql: string) => {
+      if (sql.includes("SELECT m.id FROM memos m")) {
+        return { rowCount: 1, rows: [{ id: 1 }] };
+      }
+      return { rowCount: 0, rows: [] };
+    });
+
+    const res = await request(createApp()).delete("/api/memos/1");
+
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({
+      error: "この操作はメモの作成者だけが行えます",
+    });
+  });
+
+  it("PUT /api/memos/:id/shared は作成者なら共有設定を変える", async () => {
+    const sharedMemo = { ...sampleMemo, shared: true };
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("UPDATE memos SET shared")) {
+        return { rowCount: 1, rows: [] };
+      }
+      return { rows: [sharedMemo] };
+    });
+
+    const res = await request(createApp())
+      .put("/api/memos/1/shared")
+      .send({ shared: true });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(sharedMemo);
+    const [sql, params] = issuedStatements(client)[0];
+    expect(sql).toContain("WHERE id = $2 AND user_id = $3");
+    // 共有設定は本文の編集と競合させないため revision を進めない
+    expect(sql).not.toContain("revision");
+    expect(params).toEqual([true, 1, 99]);
+    expect(transactionControls(client)).toEqual(["BEGIN", "COMMIT"]);
+  });
+
+  it("PUT /api/memos/:id/shared は作成者でなければ 403 を返す", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("SELECT m.id FROM memos m")) {
+        return { rowCount: 1, rows: [{ id: 1 }] };
+      }
+      return { rowCount: 0, rows: [] };
+    });
+
+    const res = await request(createApp())
+      .put("/api/memos/1/shared")
+      .send({ shared: false });
+
+    expect(res.status).toBe(403);
+    expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
+  });
+
+  it("PUT /api/memos/:id/shared は boolean 以外を 400 で拒否する", async () => {
+    const res = await request(createApp())
+      .put("/api/memos/1/shared")
+      .send({ shared: "yes" });
+
+    expect(res.status).toBe(400);
+    expect(mockedPool.connect).not.toHaveBeenCalled();
   });
 
   it("POST /api/memos/:id/tasks はタスクを関連付ける", async () => {

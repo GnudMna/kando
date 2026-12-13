@@ -1,12 +1,19 @@
 import { pool } from "../db.js";
 import { withTransaction } from "../transaction.js";
-import type { DbColumn, DbRow, Row } from "../types.js";
+import { ConflictError, ForbiddenError, NotFoundError } from "../errors.js";
+import type { DbColumn, Row, RowMembers, RowRecord } from "../types.js";
 import {
   deleteRow as deleteRowQuery,
+  deleteRowMember,
+  fetchRowMembers,
+  fetchRowRole,
   insertRow,
+  insertRowMember,
   updateRowTitle as updateRowTitleQuery,
+  type Queryable,
 } from "../repositories/rowsRepository.js";
 import { insertColumn } from "../repositories/columnsRepository.js";
+import { fetchUserByUsername } from "../repositories/usersRepository.js";
 
 const DEFAULT_COLUMN_TITLES = ["未着手", "進行中", "完了"];
 const DEFAULT_COLUMN_POSITION_GAP = 1000;
@@ -22,7 +29,7 @@ export async function createRow(
   title: string,
   position: number,
   userId: number,
-): Promise<DbRow> {
+): Promise<RowRecord> {
   return insertRow(pool, title.trim(), position, userId);
 }
 
@@ -58,26 +65,128 @@ export async function createRowWithDefaultColumns(
 }
 
 /**
- * 行タイトルを更新する。
+ * 所有者だけができる操作の前に、行の存在と権限を確かめる。
+ * @param client - クエリ実行クライアント
+ * @param rowId - 行 ID
+ * @param userId - リクエストユーザー ID
+ * @param options.forUpdate - `true` のとき行をロックする
+ * @throws NotFoundError 行がない、またはアクセスできない場合
+ * @throws ForbiddenError 共有メンバーだが所有者ではない場合
+ */
+async function assertRowOwner(
+  client: Queryable,
+  rowId: number,
+  userId: number,
+  options?: { forUpdate?: boolean },
+): Promise<void> {
+  const role = await fetchRowRole(client, rowId, userId, options);
+  if (role === null) throw new NotFoundError("Row not found");
+  if (role !== "owner") {
+    throw new ForbiddenError("この操作は行の所有者だけが行えます");
+  }
+}
+
+/**
+ * 行タイトルを更新する。所有者だけが更新できる。
  * @param id - 行 ID
  * @param title - 新しいタイトル
  * @param userId - リクエストユーザー ID(所有権確認に使用)
- * @returns 更新後の行レコード。対象が見つからない場合は `null`
+ * @returns 更新後の行レコード
+ * @throws NotFoundError 行が見つからない場合
+ * @throws ForbiddenError 所有者でない場合
  */
 export async function updateRowTitle(
   id: number,
   title: string,
   userId: number,
-): Promise<DbRow | null> {
-  return updateRowTitleQuery(pool, id, title.trim(), userId);
+): Promise<RowRecord> {
+  const row = await updateRowTitleQuery(pool, id, title.trim(), userId);
+  if (row) return row;
+  await assertRowOwner(pool, id, userId);
+  // 確認の間に所有者になった・行が消えたなどの競合は、見つからない扱いにする
+  throw new NotFoundError("Row not found");
 }
 
 /**
- * 行を削除する(配下カラム・タスクも CASCADE で削除される)。
+ * 行を削除する(配下カラム・タスクも CASCADE で削除される)。所有者だけが削除できる。
  * @param id - 行 ID
  * @param userId - リクエストユーザー ID(所有権確認に使用)
- * @returns 削除に成功した場合は `true`、対象が見つからない場合は `false`
+ * @throws NotFoundError 行が見つからない場合
+ * @throws ForbiddenError 所有者でない場合
  */
-export async function deleteRow(id: number, userId: number): Promise<boolean> {
-  return deleteRowQuery(pool, id, userId);
+export async function deleteRow(id: number, userId: number): Promise<void> {
+  if (await deleteRowQuery(pool, id, userId)) return;
+  await assertRowOwner(pool, id, userId);
+  throw new NotFoundError("Row not found");
+}
+
+/**
+ * 行の所有者と共有メンバーを取得する。所有者・メンバーのどちらでも見られる。
+ * @param rowId - 行 ID
+ * @param userId - リクエストユーザー ID
+ * @returns 所有者とメンバー
+ * @throws NotFoundError 行が見つからない、またはアクセスできない場合
+ */
+export async function getRowMembers(
+  rowId: number,
+  userId: number,
+): Promise<RowMembers> {
+  if ((await fetchRowRole(pool, rowId, userId)) === null) {
+    throw new NotFoundError("Row not found");
+  }
+  return fetchRowMembers(pool, rowId);
+}
+
+/**
+ * 行に共有メンバーを追加する。所有者だけが追加できる。
+ * @param rowId - 行 ID
+ * @param username - 追加するユーザーのユーザー名
+ * @param userId - リクエストユーザー ID
+ * @returns 追加後の所有者とメンバー
+ * @throws NotFoundError 行またはユーザーが見つからない場合
+ * @throws ForbiddenError 所有者でない場合
+ * @throws ConflictError 所有者自身を追加しようとした場合
+ */
+export async function addRowMember(
+  rowId: number,
+  username: string,
+  userId: number,
+): Promise<RowMembers> {
+  return withTransaction(async (client) => {
+    await assertRowOwner(client, rowId, userId, { forUpdate: true });
+    const target = await fetchUserByUsername(client, username.trim());
+    if (!target) throw new NotFoundError("ユーザーが見つかりません");
+    if (target.id === userId) {
+      throw new ConflictError("所有者はメンバーに追加できません");
+    }
+    await insertRowMember(client, rowId, target.id);
+    return fetchRowMembers(client, rowId);
+  });
+}
+
+/**
+ * 行から共有メンバーを外す。所有者は誰でも外せ、メンバーは自分だけを外せる (共有から抜ける)。
+ * @param rowId - 行 ID
+ * @param memberId - 外すユーザーの ID
+ * @param userId - リクエストユーザー ID
+ * @throws NotFoundError 行が見つからない、または対象がメンバーでない場合
+ * @throws ForbiddenError 所有者でないのにほかのメンバーを外そうとした場合
+ */
+export async function removeRowMember(
+  rowId: number,
+  memberId: number,
+  userId: number,
+): Promise<void> {
+  await withTransaction(async (client) => {
+    const role = await fetchRowRole(client, rowId, userId, {
+      forUpdate: true,
+    });
+    if (role === null) throw new NotFoundError("Row not found");
+    if (role !== "owner" && memberId !== userId) {
+      throw new ForbiddenError("この操作は行の所有者だけが行えます");
+    }
+    if (!(await deleteRowMember(client, rowId, memberId))) {
+      throw new NotFoundError("Member not found");
+    }
+  });
 }

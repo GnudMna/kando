@@ -2,7 +2,7 @@ import { pool } from "../db.js";
 import { pushToGroupMap } from "../utils/groupMap.js";
 import type { BoardQuery } from "@kando/types/validation";
 import type {
-  DbRow,
+  RowRecord,
   DbColumn,
   DbTask,
   DbTaskComment,
@@ -54,7 +54,7 @@ type NestedTask = DbTask & {
  * @returns ネスト済みのボード階層
  */
 export function buildBoardHierarchy(
-  rows: DbRow[],
+  rows: RowRecord[],
   columns: DbColumn[],
   tasks: DbTask[],
   subtasks: DbSubtask[],

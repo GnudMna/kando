@@ -111,7 +111,9 @@ describe("checklist-items router", () => {
 
     const statements = issuedStatements(client);
     expect(statements[0][0]).toContain("FOR UPDATE");
-    expect(statements[0][0]).toContain("r.user_id = $2");
+    expect(statements[0][0]).toContain(
+      "r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)",
+    );
     expect(statements[0][1]).toEqual([1, 99]);
     expect(statements[1]).toEqual([
       "SELECT COALESCE(MAX(position), 0) + 1000 AS next_position FROM checklist_items WHERE task_id = $1",
@@ -163,7 +165,9 @@ describe("checklist-items router", () => {
     const statements = issuedStatements(client);
     expect(statements[0][0]).toContain("FROM subtasks s");
     expect(statements[0][0]).toContain("FOR UPDATE OF t");
-    expect(statements[0][0]).toContain("r.user_id = $2");
+    expect(statements[0][0]).toContain(
+      "r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)",
+    );
     expect(statements[0][1]).toEqual([20, 99]);
     expect(statements[1]).toEqual([
       "SELECT COALESCE(MAX(position), 0) + 1000 AS next_position FROM checklist_items WHERE subtask_id = $1",

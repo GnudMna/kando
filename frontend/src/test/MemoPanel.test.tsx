@@ -12,8 +12,10 @@ import {
   deleteMemo,
   fetchMemo,
   fetchMemos,
+  setMemoShared,
   updateMemo,
 } from "../api/memos";
+import { CurrentUserContext } from "../context/currentUserContext";
 import type { Memo } from "../api/memos";
 import {
   MAX_MEMO_CONTENT_LENGTH,
@@ -42,6 +44,8 @@ const sampleMemos: Memo[] = [
     title: "メモA",
     content: "内容A",
     revision: 1,
+    shared: false,
+    owner_username: "alice",
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
     tasks: [],
@@ -52,6 +56,8 @@ const sampleMemos: Memo[] = [
     title: "メモB",
     content: "内容B",
     revision: 1,
+    shared: false,
+    owner_username: "alice",
     created_at: "2026-01-02T00:00:00.000Z",
     updated_at: "2026-01-02T00:00:00.000Z",
     tasks: [{ id: 10, content: "関連タスク" }],
@@ -128,6 +134,8 @@ describe("MemoPanel", () => {
       title: "新しいメモ",
       content: "",
       revision: 1,
+      shared: false,
+      owner_username: "alice",
       created_at: "2026-01-03T00:00:00.000Z",
       updated_at: "2026-01-03T00:00:00.000Z",
       tasks: [],
@@ -627,5 +635,71 @@ describe("MemoPanel", () => {
 
     expect(screen.getByLabelText("メモ内容")).toBeDisabled();
     expect(updateMemo).not.toHaveBeenCalled();
+  });
+
+  describe("共有", () => {
+    const bobMemo: Memo = {
+      ...sampleMemos[0],
+      id: 3,
+      user_id: 2,
+      title: "bobのメモ",
+      shared: true,
+      owner_username: "bob",
+    };
+
+    /** alice (ID 1) としてログインした状態で描画する。 */
+    const renderAsAlice = () => {
+      const Wrapper = createQueryWrapper();
+      render(
+        <CurrentUserContext.Provider
+          value={{ id: 1, username: "alice", is_admin: false }}
+        >
+          <MemoPanel onClose={onClose} />
+        </CurrentUserContext.Provider>,
+        { wrapper: Wrapper },
+      );
+    };
+
+    it("自分のメモは共有を切り替えられる", async () => {
+      vi.mocked(setMemoShared).mockResolvedValue({
+        ...sampleMemos[0],
+        shared: true,
+      });
+      renderAsAlice();
+
+      const toggle = await screen.findByRole("checkbox", { name: /共有する/ });
+      expect(toggle).not.toBeChecked();
+      fireEvent.click(toggle);
+
+      await waitFor(() => expect(setMemoShared).toHaveBeenCalledWith(1, true));
+      await waitFor(() =>
+        expect(
+          screen.getByRole("checkbox", { name: /共有する/ }),
+        ).toBeChecked(),
+      );
+      expect(screen.getByTitle("共有中")).toBeInTheDocument();
+    });
+
+    it("共有されたメモは作成者名を表示し、削除と共有の切り替えを出さない", async () => {
+      vi.mocked(fetchMemos).mockResolvedValue(
+        [bobMemo].map(({ content: _content, ...summary }) => summary),
+      );
+      vi.mocked(fetchMemo).mockResolvedValue(structuredClone(bobMemo));
+      renderAsAlice();
+
+      await screen.findByText("bobのメモ");
+      expect(screen.getByTitle("bob さんから共有")).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "「bobのメモ」を削除" }),
+      ).toBeNull();
+      expect(
+        screen.getByText(/bob さんが共有したメモです/),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("checkbox", { name: /共有する/ })).toBeNull();
+      // 本文は編集できる
+      await waitFor(() =>
+        expect(screen.getByLabelText("メモ内容")).not.toBeDisabled(),
+      );
+    });
   });
 });

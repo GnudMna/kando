@@ -75,20 +75,21 @@ describe("memos API のボディ上限", () => {
 
   it("認証済みなら 100KB 超・512KB 以下のメモを保存できる", async () => {
     const token = await signToken();
+    const memo = {
+      id: 1,
+      user_id: 99,
+      title: "t",
+      content: LARGE_CONTENT,
+      revision: 1,
+      shared: false,
+      created_at: "2026-01-01T00:00:00.000Z",
+      updated_at: "2026-01-01T00:00:00.000Z",
+    };
     mockedPool.query
       .mockResolvedValueOnce({ rows: [{ "?column?": 1 }] })
+      .mockResolvedValueOnce({ rows: [memo] })
       .mockResolvedValueOnce({
-        rows: [
-          {
-            id: 1,
-            user_id: 99,
-            title: "t",
-            content: LARGE_CONTENT,
-            revision: 1,
-            created_at: "2026-01-01T00:00:00.000Z",
-            updated_at: "2026-01-01T00:00:00.000Z",
-          },
-        ],
+        rows: [{ ...memo, owner_username: "alice", tasks: [] }],
       });
 
     const res = await request(createApp())

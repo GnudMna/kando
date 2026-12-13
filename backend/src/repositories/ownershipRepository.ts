@@ -1,3 +1,4 @@
+import { memoAccessCondition } from "./memosRepository.js";
 import type { Queryable } from "./rowsRepository.js";
 
 /**
@@ -19,7 +20,7 @@ export async function verifyTaskOwnedByUser(
     `SELECT t.id FROM tasks t
      JOIN columns c ON c.id = t.column_id
      JOIN rows r ON r.id = c.row_id
-     WHERE t.id = $1 AND r.user_id = $2${lock}`,
+     WHERE t.id = $1 AND r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)${lock}`,
     [taskId, userId],
   );
   return !!result.rows[0];
@@ -43,7 +44,7 @@ async function lockOwnedParentTask(
     `SELECT t.id FROM tasks t
      JOIN columns c ON c.id = t.column_id
      JOIN rows r ON r.id = c.row_id
-     WHERE t.id = (${parentTaskIdSql}) AND r.user_id = $2
+     WHERE t.id = (${parentTaskIdSql}) AND r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)
      FOR UPDATE OF t`,
     [childId, userId],
   );
@@ -130,6 +131,25 @@ export async function verifyMemoOwnedByUser(
   const lock = options?.forUpdate ? " FOR UPDATE" : "";
   const result = await client.query(
     `SELECT id FROM memos WHERE id = $1 AND user_id = $2${lock}`,
+    [memoId, userId],
+  );
+  return (result.rowCount ?? 0) > 0;
+}
+
+/**
+ * メモにユーザーがアクセスできるか (所有者か、共有メモで紐付いたタスクの行のメンバーか) を確認する。
+ * @param client - クエリ実行クライアント
+ * @param memoId - 確認対象メモ ID
+ * @param userId - 操作ユーザー ID
+ * @returns アクセスできる場合は `true`
+ */
+export async function verifyMemoAccessibleByUser(
+  client: Queryable,
+  memoId: number,
+  userId: number,
+): Promise<boolean> {
+  const result = await client.query(
+    `SELECT m.id FROM memos m WHERE m.id = $1 AND ${memoAccessCondition("$2")}`,
     [memoId, userId],
   );
   return (result.rowCount ?? 0) > 0;

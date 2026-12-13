@@ -53,7 +53,7 @@ export async function createTask(
     const colCheck = await client.query<{ id: number }>(
       `SELECT c.id FROM columns c
        JOIN rows r ON r.id = c.row_id
-       WHERE c.id = $1 AND r.user_id = $2`,
+       WHERE c.id = $1 AND r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)`,
       [column_id, userId],
     );
     if (!colCheck.rows[0]) {
@@ -136,7 +136,7 @@ export async function updateTask(
        AND column_id IN (
          SELECT c.id FROM columns c
          JOIN rows r ON r.id = c.row_id
-         WHERE r.user_id = $${values.length}
+         WHERE r.id IN (SELECT row_id FROM row_access WHERE user_id = $${values.length})
        )
      RETURNING ${TASK_RETURNING_COLUMNS}`,
     values,
@@ -322,7 +322,7 @@ export async function saveTaskSnapshot(
       `SELECT t.id, t.revision FROM tasks t
        JOIN columns c ON c.id = t.column_id
        JOIN rows r ON r.id = c.row_id
-       WHERE t.id = $1 AND r.user_id = $2 FOR UPDATE`,
+       WHERE t.id = $1 AND r.id IN (SELECT row_id FROM row_access WHERE user_id = $2) FOR UPDATE`,
       [id, userId],
     );
     const lockedTask = taskLockResult.rows[0];
@@ -366,7 +366,7 @@ export async function moveTask(
       const destCheck = await client.query<{ id: number }>(
         `SELECT c.id FROM columns c
          JOIN rows r ON r.id = c.row_id
-         WHERE c.id = $1 AND r.user_id = $2`,
+         WHERE c.id = $1 AND r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)`,
         [column_id, userId],
       );
       if (!destCheck.rows[0]) {
@@ -376,7 +376,7 @@ export async function moveTask(
         `SELECT t.column_id FROM tasks t
          JOIN columns c ON c.id = t.column_id
          JOIN rows r ON r.id = c.row_id
-         WHERE t.id = $1 AND r.user_id = $2`,
+         WHERE t.id = $1 AND r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)`,
         [id, userId],
       );
       if (!source.rows[0]) {
@@ -451,7 +451,7 @@ export async function copyTask(id: number, userId: number): Promise<Task> {
       `SELECT t.column_id FROM tasks t
        JOIN columns c ON c.id = t.column_id
        JOIN rows r ON r.id = c.row_id
-       WHERE t.id = $1 AND r.user_id = $2`,
+       WHERE t.id = $1 AND r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)`,
       [id, userId],
     );
     if (!ownerCheck.rows[0]) {
@@ -556,7 +556,7 @@ export async function getTask(id: number, userId: number): Promise<Task> {
       `SELECT t.id FROM tasks t
        JOIN columns c ON c.id = t.column_id
        JOIN rows r ON r.id = c.row_id
-       WHERE t.id = $1 AND r.user_id = $2`,
+       WHERE t.id = $1 AND r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)`,
       [id, userId],
     );
     if (!ownerCheck.rows[0]) {
@@ -585,7 +585,7 @@ export async function deleteTask(id: number, userId: number): Promise<boolean> {
      AND column_id IN (
        SELECT c.id FROM columns c
        JOIN rows r ON r.id = c.row_id
-       WHERE r.user_id = $2
+       WHERE r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)
      )`,
     [id, userId],
   );

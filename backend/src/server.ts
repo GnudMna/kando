@@ -21,6 +21,8 @@ import checklistItemsRouter from "./routes/checklistItems.js";
 import taskCommentsRouter from "./routes/taskComments.js";
 import memosRouter from "./routes/memos.js";
 import eventsRouter from "./routes/events.js";
+import usersRouter from "./routes/users.js";
+import adminRouter from "./routes/admin.js";
 import openapiRouter from "./routes/openapi.js";
 import {
   isCookieSecure,
@@ -179,6 +181,8 @@ app.use("/api/checklist-items", checklistItemsRouter);
 app.use("/api/task-comments", taskCommentsRouter);
 app.use("/api/memos", memosRouter);
 app.use("/api/events", eventsRouter);
+app.use("/api/users", usersRouter);
+app.use("/api/admin", adminRouter);
 
 // グローバルエラーハンドラーを登録する。最後に配置する必要がある
 app.use(errorHandler);

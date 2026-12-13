@@ -1,4 +1,4 @@
-// データ変更の通知を、同じユーザーが開いているほかのブラウザ (SSE 接続) へ配る
+// データ変更の通知を、同じユーザーや共有相手が開いているほかのブラウザ (SSE 接続) へ配る
 // プロセス内のハブ。backend は 1 プロセスで動かす前提のため、外部のメッセージブローカーは使わない
 
 /** 変更されたデータの範囲。`board` は行・カラム・タスクとその子要素、`memos` はメモ */
@@ -50,6 +50,19 @@ export function countSubscribers(userId: number): number {
     if (subscriber.userId === userId) count += 1;
   }
   return count;
+}
+
+/**
+ * 指定ユーザー以外の購読者がいるかを返す。共有相手への通知先を DB に問い合わせる前に、
+ * 届ける相手がいない場合を省くために使う。
+ * @param userId - ユーザー ID
+ * @returns ほかのユーザーの購読者がいれば `true`
+ */
+export function hasSubscribersOtherThan(userId: number): boolean {
+  for (const subscriber of subscribers) {
+    if (subscriber.userId !== userId) return true;
+  }
+  return false;
 }
 
 /**

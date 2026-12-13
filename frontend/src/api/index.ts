@@ -11,6 +11,9 @@ export {
   createRowWithDefaultColumns,
   updateRow,
   deleteRow,
+  fetchRowMembers,
+  addRowMember,
+  removeRowMember,
 } from "./rows.js";
 export {
   createColumn,
@@ -48,5 +51,17 @@ export {
   deleteMemo,
   linkMemoTask,
   unlinkMemoTask,
+  setMemoShared,
 } from "./memos.js";
+export type { AdminUser, CurrentUser, UserRef } from "./users.js";
+export {
+  fetchMe,
+  changePassword,
+  fetchUsers,
+  fetchAdminUsers,
+  createUser,
+  resetUserPassword,
+  setUserAdmin,
+  deleteUser,
+} from "./users.js";
 export { queryKeys } from "./queryKeys.js";

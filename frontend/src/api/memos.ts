@@ -76,3 +76,15 @@ export const unlinkMemoTask = (memoId: number, taskId: number): Promise<Memo> =>
   apiClient.request<Memo>(`${API_URL}/memos/${memoId}/tasks/${taskId}`, {
     method: "DELETE",
   });
+
+/**
+ * メモの共有設定を変える (作成者のみ)。`revision` は進まない。
+ * @param id - メモ ID
+ * @param shared - 共有するか
+ * @returns 更新後のメモ
+ */
+export const setMemoShared = (id: number, shared: boolean): Promise<Memo> =>
+  apiClient.request<Memo>(
+    `${API_URL}/memos/${id}/shared`,
+    apiClient.json("PUT", { shared }),
+  );

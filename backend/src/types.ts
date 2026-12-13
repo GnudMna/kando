@@ -5,6 +5,11 @@
 export type {
   DateRange,
   DbRow,
+  RowRecord,
+  RowMembers,
+  UserRef,
+  CurrentUser,
+  AdminUser,
   DbColumn,
   DbTask,
   DbTaskComment,

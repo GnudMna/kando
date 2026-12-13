@@ -9,6 +9,9 @@ const row = (id: number): Row => ({
   id,
   title: `行${id}`,
   position: id * 1000,
+  user_id: 1,
+  owner_username: "alice",
+  member_count: 0,
   columns: [],
 });
 

@@ -114,12 +114,15 @@ frontend/
     │   ├── index.ts        # 公開 API のバレルエクスポート
     │   ├── queryClient.ts  # アプリ共有の QueryClient
     │   ├── auth.ts, board.ts, rows.ts, columns.ts, tasks.ts, ...
-    │   └── memos.ts
+    │   ├── memos.ts
+    │   └── users.ts        # ログイン中のユーザー・パスワード変更・ユーザー管理
     ├── components/   # 画面コンポーネント
     │   ├── ErrorBanner.tsx     # 共通操作エラーバナー
     │   ├── LoginScreen.tsx     # ログイン/登録（Zod 検証）
     │   ├── TaskEditModal.tsx, MemoPanel.tsx, ...
-    │   ├── kanban/             # KanbanBoard とかんばん UI サブコンポーネント
+    │   ├── DialogShell.tsx     # 見出しと閉じるボタンを持つモーダルの枠
+    │   ├── account/            # アカウント (パスワード変更)・ユーザー管理ダイアログ
+    │   ├── kanban/             # KanbanBoard とかんばん UI サブコンポーネント (行の共有ダイアログを含む)
     │   ├── gantt/              # GanttView とガントチャート UI サブコンポーネント
     │   ├── list/               # ListView と一覧 UI サブコンポーネント
     │   └── taskEdit/           # 編集モーダルのサブタスク・チェックリスト・メモリンク
@@ -130,11 +133,11 @@ frontend/
     │   ├── useMemos.ts         # メモ一覧クエリ・ミューテーション（メモのキャッシュはここに一本化）
     │   ├── useTaskEditForm.ts  # 編集モーダル（詳細読み込み + スナップショット保存）
     │   └── useLazyTaskDetails.ts
-    ├── context/      # Context 定義と、それを読む hook（useOperationError, useAppNavigation）
+    ├── context/      # Context 定義と、それを読む hook（useOperationError, useAppNavigation, useCurrentUser）
     ├── providers/    # Provider コンポーネント（OperationError / AppNavigation / Query）
     ├── test/         # ユニットテスト
     ├── types/        # 型定義
-    └── utils/        # 日付/検索/operationError 等の純粋関数
+    └── utils/        # 日付/検索/operationError/所有者の判定 等の純粋関数
 ```
 
 ## 関連ドキュメント

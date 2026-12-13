@@ -67,6 +67,9 @@ const summaryOf = (row: Row): RowSummary => ({
   id: row.id,
   title: row.title,
   position: row.position,
+  user_id: 1,
+  owner_username: "alice",
+  member_count: 0,
   column_count: row.columns.length,
   task_count: row.columns.reduce((sum, c) => sum + c.tasks.length, 0),
 });
@@ -98,7 +101,16 @@ describe("useBoard", () => {
     vi.mocked(fetchRowSummaries).mockResolvedValue([
       summaryOf(sampleBoardRows[0]),
       summaryOf(sampleBoardRows[1]),
-      { id: 3, title: "行3", position: 3000, column_count: 2, task_count: 5 },
+      {
+        id: 3,
+        title: "行3",
+        position: 3000,
+        user_id: 1,
+        owner_username: "alice",
+        member_count: 0,
+        column_count: 2,
+        task_count: 5,
+      },
     ]);
 
     const { result } = await renderBoardHook();
@@ -109,6 +121,9 @@ describe("useBoard", () => {
       id: 3,
       title: "行3",
       position: 3000,
+      user_id: 1,
+      owner_username: "alice",
+      member_count: 0,
       columns: [],
     });
     expect([...result.current.unloadedRowIds]).toEqual([3]);
@@ -118,11 +133,37 @@ describe("useBoard", () => {
   it("loadVisibleRows が表示範囲の未取得の行だけを row_ids で取得すること", async () => {
     vi.mocked(fetchRowSummaries).mockResolvedValue([
       summaryOf(sampleBoardRows[0]),
-      { id: 3, title: "行3", position: 3000, column_count: 0, task_count: 0 },
-      { id: 4, title: "行4", position: 4000, column_count: 0, task_count: 0 },
+      {
+        id: 3,
+        title: "行3",
+        position: 3000,
+        user_id: 1,
+        owner_username: "alice",
+        member_count: 0,
+        column_count: 0,
+        task_count: 0,
+      },
+      {
+        id: 4,
+        title: "行4",
+        position: 4000,
+        user_id: 1,
+        owner_username: "alice",
+        member_count: 0,
+        column_count: 0,
+        task_count: 0,
+      },
     ]);
     vi.mocked(fetchBoard).mockResolvedValueOnce([sampleBoardRows[0]]);
-    const row3: Row = { id: 3, title: "行3", position: 3000, columns: [] };
+    const row3: Row = {
+      id: 3,
+      title: "行3",
+      position: 3000,
+      user_id: 1,
+      owner_username: "alice",
+      member_count: 0,
+      columns: [],
+    };
 
     const { result } = await renderBoardHook();
     await waitFor(() => expect(result.current.isLoading).toBe(false));
@@ -144,7 +185,16 @@ describe("useBoard", () => {
   it("このタブの更新が進行中の間は行の取得を待ち、完了後に取得すること", async () => {
     vi.mocked(fetchRowSummaries).mockResolvedValue([
       summaryOf(sampleBoardRows[0]),
-      { id: 3, title: "行3", position: 3000, column_count: 0, task_count: 0 },
+      {
+        id: 3,
+        title: "行3",
+        position: 3000,
+        user_id: 1,
+        owner_username: "alice",
+        member_count: 0,
+        column_count: 0,
+        task_count: 0,
+      },
     ]);
     vi.mocked(fetchBoard).mockResolvedValueOnce([sampleBoardRows[0]]);
     let finishRename!: (row: Row) => void;
@@ -159,7 +209,15 @@ describe("useBoard", () => {
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     vi.mocked(fetchBoard).mockClear();
     vi.mocked(fetchBoard).mockResolvedValue([
-      { id: 3, title: "行3", position: 3000, columns: [] },
+      {
+        id: 3,
+        title: "行3",
+        position: 3000,
+        user_id: 1,
+        owner_username: "alice",
+        member_count: 0,
+        columns: [],
+      },
     ]);
 
     let renaming!: Promise<void>;
@@ -187,13 +245,25 @@ describe("useBoard", () => {
   it("行の追加位置は未取得の行も含めた最後の行の後ろにすること", async () => {
     vi.mocked(fetchRowSummaries).mockResolvedValue([
       summaryOf(sampleBoardRows[0]),
-      { id: 9, title: "行9", position: 9000, column_count: 0, task_count: 0 },
+      {
+        id: 9,
+        title: "行9",
+        position: 9000,
+        user_id: 1,
+        owner_username: "alice",
+        member_count: 0,
+        column_count: 0,
+        task_count: 0,
+      },
     ]);
     vi.mocked(fetchBoard).mockResolvedValueOnce([sampleBoardRows[0]]);
     const newRow: Row = {
       id: 100,
       title: "新規",
       position: 10000,
+      user_id: 1,
+      owner_username: "alice",
+      member_count: 0,
       columns: [],
     };
     vi.mocked(createRowWithDefaultColumns).mockResolvedValue(newRow);
@@ -238,6 +308,9 @@ describe("useBoard", () => {
       id: 99,
       title: "新しい行",
       position: 3000,
+      user_id: 1,
+      owner_username: "alice",
+      member_count: 0,
       columns: [
         { id: 31, row_id: 99, title: "未着手", position: 1000, tasks: [] },
         { id: 32, row_id: 99, title: "進行中", position: 2000, tasks: [] },
@@ -280,6 +353,9 @@ describe("useBoard", () => {
       id: 1,
       title: "行1-改",
       position: 1000,
+      user_id: 1,
+      owner_username: "alice",
+      member_count: 0,
       columns: [],
     });
     const { result } = await renderBoardHook();
@@ -490,6 +566,9 @@ describe("useBoard", () => {
         id: 1,
         title: "行1",
         position: 1000,
+        user_id: 1,
+        owner_username: "alice",
+        member_count: 0,
         columns: [
           {
             id: 10,
@@ -550,6 +629,9 @@ describe("useBoard", () => {
         id: 1,
         title: "行1",
         position: 1000,
+        user_id: 1,
+        owner_username: "alice",
+        member_count: 0,
         columns: [
           {
             id: 10,

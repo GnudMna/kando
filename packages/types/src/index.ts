@@ -13,7 +13,20 @@ export interface DbRow {
   title: string;
   /** 表示順を表す浮動小数点値 */
   position: number;
+  /** 所有者のユーザー ID。初回セットアップ前に作られた行は `null` */
+  user_id: number | null;
 }
+
+/** 行の所有者名と共有の状態。行を返す API はすべてこれを含む。 */
+export interface RowSharing {
+  /** 所有者のユーザー名。所有者がいない場合は `null` */
+  owner_username: string | null;
+  /** 所有者を除く共有メンバーの人数。0 なら共有していない */
+  member_count: number;
+}
+
+/** 共有の状態を含む行レコード。行の作成・タイトル更新 API が返す。 */
+export interface RowRecord extends DbRow, RowSharing {}
 
 /** DB の `columns` テーブルに対応するカラムレコード。 */
 export interface DbColumn {
@@ -168,7 +181,7 @@ export interface Column extends DbColumn {
 }
 
 /** カラム一覧を含む行型。 */
-export interface Row extends DbRow {
+export interface Row extends RowRecord {
   /** 行内のカラム */
   columns: Column[];
 }
@@ -176,7 +189,7 @@ export interface Row extends DbRow {
 /**
  * `GET /api/board/rows` が返す行の目次。中身を取得していない行の表示と件数の集計に使う。
  */
-export interface RowSummary extends DbRow {
+export interface RowSummary extends RowRecord {
   /** 行内のカラム数 */
   column_count: number;
   /** 行内のタスク数 */
@@ -249,6 +262,8 @@ export interface DbMemo {
   content: string;
   /** 改訂番号。タイトル・本文の更新ごとに 1 進む。更新時に読み込んだ値を送り、古い番号での更新は 409 になる */
   revision: number;
+  /** 共有フラグ。`true` のメモは、紐付いたタスクの行のメンバーも閲覧・編集できる */
+  shared: boolean;
   /** 作成日時。ISO 8601 形式 */
   created_at: string;
   /** 更新日時。ISO 8601 形式 */
@@ -257,9 +272,39 @@ export interface DbMemo {
 
 /** API レスポンスで使用するメモ型。 */
 export interface Memo extends DbMemo {
+  /** 所有者のユーザー名 */
+  owner_username: string;
   /** 紐付くタスクの一覧 */
   tasks: { id: number; content: string }[];
 }
 
 /** メモ一覧 API が返す、本文を含まないメモ型。 */
 export type MemoSummary = Omit<Memo, "content">;
+
+/** ほかのユーザーを指すときの最小限の情報。 */
+export interface UserRef {
+  /** ユーザー ID */
+  id: number;
+  /** ユーザー名 */
+  username: string;
+}
+
+/** `GET /api/auth/me` が返すログイン中のユーザー。 */
+export interface CurrentUser extends UserRef {
+  /** 管理者か */
+  is_admin: boolean;
+}
+
+/** 管理者向けユーザー一覧 (`GET /api/admin/users`) の 1 件。 */
+export interface AdminUser extends CurrentUser {
+  /** 作成日時。ISO 8601 形式 */
+  created_at: string;
+}
+
+/** `GET /api/rows/:id/members` が返す、行の所有者と共有メンバー。 */
+export interface RowMembers {
+  /** 所有者。所有者がいない行は `null` */
+  owner: UserRef | null;
+  /** 所有者を除く共有メンバー (ユーザー名順) */
+  members: UserRef[];
+}

@@ -44,6 +44,34 @@ export const loginBodySchema = z.object({
   password: passwordField("password", { minLength: 1 }),
 });
 
+/** 認証: 自分のパスワード変更リクエストボディ */
+export const changePasswordBodySchema = z.object({
+  current_password: passwordField("current_password", { minLength: 1 }),
+  new_password: passwordField("new_password"),
+});
+
+/** 管理: ユーザー作成リクエストボディ */
+export const createUserBodySchema = z.object({
+  username: requiredString("username", 100),
+  password: passwordField("password"),
+  is_admin: optionalBooleanField("is_admin"),
+});
+
+/** 管理: パスワード再設定リクエストボディ */
+export const resetPasswordBodySchema = z.object({
+  password: passwordField("password"),
+});
+
+/** 管理: 管理者権限の変更リクエストボディ */
+export const updateUserAdminBodySchema = z.object({
+  is_admin: z.boolean({ error: () => "'is_admin' must be a boolean" }),
+});
+
+/** 行の共有メンバー追加リクエストボディ */
+export const addRowMemberBodySchema = z.object({
+  username: requiredString("username", 100),
+});
+
 /** 行作成リクエストボディ */
 export const createRowBodySchema = z.object({
   title: requiredString("title", 200),
@@ -197,6 +225,11 @@ export const updateMemoBodySchema = z.object({
   revision: idField("revision"),
 });
 
+/** メモの共有設定リクエストボディ */
+export const updateMemoSharedBodySchema = z.object({
+  shared: z.boolean({ error: () => "'shared' must be a boolean" }),
+});
+
 /** メモとタスクの関連付けリクエストボディ */
 export const linkMemoTaskBodySchema = z.object({
   task_id: idField("task_id"),
@@ -346,6 +379,12 @@ export const boardQuerySchema = z.object({
 
 export type RegisterBody = z.infer<typeof registerBodySchema>;
 export type LoginBody = z.infer<typeof loginBodySchema>;
+export type ChangePasswordBody = z.infer<typeof changePasswordBodySchema>;
+export type CreateUserBody = z.infer<typeof createUserBodySchema>;
+export type ResetPasswordBody = z.infer<typeof resetPasswordBodySchema>;
+export type UpdateUserAdminBody = z.infer<typeof updateUserAdminBodySchema>;
+export type AddRowMemberBody = z.infer<typeof addRowMemberBodySchema>;
+export type UpdateMemoSharedBody = z.infer<typeof updateMemoSharedBodySchema>;
 export type CreateRowBody = z.infer<typeof createRowBodySchema>;
 export type UpdateRowTitleBody = z.infer<typeof updateRowTitleBodySchema>;
 export type CreateColumnBody = z.infer<typeof createColumnBodySchema>;
