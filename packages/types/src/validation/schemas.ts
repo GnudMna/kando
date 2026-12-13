@@ -16,7 +16,14 @@ import {
   positiveNumberField,
   requiredString,
 } from "./fields.js";
-import { MAX_MEMO_CONTENT_LENGTH, MAX_MEMO_TITLE_LENGTH } from "./limits.js";
+import {
+  MAX_CHECKLIST_CONTENT_LENGTH,
+  MAX_COMMENT_CONTENT_LENGTH,
+  MAX_MEMO_CONTENT_LENGTH,
+  MAX_MEMO_TITLE_LENGTH,
+  MAX_SUBTASK_CONTENT_LENGTH,
+  MAX_TASK_CONTENT_LENGTH,
+} from "./limits.js";
 import {
   detailQueryField,
   optionalNonNegativeIntQueryField,
@@ -66,7 +73,7 @@ export const moveColumnBodySchema = z.object({
 
 /** タスク部分更新リクエストボディ */
 export const updateTaskBodySchema = z.object({
-  content: optionalNonEmptyString("content", 2000),
+  content: optionalNonEmptyString("content", MAX_TASK_CONTENT_LENGTH),
   due_date: optionalDueDateField("due_date"),
   completed: optionalBooleanField("completed"),
 });
@@ -80,7 +87,7 @@ export const moveTaskBodySchema = z.object({
 /** サブタスク作成リクエストボディ */
 export const createSubtaskBodySchema = z.object({
   task_id: idField("task_id"),
-  content: requiredString("content", 2000),
+  content: requiredString("content", MAX_SUBTASK_CONTENT_LENGTH),
   due_date: optionalDueDateField("due_date"),
   completed: optionalBooleanField("completed"),
 });
@@ -91,7 +98,7 @@ export const createSubtaskBodySchema = z.object({
  */
 export const updateSubtaskBodySchema = z
   .object({
-    content: optionalNonEmptyString("content", 2000),
+    content: optionalNonEmptyString("content", MAX_SUBTASK_CONTENT_LENGTH),
     due_date: optionalDueDateField("due_date"),
     completed: optionalBooleanField("completed"),
   })
@@ -112,19 +119,19 @@ export const updateSubtaskBodySchema = z
 /** タスクコメント作成リクエストボディ */
 export const createTaskCommentBodySchema = z.object({
   task_id: idField("task_id"),
-  content: requiredString("content", 2000),
+  content: requiredString("content", MAX_COMMENT_CONTENT_LENGTH),
 });
 
 /** タスクコメント更新リクエストボディ */
 export const updateTaskCommentBodySchema = z.object({
-  content: optionalNonEmptyString("content", 2000),
+  content: optionalNonEmptyString("content", MAX_COMMENT_CONTENT_LENGTH),
   position: optionalPositiveNumberField("position"),
 });
 
 /** チェックリスト項目作成リクエストボディ */
 export const createChecklistItemBodySchema = z
   .object({
-    content: requiredString("content", 500),
+    content: requiredString("content", MAX_CHECKLIST_CONTENT_LENGTH),
     task_id: idField("task_id", { required: false }).optional(),
     subtask_id: idField("subtask_id", { required: false }).optional(),
   })
@@ -141,7 +148,7 @@ export const createChecklistItemBodySchema = z
 
 /** チェックリスト項目更新リクエストボディ */
 export const updateChecklistItemBodySchema = z.object({
-  content: optionalNonEmptyString("content", 500),
+  content: optionalNonEmptyString("content", MAX_CHECKLIST_CONTENT_LENGTH),
   completed: optionalBooleanField("completed"),
   position: optionalPositiveNumberField("position", { integer: true }),
 });
@@ -166,7 +173,7 @@ export const linkMemoTaskBodySchema = z.object({
 
 const taskSnapshotChecklistSchema = z.object({
   id: idField("id", { required: false }).optional(),
-  content: requiredString("content", 500),
+  content: requiredString("content", MAX_CHECKLIST_CONTENT_LENGTH),
   completed: z.boolean({
     error: () => "must be a boolean",
   }),
@@ -178,7 +185,7 @@ const taskSnapshotChecklistSchema = z.object({
  */
 const taskSnapshotSubtaskSchema = z.object({
   id: idField("id", { required: false }).optional(),
-  content: requiredString("content", 2000),
+  content: requiredString("content", MAX_SUBTASK_CONTENT_LENGTH),
   due_date: optionalDueDateField("due_date"),
   completed: optionalBooleanField("completed"),
   checklists: z.array(taskSnapshotChecklistSchema),
@@ -186,7 +193,7 @@ const taskSnapshotSubtaskSchema = z.object({
 
 const taskSnapshotCommentSchema = z.object({
   id: idField("id", { required: false }).optional(),
-  content: requiredString("content", 2000),
+  content: requiredString("content", MAX_COMMENT_CONTENT_LENGTH),
 });
 
 /**
@@ -217,7 +224,7 @@ function ensureNoDuplicateIds(
 /** タスクスナップショット一括保存リクエストボディ */
 export const taskSnapshotBodySchema = z
   .object({
-    content: requiredString("content", 2000),
+    content: requiredString("content", MAX_TASK_CONTENT_LENGTH),
     due_date: optionalDueDateField("due_date").unwrap(),
     completed: z
       .boolean({
@@ -251,7 +258,7 @@ export const taskSnapshotBodySchema = z
 export const createTaskBodySchema = z
   .object({
     column_id: idField("column_id"),
-    content: requiredString("content", 2000),
+    content: requiredString("content", MAX_TASK_CONTENT_LENGTH),
     due_date: optionalDueDateField("due_date"),
     position: positiveNumberField("position"),
     completed: z

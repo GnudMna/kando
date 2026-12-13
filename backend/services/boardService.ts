@@ -29,12 +29,7 @@ export function filterBoardToNonEmptyTasks(rows: Row[]): Row[] {
   return rows
     .map((row) => ({
       ...row,
-      columns: row.columns
-        .map((column) => ({
-          ...column,
-          tasks: column.tasks,
-        }))
-        .filter((column) => column.tasks.length > 0),
+      columns: row.columns.filter((column) => column.tasks.length > 0),
     }))
     .filter((row) => row.columns.length > 0);
 }

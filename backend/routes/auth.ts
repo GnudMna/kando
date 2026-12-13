@@ -18,8 +18,6 @@ import {
 
 const router = Router();
 
-/** Cookie の有効期限(ms)*/
-const COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 /** bcrypt コスト係数 */
 const BCRYPT_ROUNDS = 12;
 /**
@@ -49,7 +47,7 @@ async function startSession(
     [sessionId, userId, TOKEN_EXPIRY_MS],
   );
   const token = await signAuthToken(userId, sessionId);
-  res.cookie("token", token, authCookieOptions(COOKIE_MAX_AGE_MS));
+  res.cookie("token", token, authCookieOptions(TOKEN_EXPIRY_MS));
 }
 
 /**

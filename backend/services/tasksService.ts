@@ -1,7 +1,12 @@
-import type { Pool, PoolClient } from "pg";
+import type { PoolClient } from "pg";
 import { pool } from "../db.js";
 import { withTransaction } from "../transaction.js";
-import type { DbTask, Task, TaskSnapshotPayload } from "@kando/types";
+import {
+  MAX_TASK_CONTENT_LENGTH,
+  type DbTask,
+  type Task,
+  type TaskSnapshotPayload,
+} from "@kando/types";
 import { ConflictError, HttpError, NotFoundError } from "../errors.js";
 import {
   appendPosition,
@@ -119,7 +124,7 @@ export async function updateTask(
   values.push(id);
   values.push(userId);
 
-  const result = await (pool as Pool).query<DbTask>(
+  const result = await pool.query<DbTask>(
     `UPDATE tasks SET ${updates.join(", ")}
      WHERE id = $${values.length - 1}
        AND column_id IN (
@@ -402,8 +407,6 @@ export async function moveTask(
   });
 }
 
-/** タスク本文の最大文字数(`taskSnapshotBodySchema` と同じ値)。 */
-const TASK_CONTENT_MAX_LENGTH = 2000;
 const COPY_SUFFIX = " のコピー";
 
 /**
@@ -412,7 +415,7 @@ const COPY_SUFFIX = " のコピー";
  * @returns 上限以内に収めたコピー後の本文
  */
 function buildCopyContent(content: string): string {
-  const maxBodyLength = TASK_CONTENT_MAX_LENGTH - COPY_SUFFIX.length;
+  const maxBodyLength = MAX_TASK_CONTENT_LENGTH - COPY_SUFFIX.length;
   if (content.length <= maxBodyLength) return `${content}${COPY_SUFFIX}`;
   let body = content.slice(0, maxBodyLength);
   // サロゲートペアの途中で切れた場合は、壊れた上位サロゲートを落とす

@@ -1,3 +1,4 @@
+import { MAX_COMMENT_CONTENT_LENGTH } from "@kando/types/validation";
 import { useState, useRef, useMemo, type ReactNode } from "react";
 import { Trash2, Plus, GripVertical } from "lucide-react";
 import type { LocalTaskComment, TempId } from "../types";
@@ -335,7 +336,7 @@ export function CommentSection({
                     className="task-content-input"
                     style={{ resize: "vertical" }}
                     rows={3}
-                    maxLength={2000}
+                    maxLength={MAX_COMMENT_CONTENT_LENGTH}
                     autoFocus
                     value={editingCommentContent}
                     onChange={(e) => setEditingCommentContent(e.target.value)}
@@ -404,7 +405,7 @@ export function CommentSection({
           <textarea
             autoFocus
             rows={3}
-            maxLength={2000}
+            maxLength={MAX_COMMENT_CONTENT_LENGTH}
             placeholder="コメントを入力..."
             className="task-content-input"
             style={{ resize: "vertical" }}

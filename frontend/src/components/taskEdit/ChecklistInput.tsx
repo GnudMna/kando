@@ -1,3 +1,4 @@
+import { MAX_CHECKLIST_CONTENT_LENGTH } from "@kando/types/validation";
 interface ChecklistInputProps {
   value: string;
   onChange: (v: string) => void;
@@ -27,7 +28,7 @@ export function ChecklistInput({
         placeholder="チェック項目..."
         className="task-content-input"
         style={{ fontSize: "0.85rem", padding: "0.35rem" }}
-        maxLength={500}
+        maxLength={MAX_CHECKLIST_CONTENT_LENGTH}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {

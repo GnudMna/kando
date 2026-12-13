@@ -7,10 +7,7 @@ import { isCookieSecure } from "./productionEnv.js";
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-/** JWT の有効期限。 */
-const TOKEN_EXPIRY = "7d";
-
-/** JWT の有効期間(ms)。セッション行の `expires_at` と揃える。 */
+/** JWT・認証 Cookie・セッション行の `expires_at` に共通する有効期間(ms)。 */
 export const TOKEN_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
@@ -47,7 +44,7 @@ export async function signAuthToken(
     .setSubject(String(userId))
     .setJti(sessionId)
     .setIssuedAt()
-    .setExpirationTime(TOKEN_EXPIRY)
+    .setExpirationTime(new Date(Date.now() + TOKEN_EXPIRY_MS))
     .sign(new TextEncoder().encode(secret));
 }
 

@@ -1,3 +1,4 @@
+import { MAX_SUBTASK_CONTENT_LENGTH } from "@kando/types/validation";
 import { Plus } from "lucide-react";
 import type { LocalSubtask, TempId } from "../../types";
 import type { MutableRefObject } from "react";
@@ -142,7 +143,7 @@ export function SubtaskSection({
             placeholder="サブタスク名..."
             className="task-content-input"
             style={{ fontSize: "0.85rem" }}
-            maxLength={2000}
+            maxLength={MAX_SUBTASK_CONTENT_LENGTH}
             value={newSubtaskContent}
             onChange={(e) => onNewSubtaskContentChange(e.target.value)}
             onKeyDown={(e) => {

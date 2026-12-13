@@ -1,3 +1,4 @@
+import { MAX_TASK_CONTENT_LENGTH } from "@kando/types/validation";
 import { useEffect, useRef } from "react";
 import { CircleCheck, Circle } from "lucide-react";
 import type { LocalTask } from "../../types";
@@ -49,7 +50,7 @@ export function TaskDetailsFields({
             onLocalTaskChange((prev) => ({ ...prev, content: e.target.value }))
           }
           rows={3}
-          maxLength={2000}
+          maxLength={MAX_TASK_CONTENT_LENGTH}
           autoFocus
           ref={contentRef}
           style={{ resize: "vertical" }}
