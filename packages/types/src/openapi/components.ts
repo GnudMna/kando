@@ -204,6 +204,7 @@ export const Memo = z
     user_id: z.number().int(),
     title: z.string(),
     content: z.string(),
+    revision: z.number().int(),
     created_at: z.string().datetime(),
     updated_at: z.string().datetime(),
     tasks: z.array(MemoTaskLink),

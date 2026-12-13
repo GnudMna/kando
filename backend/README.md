@@ -283,15 +283,15 @@ Docker Compose 起動時:
 
 ### memos
 
-| メソッド | パス                           | 説明                                     |
-| -------- | ------------------------------ | ---------------------------------------- |
-| `GET`    | `/api/memos`                   | メモ一覧（紐付くタスクを含む・本文なし） |
-| `GET`    | `/api/memos/:id`               | メモ 1 件（本文付き）                    |
-| `POST`   | `/api/memos`                   | メモ作成                                 |
-| `PUT`    | `/api/memos/:id`               | メモタイトル・本文更新                   |
-| `DELETE` | `/api/memos/:id`               | メモ削除（204）                          |
-| `POST`   | `/api/memos/:id/tasks`         | タスクをメモにリンク                     |
-| `DELETE` | `/api/memos/:id/tasks/:taskId` | タスクとメモのリンク解除                 |
+| メソッド | パス                           | 説明                                      |
+| -------- | ------------------------------ | ----------------------------------------- |
+| `GET`    | `/api/memos`                   | メモ一覧（紐付くタスクを含む・本文なし）  |
+| `GET`    | `/api/memos/:id`               | メモ 1 件（本文付き）                     |
+| `POST`   | `/api/memos`                   | メモ作成                                  |
+| `PUT`    | `/api/memos/:id`               | メモタイトル・本文更新（`revision` 必須） |
+| `DELETE` | `/api/memos/:id`               | メモ削除（204）                           |
+| `POST`   | `/api/memos/:id/tasks`         | タスクをメモにリンク                      |
+| `DELETE` | `/api/memos/:id/tasks/:taskId` | タスクとメモのリンク解除                  |
 
 ## タスクスナップショット保存 API
 

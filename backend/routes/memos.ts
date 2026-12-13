@@ -68,7 +68,7 @@ router.put(
   validateBody(updateMemoBodySchema),
   /**
    * PUT /api/memos/:id
-   * 指定 ID のメモを更新する。
+   * 指定 ID のメモを更新する。`revision` が現在値と違う場合は 409 を返す。
    */
   asyncHandler(async (req, res) => {
     const id = parseId(req.params.id);
@@ -76,11 +76,12 @@ router.put(
       res.status(400).json({ error: "Invalid memo id" });
       return;
     }
-    const { title, content } = req.body as {
+    const { title, content, revision } = req.body as {
       title?: string;
       content?: string;
+      revision: number;
     };
-    const updated = await updateMemo(id, req.userId!, title, content);
+    const updated = await updateMemo(id, req.userId!, title, content, revision);
     res.json(updated);
   }),
 );

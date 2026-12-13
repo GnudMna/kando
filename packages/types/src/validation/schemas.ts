@@ -155,6 +155,7 @@ export const createMemoBodySchema = z.object({
 export const updateMemoBodySchema = z.object({
   title: optionalString("title", 255),
   content: optionalString("content", 50000),
+  revision: idField("revision"),
 });
 
 /** メモとタスクの関連付けリクエストボディ */

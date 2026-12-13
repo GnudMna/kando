@@ -78,7 +78,7 @@ export function useMemoMutations() {
       patch,
     }: {
       id: number;
-      patch: { title?: string; content?: string };
+      patch: { title?: string; content?: string; revision: number };
     }) => updateMemo(id, patch),
     onSuccess: (memo) => {
       queryClient.setQueryData(queryKeys.memos.detail(memo.id), memo);

@@ -1,6 +1,9 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { Plus, Trash2, X, FileText } from "lucide-react";
 import { updateMemo, type MemoSummary } from "../api/memos";
+import { ApiError } from "../api/client";
+import { queryKeys } from "../api/queryKeys";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   useMemoDetailQuery,
   useMemoMutations,
@@ -62,6 +65,7 @@ function resolveInitialTarget(
  */
 export function MemoPanel({ onClose }: MemoPanelProps) {
   const { data: memos = [], isLoading, error: queryError } = useMemosQuery();
+  const queryClient = useQueryClient();
   const { create, update, remove } = useMemoMutations();
   const { activeMemoId, openTask, registerSelectMemoHandler } =
     useAppNavigation();
@@ -102,11 +106,15 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
 
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savedRef = useRef<{ title: string; content: string } | null>(null);
+  // 編集内容の土台にしたメモごとの revision。保存成功で更新し、競合しても古いまま残して上書きを防ぐ
+  const revisionRef = useRef(new Map<number, number>());
   const selectedIdRef = useRef<number | null>(null);
   const draftRef = useRef({ title: "", content: "" });
   // 保存リクエストを直列化するためのチェーン(古いリクエストが後着して上書きするのを防ぐ)
   const saveChainRef = useRef<Promise<void>>(Promise.resolve());
   const pendingSavesRef = useRef(0);
+  // メモごとの未完了の保存数。離脱時の送信で、先に通る保存分だけ revision を進めるために使う
+  const pendingByMemoRef = useRef(new Map<number, number>());
   const saveErrorRef = useRef(saveError);
 
   const selectedMemo = selectedSummary;
@@ -138,9 +146,21 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
   }, [editTitle, editContent]);
 
   useEffect(() => {
-    if (selectedId === null || !ready || savedRef.current !== null) return;
-    savedRef.current = { title: editTitle, content: editContent };
-  }, [selectedId, ready, editTitle, editContent]);
+    if (selectedId === null || !selectedDetail) return;
+    // 初回、または未編集のまま詳細が更新されたときだけ、保存済み状態と revision を詳細に合わせる。
+    // 編集中(draft あり)は土台の revision を保ち、先に入った他の変更を上書きさせない
+    const known = revisionRef.current.get(selectedId);
+    if (
+      savedRef.current === null ||
+      (draft === null && known !== selectedDetail.revision)
+    ) {
+      savedRef.current = {
+        title: selectedDetail.title,
+        content: selectedDetail.content,
+      };
+      revisionRef.current.set(selectedId, selectedDetail.revision);
+    }
+  }, [selectedId, selectedDetail, draft]);
 
   /** 別メモへ選択を切り替える。保存済み状態は本文の取得完了後に確定する。 */
   const switchTo = useCallback((id: number | null) => {
@@ -160,13 +180,22 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
   const persist = useCallback(
     (memoId: number, title: string, content: string): Promise<void> => {
       pendingSavesRef.current += 1;
+      pendingByMemoRef.current.set(
+        memoId,
+        (pendingByMemoRef.current.get(memoId) ?? 0) + 1,
+      );
       setSaving(true);
       const run = async () => {
         try {
-          await updateMutationRef.current.mutateAsync({
+          const revision = revisionRef.current.get(memoId);
+          if (revision === undefined) {
+            throw new Error("メモの読み込みが完了していません");
+          }
+          const saved = await updateMutationRef.current.mutateAsync({
             id: memoId,
-            patch: { title, content },
+            patch: { title, content, revision },
           });
+          revisionRef.current.set(memoId, saved.revision);
           // 保存中に別メモへ切り替わっていた場合、現在のメモの保存済み状態を壊さない
           if (selectedIdRef.current === memoId) {
             savedRef.current = { title, content };
@@ -176,13 +205,29 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
           const label =
             memosRef.current.find((m) => m.id === memoId)?.title.trim() ||
             "無題のメモ";
+          const conflict = err instanceof ApiError && err.status === 409;
+          if (conflict) {
+            // 最新の内容を取り直す。入力中の内容と revision はそのまま残し、上書き保存はしない
+            void queryClient.invalidateQueries({
+              queryKey: queryKeys.memos.detail(memoId),
+            });
+            void queryClient.invalidateQueries({
+              queryKey: queryKeys.memos.list(),
+            });
+          }
           const reason = err instanceof Error ? err.message : "不明なエラー";
           setSaveError({
             memoId,
-            message: `「${label}」の保存に失敗しました(${reason})。内容は保存されていません`,
+            message: conflict
+              ? `「${label}」は他の場所で先に更新されたため保存していません。別のメモを選んでから開き直すと最新の内容を読み込みます(この入力は破棄されます)`
+              : `「${label}」の保存に失敗しました(${reason})。内容は保存されていません`,
           });
         } finally {
           pendingSavesRef.current -= 1;
+          pendingByMemoRef.current.set(
+            memoId,
+            (pendingByMemoRef.current.get(memoId) ?? 1) - 1,
+          );
           if (pendingSavesRef.current === 0) setSaving(false);
         }
       };
@@ -190,7 +235,7 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
       saveChainRef.current = next;
       return next;
     },
-    [],
+    [queryClient],
   );
 
   const handleSelect = useCallback(
@@ -316,11 +361,21 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
         memoId !== null &&
         saved !== null &&
         (saved.title !== title || saved.content !== content);
+      // 送信中・待機中の保存が成功すると revision がその数だけ進むため、先回りして加える。
+      // 加えないと、先の保存が通ったあとに届いた送信が 409 になり、最後の編集が失われる。
+      // 先の保存が失敗した場合や、送信が追い越した場合は 409 になりうる(上書きはしない)
+      const baseRevision =
+        memoId !== null ? revisionRef.current.get(memoId) : undefined;
+      const revision =
+        memoId !== null && baseRevision !== undefined
+          ? baseRevision + (pendingByMemoRef.current.get(memoId) ?? 0)
+          : undefined;
       const keepaliveSendable =
         dirty &&
-        textEncoder.encode(JSON.stringify({ title, content })).length <=
-          KEEPALIVE_MAX_BYTES;
-      return { memoId, title, content, dirty, keepaliveSendable };
+        revision !== undefined &&
+        textEncoder.encode(JSON.stringify({ title, content, revision }))
+          .length <= KEEPALIVE_MAX_BYTES;
+      return { memoId, title, content, revision, dirty, keepaliveSendable };
     };
     // 保存失敗が通知済み、または keepalive で送れない大きさの場合は、
     // 離脱前にブラウザの確認ダイアログで警告する
@@ -333,12 +388,19 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
     // 離脱が確定した pagehide で、デバウンス待ちや保存失敗中の入力を keepalive で一度だけ送り直す。
     // beforeunload は確認ダイアログでキャンセルされうるため、送信には使わない
     const handlePageHide = () => {
-      const { memoId, title, content, dirty, keepaliveSendable } =
+      const { memoId, title, content, revision, dirty, keepaliveSendable } =
         readLeaveState();
-      if (memoId !== null && dirty && keepaliveSendable) {
-        void updateMemo(memoId, { title, content }, { keepalive: true }).catch(
-          () => {},
-        );
+      if (
+        memoId !== null &&
+        revision !== undefined &&
+        dirty &&
+        keepaliveSendable
+      ) {
+        void updateMemo(
+          memoId,
+          { title, content, revision },
+          { keepalive: true },
+        ).catch(() => {});
       }
     };
     window.addEventListener("beforeunload", handleBeforeUnload);

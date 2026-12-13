@@ -16,6 +16,7 @@ const sampleMemos: Memo[] = [
     user_id: 1,
     title: "メモA",
     content: "内容A",
+    revision: 1,
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
     tasks: [],
@@ -53,6 +54,7 @@ describe("useMemoMutations", () => {
       user_id: 1,
       title: "新規",
       content: "本文",
+      revision: 1,
       created_at: "2026-01-02T00:00:00.000Z",
       updated_at: "2026-01-02T00:00:00.000Z",
       tasks: [],
@@ -106,7 +108,7 @@ describe("useMemoMutations", () => {
     await act(async () => {
       await mutations.current.update.mutateAsync({
         id: 1,
-        patch: { title: "更新後" },
+        patch: { title: "更新後", revision: 1 },
       });
     });
 

@@ -33,13 +33,13 @@ export const createMemo = (title: string, content: string): Promise<Memo> =>
 /**
  * メモのタイトル・内容を部分更新する。
  * @param id - メモ ID
- * @param patch - 更新フィールド
+ * @param patch - 更新フィールドと、読み込み時点の `revision`(現在値と違うと 409)
  * @param options - `keepalive: true` でページ離脱後もリクエストを継続させる(ボディ 64KB まで)
  * @returns 更新後のメモ
  */
 export const updateMemo = (
   id: number,
-  patch: { title?: string; content?: string },
+  patch: { title?: string; content?: string; revision: number },
   options?: { keepalive?: boolean },
 ): Promise<Memo> =>
   apiClient.request<Memo>(`${API_URL}/memos/${id}`, {

@@ -210,6 +210,8 @@ export interface DbMemo {
   title: string;
   /** メモ内容 */
   content: string;
+  /** 改訂番号。タイトル・本文の更新ごとに 1 進む。更新時に読み込んだ値を送り、古い番号での更新は 409 になる */
+  revision: number;
   /** 作成日時。ISO 8601 形式 */
   created_at: string;
   /** 更新日時。ISO 8601 形式 */

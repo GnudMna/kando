@@ -30,6 +30,7 @@ const sampleMemo = {
   user_id: 99,
   title: "メモA",
   content: "内容A",
+  revision: 1,
   created_at: "2026-01-01T00:00:00.000Z",
   updated_at: "2026-01-01T00:00:00.000Z",
   tasks: [],
@@ -108,6 +109,7 @@ describe("memos router", () => {
           user_id: 99,
           title: "新規",
           content: "本文",
+          revision: 1,
           created_at: "2026-01-02T00:00:00.000Z",
           updated_at: "2026-01-02T00:00:00.000Z",
         },
@@ -131,25 +133,35 @@ describe("memos router", () => {
       ...sampleMemo,
       title: "更新後",
       content: "更新本文",
+      revision: 2,
     };
-    mockedPool.query
-      .mockResolvedValueOnce({ rowCount: 1, rows: [updatedMemo] })
-      .mockResolvedValueOnce({ rows: [updatedMemo] });
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("UPDATE memos")) return { rowCount: 1, rows: [] };
+      return { rows: [updatedMemo] };
+    });
 
     const res = await request(createApp())
       .put("/api/memos/1")
-      .send({ title: "更新後", content: "更新本文" });
+      .send({ title: "更新後", content: "更新本文", revision: 1 });
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual(updatedMemo);
-    const [updateSql] = mockedPool.query.mock.calls[0] as [string];
-    expect(updateSql).toContain("WHERE id = $3 AND user_id = $4");
+    const [updateSql, updateParams] = issuedStatements(client)[0];
+    expect(updateSql).toContain(
+      "WHERE id = $3 AND user_id = $4 AND revision = $5",
+    );
+    expect(updateSql).toContain("revision = revision + 1");
+    expect(updateParams).toEqual(["更新後", "更新本文", 1, 99, 1]);
+    // 更新と取得は同一トランザクションで行う
+    expect(issuedStatements(client)[1][0]).toContain("WHERE m.id = $1");
+    expect(transactionControls(client)).toEqual(["BEGIN", "COMMIT"]);
+    expect(mockedPool.query).not.toHaveBeenCalled();
   });
 
   it("PUT /api/memos/:id は不正 ID を 400 で拒否する", async () => {
     const res = await request(createApp())
       .put("/api/memos/abc")
-      .send({ title: "更新後" });
+      .send({ title: "更新後", revision: 1 });
 
     expect(res.status).toBe(400);
     expect(res.body).toEqual({ error: "Invalid memo id" });
@@ -157,14 +169,43 @@ describe("memos router", () => {
   });
 
   it("PUT /api/memos/:id は存在しないメモを 404 で返す", async () => {
-    mockedPool.query.mockResolvedValueOnce({ rowCount: 0, rows: [] });
+    const client = setupTransactionClient(mockedPool.connect, () => ({
+      rowCount: 0,
+      rows: [],
+    }));
 
     const res = await request(createApp())
       .put("/api/memos/999")
-      .send({ title: "更新後" });
+      .send({ title: "更新後", revision: 1 });
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: "Memo not found" });
+    expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
+  });
+
+  it("PUT /api/memos/:id は revision が古いと 409 で拒否する", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("UPDATE memos")) return { rowCount: 0, rows: [] };
+      if (sql.includes("SELECT id FROM memos")) {
+        return { rowCount: 1, rows: [{ id: 1 }] };
+      }
+    });
+
+    const res = await request(createApp())
+      .put("/api/memos/1")
+      .send({ title: "更新後", revision: 1 });
+
+    expect(res.status).toBe(409);
+    expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
+  });
+
+  it("PUT /api/memos/:id は revision がないと 400 で拒否する", async () => {
+    const res = await request(createApp())
+      .put("/api/memos/1")
+      .send({ title: "更新後" });
+
+    expect(res.status).toBe(400);
+    expect(mockedPool.query).not.toHaveBeenCalled();
   });
 
   it("DELETE /api/memos/:id はメモを削除する", async () => {

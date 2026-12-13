@@ -19,7 +19,7 @@ LEFT JOIN tasks t ON t.id = tml.task_id`;
 const MEMO_WITH_TASKS_SELECT = `SELECT m.*, ${MEMO_TASKS_AGG}`;
 
 // 一覧では本文(content)を返さない。本文は個別取得 API で取得する
-const MEMO_SUMMARY_WITH_TASKS_SELECT = `SELECT m.id, m.user_id, m.title, m.created_at, m.updated_at, ${MEMO_TASKS_AGG}`;
+const MEMO_SUMMARY_WITH_TASKS_SELECT = `SELECT m.id, m.user_id, m.title, m.revision, m.created_at, m.updated_at, ${MEMO_TASKS_AGG}`;
 
 /**
  * ユーザーのメモ一覧を本文なし・関連タスク付きで取得する。
@@ -90,7 +90,8 @@ export async function insertMemo(
  * @param userId - 操作ユーザー ID
  * @param title - 新しいタイトル。未指定時は変更しない
  * @param content - 新しい本文。未指定時は変更しない
- * @returns 更新件数
+ * @param revision - クライアントが読み込んだ改訂番号。現在値と一致するときだけ更新する
+ * @returns 更新件数。改訂番号の不一致・対象なしは 0
  */
 export async function updateMemo(
   client: Queryable,
@@ -98,14 +99,16 @@ export async function updateMemo(
   userId: number,
   title: string | undefined,
   content: string | undefined,
+  revision: number,
 ): Promise<number> {
   const result = await client.query(
     `UPDATE memos
      SET title = COALESCE($1, title),
          content = COALESCE($2, content),
+         revision = revision + 1,
          updated_at = NOW()
-     WHERE id = $3 AND user_id = $4`,
-    [title ?? null, content ?? null, id, userId],
+     WHERE id = $3 AND user_id = $4 AND revision = $5`,
+    [title ?? null, content ?? null, id, userId, revision],
   );
   return result.rowCount ?? 0;
 }

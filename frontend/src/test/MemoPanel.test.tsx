@@ -10,6 +10,7 @@ import {
 } from "../api/memos";
 import type { Memo } from "../api/memos";
 import { useAppNavigation } from "../providers/useAppNavigation";
+import { ApiError } from "../api/client";
 import { createQueryWrapper } from "./testUtils";
 
 vi.mock("../api/memos");
@@ -28,6 +29,7 @@ const sampleMemos: Memo[] = [
     user_id: 1,
     title: "メモA",
     content: "内容A",
+    revision: 1,
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
     tasks: [],
@@ -37,6 +39,7 @@ const sampleMemos: Memo[] = [
     user_id: 1,
     title: "メモB",
     content: "内容B",
+    revision: 1,
     created_at: "2026-01-02T00:00:00.000Z",
     updated_at: "2026-01-02T00:00:00.000Z",
     tasks: [{ id: 10, content: "関連タスク" }],
@@ -112,6 +115,7 @@ describe("MemoPanel", () => {
       user_id: 1,
       title: "新しいメモ",
       content: "",
+      revision: 1,
       created_at: "2026-01-03T00:00:00.000Z",
       updated_at: "2026-01-03T00:00:00.000Z",
       tasks: [],
@@ -266,13 +270,14 @@ describe("MemoPanel", () => {
     await new Promise((r) => setTimeout(r, 1000));
     expect(updateMemo).toHaveBeenCalledTimes(1);
 
-    resolveFirst({ ...sampleMemos[0], content: "1回目" });
+    resolveFirst({ ...sampleMemos[0], content: "1回目", revision: 2 });
     await waitFor(() => expect(updateMemo).toHaveBeenCalledTimes(2), {
       timeout: 3000,
     });
     expect(vi.mocked(updateMemo).mock.calls[1][1]).toEqual({
       title: "メモA",
       content: "2回目",
+      revision: 2,
     });
   });
 
@@ -292,7 +297,7 @@ describe("MemoPanel", () => {
     expect(updateMemo).toHaveBeenCalledTimes(1);
     expect(updateMemo).toHaveBeenCalledWith(
       1,
-      { title: "メモA", content: "離脱前の入力" },
+      { title: "メモA", content: "離脱前の入力", revision: 1 },
       { keepalive: true },
     );
     expect(beforeUnload.defaultPrevented).toBe(false);
@@ -311,6 +316,57 @@ describe("MemoPanel", () => {
 
     expect(updateMemo).not.toHaveBeenCalled();
     expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("409 のときは警告を表示し、入力を残したまま上書きしない", async () => {
+    vi.mocked(updateMemo).mockRejectedValue(
+      new ApiError("他の変更が先に保存されています", 409),
+    );
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "競合する編集" },
+    });
+    await waitFor(
+      () => {
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "他の場所で先に更新された",
+        );
+      },
+      { timeout: 3000 },
+    );
+    expect(screen.getByLabelText("メモ内容")).toHaveValue("競合する編集");
+    expect(vi.mocked(updateMemo).mock.calls[0][1]).toMatchObject({
+      revision: 1,
+    });
+  });
+
+  it("保存の送信中に離脱すると、その保存が通った後の revision で送る", async () => {
+    vi.mocked(updateMemo).mockImplementationOnce(() => new Promise(() => {}));
+    vi.mocked(updateMemo).mockResolvedValue(sampleMemos[0]);
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "送信中の入力" },
+    });
+    await waitFor(() => expect(updateMemo).toHaveBeenCalledTimes(1), {
+      timeout: 3000,
+    });
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "離脱直前の入力" },
+    });
+    window.dispatchEvent(new Event("pagehide"));
+
+    expect(updateMemo).toHaveBeenCalledTimes(2);
+    expect(updateMemo).toHaveBeenLastCalledWith(
+      1,
+      { title: "メモA", content: "離脱直前の入力", revision: 2 },
+      { keepalive: true },
+    );
   });
 
   it("本文の取得前は編集できない", async () => {

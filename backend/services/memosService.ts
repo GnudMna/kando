@@ -1,5 +1,5 @@
 import { pool } from "../db.js";
-import { NotFoundError } from "../errors.js";
+import { ConflictError, NotFoundError } from "../errors.js";
 import {
   deleteMemo as deleteMemoQuery,
   fetchMemoWithTasks,
@@ -68,24 +68,43 @@ export async function createMemo(
  * @param userId - 操作ユーザー ID
  * @param title - 新しいタイトル
  * @param content - 新しい本文
+ * @param revision - クライアントが読み込んだ改訂番号
  * @returns 更新後メモ
  * @throws NotFoundError メモが見つからない場合
+ * @throws ConflictError 改訂番号が現在値と一致しない場合
  */
 export async function updateMemo(
   id: number,
   userId: number,
   title: string | undefined,
   content: string | undefined,
+  revision: number,
 ): Promise<MemoWithTasks> {
-  const updated = await updateMemoQuery(pool, id, userId, title, content);
-  if (updated === 0) {
-    throw new NotFoundError("Memo not found");
-  }
-  const memo = await fetchMemoWithTasks(pool, id, userId);
-  if (!memo) {
-    throw new NotFoundError("Memo not found");
-  }
-  return memo;
+  // 更新と取得を同一トランザクションにし、返す revision を自分の更新直後の値に確定させる
+  return withTransaction(async (client) => {
+    const updated = await updateMemoQuery(
+      client,
+      id,
+      userId,
+      title,
+      content,
+      revision,
+    );
+    if (updated === 0) {
+      // 更新 0 件は「対象なし」と「別の更新が先に入った」のどちらか
+      if (await verifyMemoOwnedByUser(client, id, userId)) {
+        throw new ConflictError(
+          "他の変更が先に保存されています。開き直してから保存してください。",
+        );
+      }
+      throw new NotFoundError("Memo not found");
+    }
+    const memo = await fetchMemoWithTasks(client, id, userId);
+    if (!memo) {
+      throw new NotFoundError("Memo not found");
+    }
+    return memo;
+  });
 }
 
 /**

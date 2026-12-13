@@ -703,6 +703,8 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     method: "put",
     path: "/api/memos/{id}",
     summary: "メモの更新",
+    description:
+      "タイトル・本文を更新する。リクエストの revision が現在値と違う場合は 409 を返す。",
     tags: ["Memos"],
     security: authenticatedSecurity,
     request: {
@@ -716,6 +718,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
       400: standardErrors[400],
       401: standardErrors[401],
       404: standardErrors[404],
+      409: standardErrors[409],
     },
   });
 
