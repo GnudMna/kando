@@ -1,5 +1,5 @@
-import bcrypt from "bcryptjs";
 import { pool } from "../db.js";
+import { hashPassword, verifyPassword } from "../password.js";
 import {
   ConflictError,
   ForbiddenError,
@@ -19,18 +19,6 @@ import {
   isUniqueViolation,
   updatePasswordHash,
 } from "../repositories/usersRepository.js";
-
-/** bcrypt コスト係数 */
-export const BCRYPT_ROUNDS = 12;
-
-/**
- * パスワードを bcrypt でハッシュ化する。
- * @param password - 平文のパスワード
- * @returns bcrypt ハッシュ
- */
-export function hashPassword(password: string): Promise<string> {
-  return bcrypt.hash(password, BCRYPT_ROUNDS);
-}
 
 /**
  * ログイン中のユーザーを取得する。
@@ -77,7 +65,7 @@ export async function changeOwnPassword(
   newPassword: string,
 ): Promise<void> {
   const currentHash = await fetchPasswordHash(pool, userId);
-  if (!currentHash || !(await bcrypt.compare(currentPassword, currentHash))) {
+  if (!currentHash || !(await verifyPassword(currentPassword, currentHash))) {
     throw new HttpError(400, "現在のパスワードが正しくありません");
   }
   const newHash = await hashPassword(newPassword);

@@ -1,6 +1,6 @@
 import express from "express";
 import request from "supertest";
-import bcrypt from "bcryptjs";
+import { verify } from "@node-rs/bcrypt";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import adminRouter from "../src/routes/admin.js";
 import usersRouter from "../src/routes/users.js";
@@ -121,9 +121,7 @@ describe("admin router", () => {
     const [sql, params] = mockedPool.query.mock.calls[1] as [string, unknown[]];
     expect(sql).toContain("INSERT INTO users");
     expect(params[0]).toBe("carol");
-    expect(await bcrypt.compare("validpassword12", params[1] as string)).toBe(
-      true,
-    );
+    expect(await verify("validpassword12", params[1] as string)).toBe(true);
     expect(params[2]).toBe(false);
   });
 
@@ -328,9 +326,9 @@ describe("admin router", () => {
 
     expect(res.status).toBe(403);
     const statements = issuedStatements(client);
-    expect(
-      statements.some(([sql]) => sql.includes("DELETE FROM users")),
-    ).toBe(false);
+    expect(statements.some(([sql]) => sql.includes("DELETE FROM users"))).toBe(
+      false,
+    );
     expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
   });
 

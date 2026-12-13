@@ -25,7 +25,7 @@
   },
   "dependencies": {
     "@kando/types": "workspace:*",
-    "bcryptjs": "^3.0.3",
+    "@node-rs/bcrypt": "^2.0.0",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "express": "^5.3.0",

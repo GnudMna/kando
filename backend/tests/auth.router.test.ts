@@ -1,7 +1,7 @@
 import express from "express";
 import cookieParser from "cookie-parser";
 import request from "supertest";
-import bcrypt from "bcryptjs";
+import { hash, parseOptions, verify } from "@node-rs/bcrypt";
 import { SignJWT } from "jose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { errorHandler } from "../src/middleware/errorHandler.js";
@@ -13,6 +13,11 @@ vi.hoisted(() => {
 });
 
 const { default: authRouter } = await import("../src/routes/auth.js");
+
+vi.mock("@node-rs/bcrypt", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@node-rs/bcrypt")>();
+  return { ...actual, verify: vi.fn(actual.verify) };
+});
 
 vi.mock("../src/db.js", () => ({
   pool: {
@@ -223,7 +228,7 @@ describe("auth router", () => {
   });
 
   it("POST /api/auth/login は正しい認証情報で Cookie を返す", async () => {
-    const passwordHash = await bcrypt.hash("validpassword12", 12);
+    const passwordHash = await hash("validpassword12", { cost: 12 });
     mockedPool.query.mockResolvedValueOnce({
       rows: [{ id: 3, password_hash: passwordHash }],
     });
@@ -242,7 +247,7 @@ describe("auth router", () => {
   });
 
   it("POST /api/auth/login はユーザー名の前後の空白を除いて照合する", async () => {
-    const passwordHash = await bcrypt.hash("validpassword12", 12);
+    const passwordHash = await hash("validpassword12", { cost: 12 });
     mockedPool.query.mockResolvedValueOnce({
       rows: [{ id: 3, password_hash: passwordHash }],
     });
@@ -284,7 +289,7 @@ describe("auth router", () => {
   });
 
   it("POST /api/auth/login は呼び出しごとに別のセッションを作る", async () => {
-    const passwordHash = await bcrypt.hash("validpassword12", 12);
+    const passwordHash = await hash("validpassword12", { cost: 12 });
     mockedPool.query.mockResolvedValue({
       rows: [{ id: 3, password_hash: passwordHash }],
     });
@@ -304,7 +309,7 @@ describe("auth router", () => {
   });
 
   it("POST /api/auth/login は誤ったパスワードを 401 で拒否する", async () => {
-    const passwordHash = await bcrypt.hash("validpassword12", 12);
+    const passwordHash = await hash("validpassword12", { cost: 12 });
     mockedPool.query.mockResolvedValueOnce({
       rows: [{ id: 3, password_hash: passwordHash }],
     });
@@ -330,21 +335,15 @@ describe("auth router", () => {
 
   it("POST /api/auth/login は存在しないユーザーでも実際の cost の bcrypt 比較を行う", async () => {
     mockedPool.query.mockResolvedValueOnce({ rows: [] });
-    const compareSpy = vi.spyOn(bcrypt, "compare");
+    vi.mocked(verify).mockClear();
 
-    try {
-      await request(createApp())
-        .post("/api/auth/login")
-        .send({ username: "ghost", password: "validpassword12" });
+    await request(createApp())
+      .post("/api/auth/login")
+      .send({ username: "ghost", password: "validpassword12" });
 
-      expect(compareSpy).toHaveBeenCalledTimes(1);
-      const dummyHash = compareSpy.mock.calls[0][1] as string;
-      // bcryptjs は長さが不正だと計算せず即 false を返すため、60文字であることを固定する
-      expect(dummyHash).toHaveLength(60);
-      expect(bcrypt.getRounds(dummyHash)).toBe(12);
-    } finally {
-      compareSpy.mockRestore();
-    }
+    expect(verify).toHaveBeenCalledTimes(1);
+    const dummyHash = vi.mocked(verify).mock.calls[0][1] as string;
+    expect(parseOptions(dummyHash).cost).toBe(12);
   });
 
   it("POST /api/auth/logout は Cookie をクリアする", async () => {
@@ -412,7 +411,7 @@ describe("auth router", () => {
   });
 
   it("PUT /api/auth/password は現在のパスワードを確かめて変更し、ほかの端末だけを失効させる", async () => {
-    const currentHash = await bcrypt.hash("old-password", 4);
+    const currentHash = await hash("old-password", { cost: 4 });
     mockedPool.query
       .mockResolvedValueOnce({ rows: [{ "?column?": 1 }] })
       .mockResolvedValueOnce({ rows: [{ password_hash: currentHash }] });
@@ -434,9 +433,9 @@ describe("auth router", () => {
       sql.includes("UPDATE users SET password_hash"),
     );
     expect(update?.[1]).toEqual([expect.any(String), 5]);
-    expect(
-      await bcrypt.compare("new-password", (update?.[1] as string[])[0]),
-    ).toBe(true);
+    expect(await verify("new-password", (update?.[1] as string[])[0])).toBe(
+      true,
+    );
     const revoke = statements.find(([sql]) =>
       sql.includes("DELETE FROM user_sessions"),
     );
@@ -445,7 +444,7 @@ describe("auth router", () => {
   });
 
   it("PUT /api/auth/password は現在のパスワードが違えば 400 で変更しない", async () => {
-    const currentHash = await bcrypt.hash("old-password", 4);
+    const currentHash = await hash("old-password", { cost: 4 });
     mockedPool.query
       .mockResolvedValueOnce({ rows: [{ "?column?": 1 }] })
       .mockResolvedValueOnce({ rows: [{ password_hash: currentHash }] });

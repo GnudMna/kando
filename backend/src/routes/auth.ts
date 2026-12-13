@@ -1,6 +1,5 @@
 import { randomUUID } from "node:crypto";
 import { Router } from "express";
-import bcrypt from "bcryptjs";
 import { pool } from "../db.js";
 import { withTransaction } from "../transaction.js";
 import { HttpError, ConflictError } from "../errors.js";
@@ -20,21 +19,10 @@ import {
   verifyAuthToken,
 } from "../authToken.js";
 import { isUniqueViolation } from "../repositories/usersRepository.js";
-import {
-  BCRYPT_ROUNDS,
-  changeOwnPassword,
-  getCurrentUser,
-} from "../services/usersService.js";
+import { changeOwnPassword, getCurrentUser } from "../services/usersService.js";
+import { DUMMY_HASH, hashPassword, verifyPassword } from "../password.js";
 
 const router = Router();
-/**
- * ユーザーが存在しない場合のタイミング攻撃対策用ダミーハッシュ。
- * bcrypt.compare は常に実行されるため、ユーザー名の存否がタイミングで露出しない。
- * bcryptjs は長さが不正なハッシュだと計算せずに false を返すため、
- * 固定文字列ではなく実際の cost で起動時に生成する。
- */
-const DUMMY_HASH = bcrypt.hashSync("dummy-password-for-timing", BCRYPT_ROUNDS);
-
 /**
  * この端末用のセッションを作り、JWT を署名して HttpOnly Cookie としてレスポンスにセットする。
  * 期限切れのセッション行は、ここでまとめて削除する。
@@ -103,7 +91,7 @@ router.post(
     // 自動入力などで混入する前後の空白でログインできなくならないよう除く
     const username = rawUsername.trim();
 
-    const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
+    const passwordHash = await hashPassword(password);
     const userId = await withTransaction(async (client) => {
       // 同時の初回登録を直列化し、二人目が孤立行を受け取らないようにする
       await client.query("LOCK TABLE users IN EXCLUSIVE MODE");
@@ -172,8 +160,8 @@ router.post(
 
     const user = result.rows[0];
     // ユーザーが存在しない場合もダミーハッシュで比較し、タイミング攻撃を防ぐ
-    const hashToCheck = user?.password_hash ?? DUMMY_HASH;
-    const valid = await bcrypt.compare(password, hashToCheck);
+    const hashToCheck = user?.password_hash ?? (await DUMMY_HASH);
+    const valid = await verifyPassword(password, hashToCheck);
 
     if (!user || !valid) {
       res
