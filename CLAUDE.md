@@ -7,7 +7,7 @@
 | 目的              | コマンド                                                                                                                            |
 | :---------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
 | lint / 型チェック | `pnpm run lint` / `pnpm run typecheck`                                                                                              |
-| 品質チェック一式  | `pnpm run test`。lint・型チェック・単体・ルーターテスト・カバレッジ。E2E は含まない                                                 |
+| 品質チェック一式  | `pnpm run test`。整形チェック・lint・型チェック・単体・ルーターテスト・カバレッジ。E2E は含まない                                   |
 | 個別のテスト      | `pnpm --filter <backend\|frontend\|@kando/types> run test`。backend のルーターテストは `run test:router`                            |
 | 整形              | `pnpm run format` で整形、`pnpm run format:check` でずれを検出 (Claude Code の編集後は hook が対象ファイルだけ Prettier で整形する) |
 | E2E               | `pnpm run test:e2e`。PostgreSQL の起動が前提。専用 DB `kanban_db_e2e` を毎回作り直す                                                |

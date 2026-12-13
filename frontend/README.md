@@ -37,7 +37,7 @@ Kando のフロントエンド（React + TypeScript + Vite）です。
 - タスク作成・タスク移動・カラム作成・カラム移動のレスポンスに `rebalanced` があれば、該当アイテムの `position` だけを差し替える（表示順は変えない）
 - タスクの更新・削除はボード（`board.list`）と検索結果（`board.search`）の両方のキャッシュに反映する。コピー・新規作成時は検索キャッシュを無効化して取り直す
 - ボードのキャッシュ (`BoardCache`) は全行を目次の順に持ち、`pending` で取り直しが必要な行 (`unloaded`: 未取得 / `stale`: ほかのブラウザの変更で古い可能性がある) を管理する。行の取得はこのタブの更新が進行中の間は待ち、取得中に更新が始まったら結果を捨てて取り直す (楽観的更新を古い内容で上書きしないため)。進行中の更新は React Query の mutation と、API クライアントを通る更新系リクエスト (カードの完了切り替えや編集画面の保存など mutation を通らないものを含む) で判定する (`src/api/localWrites.ts`)
-- ほかのブラウザの変更通知 (`useRealtimeSync`) では行の目次だけを取り直して取得済みの行を `stale` にし、中身は表示範囲の行だけ取り直す。取り直しは 2 秒に 1 回までにまとめる (API のレートリミットは同じ IP のブラウザで共有するため)。`stale` の行は revision が同じタスクの読み込み済みの子要素を引き継ぐ
+- ほかのブラウザの変更通知 (`useRealtimeSync`) では行の目次だけを取り直して取得済みの行を `stale` にし、中身は表示範囲の行だけ取り直す。取り直しは 2 秒に 1 回までにまとめる (API のレートリミットは同じユーザーのブラウザ・タブで共有するため)。`stale` の行は revision が同じタスクの読み込み済みの子要素を引き継ぐ
 - 統計の列数・タスク数は、未取得の行について目次の件数で数える
 - 行を追加したときは、このタブで追加した行 (`lastAddedRowId`) にだけスクロールする。ほかのブラウザで増えた行ではスクロールしない
 - ログアウトの成功時と 401 受信時は TanStack Query のキャッシュを破棄する
@@ -111,14 +111,18 @@ frontend/
 └── src/
     ├── api/          # API クライアント（ドメイン別モジュール + バレルエクスポート）
     │   ├── client.ts       # 共有 fetch クライアント（Cookie 認証）
+    │   ├── clientId.ts     # タブごとの ID（`X-Client-Id`。自分の変更通知を無視する）
+    │   ├── localWrites.ts  # このタブで進行中の更新系リクエストの追跡
     │   ├── index.ts        # 公開 API のバレルエクスポート
     │   ├── queryClient.ts  # アプリ共有の QueryClient
+    │   ├── queryKeys.ts    # TanStack Query のキー
     │   ├── auth.ts, board.ts, rows.ts, columns.ts, tasks.ts, ...
     │   ├── memos.ts
     │   └── users.ts        # ログイン中のユーザー・パスワード変更・ユーザー管理
     ├── components/   # 画面コンポーネント
     │   ├── ErrorBanner.tsx     # 共通操作エラーバナー
     │   ├── LoginScreen.tsx     # ログイン/登録（Zod 検証）
+    │   ├── ServerUnavailableScreen.tsx  # backend に接続できない間の接続エラー画面
     │   ├── TaskEditModal.tsx, MemoPanel.tsx, ...
     │   ├── DialogShell.tsx     # 見出しと閉じるボタンを持つモーダルの枠
     │   ├── account/            # アカウント (パスワード変更)・ユーザー管理ダイアログ
@@ -132,7 +136,10 @@ frontend/
     │   ├── useKanbanBoardState.tsx  # かんばん画面の状態（編集モーダルの開閉・下書きタスク等）
     │   ├── useMemos.ts         # メモ一覧クエリ・ミューテーション（メモのキャッシュはここに一本化）
     │   ├── useTaskEditForm.ts  # 編集モーダル（詳細読み込み + スナップショット保存）
-    │   └── useLazyTaskDetails.ts
+    │   ├── useLazyTaskDetails.ts
+    │   ├── useVirtualRows.ts   # 行の仮想スクロールと表示範囲の行の取得
+    │   ├── useRealtimeSync.ts  # 変更通知 (SSE) の受信とキャッシュの取り直し
+    │   └── useGanttDateChange.ts, useGanttScrollSync.ts  # ガントのドラッグでの日付変更・横スクロールの同期
     ├── context/      # Context 定義と、それを読む hook（useOperationError, useAppNavigation, useCurrentUser）
     ├── providers/    # Provider コンポーネント（OperationError / AppNavigation / Query）
     ├── test/         # ユニットテスト

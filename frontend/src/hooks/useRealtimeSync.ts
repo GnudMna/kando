@@ -15,7 +15,7 @@ type ChangeScope = "board" | "memos";
 export const REFRESH_DEBOUNCE_MS = 300;
 /**
  * 取り直しの最短間隔 (ms)。ほかのブラウザで連続して更新されても (メモの自動保存など)、
- * 取り直しのリクエストが API のレートリミット (同じ IP で共有) を使い切らないようにする
+ * 取り直しのリクエストが API のレートリミット (同じユーザーで共有) を使い切らないようにする
  */
 export const REFRESH_MIN_INTERVAL_MS = 2_000;
 /** 接続が閉じられたあと、再接続するまでの最初の待ち時間 (ms) */

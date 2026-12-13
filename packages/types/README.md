@@ -24,7 +24,7 @@ Kando のバックエンド・フロントエンド共有型パッケージで�
 packages/types/
 └── src/
     ├── index.ts          # ドメイン型定義
-    ├── validation/       # Zod スキーマ（fields, queryFields, schemas, format, boardQueryOpenApi）
+    ├── validation/       # Zod スキーマ（fields, queryFields, schemas, limits, format, boardQueryOpenApi）
     └── openapi/          # OpenAPI 生成（document, paths, components, setup）とスナップショットテスト
 ```
 

@@ -149,7 +149,7 @@ backend/
 ├── scripts/      # OpenAPI 生成スクリプト等
 ├── tests/        # Vitest テスト（services / middleware / router）
 ├── src/
-│   ├── middleware/   # asyncHandler, authenticate, requireAdmin, validateBody/validateQuery, errorHandler, requestLogger, publishChanges
+│   ├── middleware/   # asyncHandler, authenticate, requireAdmin, validateBody/validateQuery, jsonBody, errorHandler, requestLogger, publishChanges
 │   ├── repositories/ # DB アクセス層
 │   │   ├── boardRepository.ts
 │   │   ├── rowsRepository.ts, columnsRepository.ts, tasksRepository.ts
@@ -171,6 +171,7 @@ backend/
 │   ├── db.ts             # DB 接続と接続待機
 │   ├── errors.ts         # HTTP ステータス付きエラー
 │   ├── migrate.ts        # マイグレーション実行エントリーポイント
+│   ├── password.ts       # パスワードのハッシュ化・照合（@node-rs/bcrypt。スレッドプールで実行）
 │   ├── productionEnv.ts  # 本番環境変数の検査、Cookie / プロキシ設定の解決
 │   ├── rateLimits.ts     # レートリミット設定
 │   ├── server.ts         # Express エントリーポイント

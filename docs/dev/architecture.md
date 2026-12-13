@@ -14,7 +14,9 @@
 `compose.yaml` では `db`（PostgreSQL）、`backend`（Node.js API）、`frontend`（Nginx で静的Reactアプリ配信）を起動します。
 `backend` コンテナ内では起動時にマイグレーション（`node-pg-migrate` によるバージョン管理。`node dist/migrate.js`）を実行したあと、API サーバーを開始します。サーバーは `exec` で起動して node を PID 1 にしているため、`docker stop` の SIGTERM が届いて graceful shutdown が動きます。backend コンテナは root ではなく `node` ユーザーで動きます。
 
-バックエンドの `validateBody` / `validateQuery`、フロントのログインフォーム、OpenAPI 仕様はいずれも `@kando/types/validation` の Zod スキーマを参照します。
+バックエンドの `validateBody` / `validateQuery`、フロントのログイン・パスワード変更・ユーザー管理のフォーム、OpenAPI 仕様はいずれも `@kando/types/validation` の Zod スキーマを参照します。
+
+ほかのブラウザ・共有相手への変更の反映は、backend の更新系 API が成功したときに Server-Sent Events (`GET /api/events`) で「変わった」ことだけを通知し、フロントエンドが API で取り直す方式です。通知は backend のプロセス内で配るため、backend は 1 台で動かす前提です (詳細は [API リファレンスの変更通知](api.md#変更通知-apievents))。
 
 ## セキュリティヘッダー
 
