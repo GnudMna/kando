@@ -160,6 +160,21 @@ describe("MemoPanel", () => {
     expect(screen.getByText("メモA")).toBeInTheDocument();
   });
 
+  it("削除ボタンで Enter を押してもメモを選択しない", async () => {
+    renderMemoPanel();
+    await waitFor(() => screen.getByText("メモB"));
+    const item = screen.getByText("メモB").closest('[role="listitem"]')!;
+    expect(item).not.toHaveAttribute("aria-current");
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "「メモB」を削除" }), {
+      key: "Enter",
+    });
+    expect(item).not.toHaveAttribute("aria-current");
+
+    fireEvent.keyDown(item, { key: "Enter" });
+    expect(item).toHaveAttribute("aria-current", "true");
+  });
+
   it("メモ帳を閉じる", async () => {
     renderMemoPanel();
     await waitFor(() => screen.getByText("メモA"));

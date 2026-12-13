@@ -535,7 +535,11 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
               className={`memo-list-item${selectedId === memo.id ? " memo-list-item--active" : ""}`}
               role="listitem"
               onClick={() => handleSelect(memo)}
-              onKeyDown={(e) => e.key === "Enter" && handleSelect(memo)}
+              onKeyDown={(e) => {
+                if (e.target === e.currentTarget && e.key === "Enter") {
+                  handleSelect(memo);
+                }
+              }}
               tabIndex={0}
               aria-current={selectedId === memo.id ? "true" : undefined}
             >
