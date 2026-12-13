@@ -1,11 +1,11 @@
 import express from "express";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import rowsRouter from "../routes/rows.js";
-import { errorHandler } from "../middleware/errorHandler.js";
-import { pool } from "../db.js";
+import rowsRouter from "../src/routes/rows.js";
+import { errorHandler } from "../src/middleware/errorHandler.js";
+import { pool } from "../src/db.js";
 
-vi.mock("../db.js", () => ({
+vi.mock("../src/db.js", () => ({
   pool: {
     query: vi.fn(),
     connect: vi.fn(),

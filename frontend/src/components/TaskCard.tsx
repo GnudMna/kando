@@ -12,8 +12,8 @@ import {
 } from "lucide-react";
 import type { Task } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
-import * as api from "../api/boardApi";
-import { useOperationError } from "../providers/useOperationError";
+import * as api from "../api";
+import { useOperationError } from "../context/useOperationError";
 import {
   formatDueDate,
   getDueStatusLabel,

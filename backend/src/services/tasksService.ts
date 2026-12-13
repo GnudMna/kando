@@ -13,7 +13,7 @@ import {
   appendPosition,
   assignPosition,
   type PositionSlot,
-} from "../positionSlot.js";
+} from "../utils/positionSlot.js";
 import {
   TASK_RETURNING_COLUMNS,
   calcPosition,

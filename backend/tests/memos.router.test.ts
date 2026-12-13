@@ -1,16 +1,16 @@
 import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import memosRouter from "../routes/memos.js";
-import { errorHandler } from "../middleware/errorHandler.js";
-import { pool } from "../db.js";
+import memosRouter from "../src/routes/memos.js";
+import { errorHandler } from "../src/middleware/errorHandler.js";
+import { pool } from "../src/db.js";
 import {
   issuedStatements,
   setupTransactionClient,
   transactionControls,
 } from "./helpers/transactionClient.js";
 
-vi.mock("../db.js", () => ({
+vi.mock("../src/db.js", () => ({
   pool: {
     query: vi.fn(),
     connect: vi.fn(),

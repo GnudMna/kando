@@ -1,7 +1,7 @@
 import type { PoolClient } from "pg";
 import type { DbColumn } from "../types.js";
 import type { Queryable } from "./rowsRepository.js";
-import { assignPosition, type PositionSlot } from "../positionSlot.js";
+import { assignPosition, type PositionSlot } from "../utils/positionSlot.js";
 
 /**
  * カラムを DB に挿入して新規レコードを返す。

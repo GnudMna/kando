@@ -20,7 +20,7 @@ import {
 import { QueryClient } from "@tanstack/react-query";
 import { queryKeys } from "../api/queryKeys";
 import { createQueryWrapper, sampleBoardRows } from "./testUtils";
-import { createQueryClient } from "../providers/queryClient";
+import { createQueryClient } from "../api/queryClient";
 import type { Row, Task } from "../types";
 
 vi.mock("../api/board");

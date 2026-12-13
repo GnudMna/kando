@@ -1,8 +1,8 @@
 import express from "express";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
-import { errorHandler } from "../middleware/errorHandler.js";
-import { NotFoundError } from "../errors.js";
+import { errorHandler } from "../src/middleware/errorHandler.js";
+import { NotFoundError } from "../src/errors.js";
 
 /**
  * errorHandler テスト用の Express アプリを生成する。

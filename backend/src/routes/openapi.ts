@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
-import { dirname, join, sep } from "node:path";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Router } from "express";
 import { asyncHandler } from "../middleware/asyncHandler.js";
@@ -8,10 +8,8 @@ import { asyncHandler } from "../middleware/asyncHandler.js";
 const router = Router();
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
-/** ソース実行時は `routes/`、本番は `dist/routes/` から backend ルートへ戻る。 */
-const backendRoot = currentDir.endsWith(`${sep}dist${sep}routes`)
-  ? join(currentDir, "..", "..")
-  : join(currentDir, "..");
+/** ソース実行時は `src/routes/`、本番は `dist/routes/` のどちらも 2 つ上が backend ルート。 */
+const backendRoot = join(currentDir, "..", "..");
 const specPath = join(backendRoot, "openapi", "openapi.json");
 
 /** ビルド時に生成した OpenAPI 仕様(初回読み込み後キャッシュ)。 */

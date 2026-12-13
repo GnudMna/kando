@@ -10,7 +10,6 @@ import type { DropResult } from "@hello-pangea/dnd";
 import type { Row, Task, ViewMode } from "../types";
 import { fetchTask, type TaskSnapshotPayload } from "../api/tasks";
 import { useMemoMutations } from "./useMemos";
-import { getDueHighlight } from "../utils/dueDate";
 import { countTasks } from "../utils/taskSearch";
 import { taskNeedsDetailLoad } from "../utils/taskSummary";
 import { useBoardSearch } from "./useBoard/useBoardSearch";
@@ -22,12 +21,13 @@ import type {
 } from "../components/kanban/types";
 import { BoardRowHeader } from "../components/kanban/BoardRowHeader";
 import {
+  getDueHighlight,
   DEFAULT_DUE_SOON_DAYS,
   DUE_SOON_DAYS_STORAGE_KEY,
   normalizeDueSoonDays,
-} from "../components/kanban/constants";
-import { useAppNavigation } from "../providers/useAppNavigation";
-import { useOperationError } from "../providers/useOperationError";
+} from "../utils/dueDate";
+import { useAppNavigation } from "../context/useAppNavigation";
+import { useOperationError } from "../context/useOperationError";
 
 type BoardApi = ReturnType<typeof useBoard>;
 

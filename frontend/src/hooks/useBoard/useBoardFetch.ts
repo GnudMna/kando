@@ -4,7 +4,7 @@ import type { SetStateAction } from "react";
 import type { Row } from "../../types";
 import { fetchBoard } from "../../api/board";
 import { queryKeys } from "../../api/queryKeys";
-import { useOperationError } from "../../providers/useOperationError";
+import { useOperationError } from "../../context/useOperationError";
 import { createMutationErrorHandler } from "../../utils/operationError";
 import {
   appendBoardRows,

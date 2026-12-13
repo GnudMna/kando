@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../db.js", () => ({
+vi.mock("../src/db.js", () => ({
   pool: {
     connect: vi.fn(),
   },
 }));
 
-import { pool } from "../db.js";
-import { withTransaction } from "../transaction.js";
+import { pool } from "../src/db.js";
+import { withTransaction } from "../src/transaction.js";
 
 type MockFn = ReturnType<typeof vi.fn>;
 

@@ -9,7 +9,7 @@ import { CommentSection } from "./CommentSection";
 import { TaskDetailsFields } from "./taskEdit/TaskDetailsFields";
 import { TaskChecklistSection } from "./taskEdit/TaskChecklistSection";
 import { SubtaskSection } from "./taskEdit/SubtaskSection";
-import { DEFAULT_DUE_SOON_DAYS } from "./kanban/constants";
+import { DEFAULT_DUE_SOON_DAYS } from "../utils/dueDate";
 import { MemoLinkSection } from "./taskEdit/MemoLinkSection";
 import { ConfirmDialog } from "./ConfirmDialog";
 

@@ -8,8 +8,8 @@ import {
   type ReactNode,
 } from "react";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
-import type { Row, Task } from "../types";
-import { isE2eTestMode } from "../utils/e2e";
+import type { Row, Task } from "../../types";
+import { isE2eTestMode } from "../../utils/e2e";
 import {
   buildGanttScale,
   dayIndex,
@@ -18,15 +18,15 @@ import {
   resolveGanttRange,
   todayUtcMs,
   type GanttPeriod,
-} from "../utils/gantt";
-import { useGanttScrollSync } from "../hooks/useGanttScrollSync";
-import { useGanttDateChange } from "../hooks/useGanttDateChange";
+} from "../../utils/gantt";
+import { useGanttScrollSync } from "../../hooks/useGanttScrollSync";
+import { useGanttDateChange } from "../../hooks/useGanttDateChange";
 import {
   GANTT_DAY_WIDTH,
   GanttRowBlock,
   type GanttLayout,
-} from "./gantt/GanttRowBlock";
-import { GanttPeriodPicker } from "./gantt/GanttPeriodPicker";
+} from "./GanttRowBlock";
+import { GanttPeriodPicker } from "./GanttPeriodPicker";
 
 /** 最初に表示するとき、今日より何日前を左端にするか。 */
 const INITIAL_DAYS_BEFORE_TODAY = 3;

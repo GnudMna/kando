@@ -1,12 +1,12 @@
 import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import boardRouter from "../routes/board.js";
-import { errorHandler } from "../middleware/errorHandler.js";
-import { pool } from "../db.js";
-import { MAX_SEARCH_RESULTS } from "../repositories/boardRepository.js";
+import boardRouter from "../src/routes/board.js";
+import { errorHandler } from "../src/middleware/errorHandler.js";
+import { pool } from "../src/db.js";
+import { MAX_SEARCH_RESULTS } from "../src/repositories/boardRepository.js";
 
-vi.mock("../db.js", () => ({
+vi.mock("../src/db.js", () => ({
   pool: {
     query: vi.fn(),
     connect: vi.fn(),

@@ -1,9 +1,9 @@
 import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import checklistItemsRouter from "../routes/checklistItems.js";
-import { errorHandler } from "../middleware/errorHandler.js";
-import { pool } from "../db.js";
+import checklistItemsRouter from "../src/routes/checklistItems.js";
+import { errorHandler } from "../src/middleware/errorHandler.js";
+import { pool } from "../src/db.js";
 import {
   BUMP_REVISION_SQL,
   issuedStatements,
@@ -11,7 +11,7 @@ import {
   transactionControls,
 } from "./helpers/transactionClient.js";
 
-vi.mock("../db.js", () => ({
+vi.mock("../src/db.js", () => ({
   pool: {
     query: vi.fn(),
     connect: vi.fn(),

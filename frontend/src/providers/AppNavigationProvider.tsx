@@ -2,7 +2,7 @@ import { useCallback, useRef, useState, type ReactNode } from "react";
 import {
   AppNavigationContext,
   type AppNavigationContextValue,
-} from "./appNavigationContext";
+} from "../context/appNavigationContext";
 
 type OpenTaskHandler = (taskId: number) => void;
 type SelectMemoHandler = (memoId: number) => void;

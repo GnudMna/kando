@@ -339,7 +339,7 @@ Docker Compose 起動時:
 | `pnpm run migrate`          | ビルド済みマイグレーションを実行                     |
 | `pnpm run migrate:create`   | 新しい SQL マイグレーションファイルを作成            |
 | `pnpm run migrate:down`     | 直前のマイグレーションをロールバック                 |
-| `pnpm run dev`              | 開発サーバー起動（`tsx watch server.ts`）            |
+| `pnpm run dev`              | 開発サーバー起動（`tsx watch src/server.ts`）        |
 | `pnpm run build`            | TypeScript ビルド + OpenAPI JSON 生成 (`dist/` 生成) |
 | `pnpm run openapi:generate` | `backend/openapi/openapi.json` を再生成              |
 | `pnpm run start`            | 本番サーバー起動 (`dist/server.js`)                  |
@@ -374,34 +374,36 @@ pnpm run test:coverage
 
 ```text
 backend/
-├── middleware/   # asyncHandler, authenticate, validateBody/validateQuery, errorHandler, requestLogger
 ├── migrations/   # バージョン管理された SQL マイグレーション
 ├── openapi/      # ビルド時生成の OpenAPI JSON（`openapi:generate`）
-├── repositories/ # DB アクセス層
-│   ├── boardRepository.ts
-│   ├── rowsRepository.ts, columnsRepository.ts, tasksRepository.ts
-│   ├── memosRepository.ts, subtasksRepository.ts
-│   ├── checklistItemsRepository.ts, taskCommentsRepository.ts
-│   └── ownershipRepository.ts
-├── routes/       # HTTP ルーティング（薄いハンドラ）
 ├── scripts/      # OpenAPI 生成スクリプト等
-├── services/     # ビジネスロジック
-│   ├── boardService.ts
-│   ├── rowsService.ts, columnsService.ts, tasksService.ts
-│   ├── memosService.ts, subtasksService.ts
-│   └── checklistItemsService.ts, taskCommentsService.ts
-├── transaction.ts # `withTransaction`（専用接続で BEGIN / COMMIT / ROLLBACK）
 ├── tests/        # Vitest テスト（services / middleware / router）
-├── utils/        # groupMap 等の汎用ヘルパー
-├── authToken.ts      # JWT の署名・検証（セッション ID を含む）
-├── db.ts             # DB 接続と接続待機
-├── errors.ts         # HTTP ステータス付きエラー
-├── migrate.ts        # マイグレーション実行エントリーポイント
-├── positionSlot.ts   # 並び順の採番と振り直し
-├── productionEnv.ts  # 本番環境変数の検査、Cookie / プロキシ設定の解決
-├── rateLimits.ts     # レートリミット設定
-├── server.ts         # Express エントリーポイント
-└── types.ts          # @kando/types の再エクスポート
+├── src/
+│   ├── middleware/   # asyncHandler, authenticate, validateBody/validateQuery, errorHandler, requestLogger
+│   ├── repositories/ # DB アクセス層
+│   │   ├── boardRepository.ts
+│   │   ├── rowsRepository.ts, columnsRepository.ts, tasksRepository.ts
+│   │   ├── memosRepository.ts, subtasksRepository.ts
+│   │   ├── checklistItemsRepository.ts, taskCommentsRepository.ts
+│   │   └── ownershipRepository.ts
+│   ├── routes/       # HTTP ルーティング（薄いハンドラ）
+│   ├── services/     # ビジネスロジック
+│   │   ├── boardService.ts
+│   │   ├── rowsService.ts, columnsService.ts, tasksService.ts
+│   │   ├── memosService.ts, subtasksService.ts
+│   │   └── checklistItemsService.ts, taskCommentsService.ts
+│   ├── utils/        # groupMap（汎用ヘルパー）、positionSlot（並び順の採番と振り直し）
+│   ├── authToken.ts      # JWT の署名・検証（セッション ID を含む）
+│   ├── db.ts             # DB 接続と接続待機
+│   ├── errors.ts         # HTTP ステータス付きエラー
+│   ├── migrate.ts        # マイグレーション実行エントリーポイント
+│   ├── productionEnv.ts  # 本番環境変数の検査、Cookie / プロキシ設定の解決
+│   ├── rateLimits.ts     # レートリミット設定
+│   ├── server.ts         # Express エントリーポイント
+│   ├── transaction.ts    # `withTransaction`（専用接続で BEGIN / COMMIT / ROLLBACK）
+│   └── types.ts          # @kando/types の再エクスポート
+├── tsconfig.json         # 型チェック用（scripts・設定ファイルを含む）
+└── tsconfig.build.json   # ビルド用（src のみ、出力は dist/）
 ```
 
 ## 関連ドキュメント

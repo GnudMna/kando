@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import * as api from "../api/boardApi";
+import * as api from "../api";
 import type { Column, Row, Task } from "../types";
 import {
   createFetchMock,

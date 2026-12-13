@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { TaskCard } from "../components/TaskCard";
-import * as api from "../api/boardApi";
+import * as api from "../api";
 import type { Task } from "../types";
 import {
   baseTask,
@@ -12,7 +12,7 @@ import {
   taskWithSubtasks,
 } from "./testUtils";
 
-vi.mock("../api/boardApi");
+vi.mock("../api");
 
 describe("TaskCard", () => {
   const renderTaskCard = (

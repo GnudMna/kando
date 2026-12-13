@@ -1,6 +1,6 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { queryKeys } from "../../api/queryKeys";
-import { useOperationError } from "../../providers/useOperationError";
+import { useOperationError } from "../../context/useOperationError";
 import { createMutationErrorHandler } from "../../utils/operationError";
 import { updateBoardRows, type BoardCache } from "./boardCache";
 

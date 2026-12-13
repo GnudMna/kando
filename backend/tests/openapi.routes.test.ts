@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it, beforeAll } from "vitest";
 import request from "supertest";
 import express from "express";
-import openapiRouter from "../routes/openapi.js";
+import openapiRouter from "../src/routes/openapi.js";
 
 const backendRoot = join(dirname(fileURLToPath(import.meta.url)), "..");
 

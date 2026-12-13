@@ -14,8 +14,8 @@ import {
   Trash2,
 } from "lucide-react";
 import type { ChecklistItem, Task } from "../../types";
-import * as api from "../../api/boardApi";
-import { useOperationError } from "../../providers/useOperationError";
+import * as api from "../../api";
+import { useOperationError } from "../../context/useOperationError";
 import { useLazyTaskDetails } from "../../hooks/useLazyTaskDetails";
 import {
   formatDueDate,

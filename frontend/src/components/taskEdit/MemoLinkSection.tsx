@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Plus, FileText, X } from "lucide-react";
-import type { MemoSummary } from "../../api/boardApi";
-import { useAppNavigation } from "../../providers/useAppNavigation";
+import type { MemoSummary } from "../../api";
+import { useAppNavigation } from "../../context/useAppNavigation";
 
 interface MemoLinkSectionProps {
   allMemos: MemoSummary[] | null;

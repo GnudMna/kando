@@ -3,7 +3,7 @@ import type { DateRange } from "@kando/types";
 import type { Task } from "../types";
 import { fetchTask, updateTask } from "../api/tasks";
 import { updateSubtask } from "../api/subtasks";
-import { useOperationError } from "../providers/useOperationError";
+import { useOperationError } from "../context/useOperationError";
 
 type TaskPatcher = (taskId: number, updater: (prev: Task) => Task) => void;
 

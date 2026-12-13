@@ -6,7 +6,7 @@ import { useAuth } from "../hooks/useAuth";
 import { createQueryWrapper } from "./testUtils";
 
 vi.mock("../hooks/useAuth");
-vi.mock("../components/KanbanBoard", () => ({
+vi.mock("../components/kanban/KanbanBoard", () => ({
   KanbanBoard: () => <div data-testid="kanban-board">KanbanBoard</div>,
 }));
 vi.mock("../components/MemoPanel", () => ({

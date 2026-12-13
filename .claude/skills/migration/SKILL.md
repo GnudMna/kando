@@ -24,7 +24,7 @@ argument-hint: "<kebab-case の名前 (例: add-task-due-date)>"
    - NOT NULL 化や制約の追加の前に、違反する既存データの扱い (削除・既定値の埋め込み) を書き、その理由をコメントに残す
    - 既存データを消す・書き換える処理は、内容をユーザーに確認してから入れる
 4. スキーマに合わせて利用側を更新する
-   - `backend/repositories/` の SQL
+   - `backend/src/repositories/` の SQL
    - `packages/types/src/` の型と Zod スキーマ (API の入出力が変わる場合)
    - テストの fixture やモック (`backend/tests/`)
 5. `docs/dev/architecture.md` のディレクトリ構成にある `migrations/` の説明へ今回の内容を足す。利用者に影響するなら `CHANGELOG.md` の `[Unreleased]` にも追記する

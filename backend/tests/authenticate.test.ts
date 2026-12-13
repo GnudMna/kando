@@ -3,14 +3,14 @@ import cookieParser from "cookie-parser";
 import request from "supertest";
 import { SignJWT } from "jose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authenticate } from "../middleware/authenticate.js";
-import { pool } from "../db.js";
+import { authenticate } from "../src/middleware/authenticate.js";
+import { pool } from "../src/db.js";
 
 vi.hoisted(() => {
   process.env.AUTH_SECRET = "test-auth-secret-for-middleware-tests";
 });
 
-vi.mock("../db.js", () => ({
+vi.mock("../src/db.js", () => ({
   pool: {
     query: vi.fn(),
   },
@@ -73,7 +73,7 @@ describe("authenticate middleware", () => {
     delete process.env.AUTH_SECRET;
     vi.resetModules();
     const { authenticate: freshAuthenticate } =
-      await import("../middleware/authenticate.js");
+      await import("../src/middleware/authenticate.js");
 
     const app = express();
     app.get("/protected", freshAuthenticate, (_req, res) => {

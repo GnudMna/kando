@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoLinkSection } from "../components/taskEdit/MemoLinkSection";
-import type { Memo } from "../api/boardApi";
+import type { Memo } from "../api";
 import { createQueryWrapper } from "./testUtils";
 
 const sampleMemos: Memo[] = [

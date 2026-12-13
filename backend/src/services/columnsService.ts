@@ -1,7 +1,7 @@
 import { pool } from "../db.js";
 import { withTransaction } from "../transaction.js";
 import type { DbColumn } from "../types.js";
-import type { PositionSlot } from "../positionSlot.js";
+import type { PositionSlot } from "../utils/positionSlot.js";
 import {
   createColumn as createColumnQuery,
   deleteColumn as deleteColumnQuery,

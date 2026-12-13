@@ -156,14 +156,16 @@ frontend/
     ├── api/          # API クライアント（ドメイン別モジュール + バレルエクスポート）
     │   ├── client.ts       # 共有 fetch クライアント（Cookie 認証）
     │   ├── index.ts        # 公開 API のバレルエクスポート
-    │   ├── boardApi.ts     # 後方互換用（新規コードは @/api を使用）
+    │   ├── queryClient.ts  # アプリ共有の QueryClient
     │   ├── auth.ts, board.ts, rows.ts, columns.ts, tasks.ts, ...
     │   └── memos.ts
     ├── components/   # 画面コンポーネント
     │   ├── ErrorBanner.tsx     # 共通操作エラーバナー
     │   ├── LoginScreen.tsx     # ログイン/登録（Zod 検証）
-    │   ├── KanbanBoard.tsx, TaskEditModal.tsx, MemoPanel.tsx, ...
-    │   ├── kanban/             # かんばん UI サブコンポーネント
+    │   ├── TaskEditModal.tsx, MemoPanel.tsx, ...
+    │   ├── kanban/             # KanbanBoard とかんばん UI サブコンポーネント
+    │   ├── gantt/              # GanttView とガントチャート UI サブコンポーネント
+    │   ├── list/               # ListView と一覧 UI サブコンポーネント
     │   └── taskEdit/           # 編集モーダルのサブタスク・チェックリスト・メモリンク
     ├── hooks/        # 状態管理フック
     │   ├── useAuth.ts
@@ -172,10 +174,8 @@ frontend/
     │   ├── useMemos.ts         # メモ一覧クエリ・ミューテーション（メモのキャッシュはここに一本化）
     │   ├── useTaskEditForm.ts  # 編集モーダル（詳細読み込み + スナップショット保存）
     │   └── useLazyTaskDetails.ts
-    ├── providers/    # React Context / TanStack Query プロバイダ
-    │   ├── OperationErrorProvider.tsx  # 操作エラー Context
-    │   ├── queryClient.ts
-    │   └── AppNavigationProvider.tsx
+    ├── context/      # Context 定義と、それを読む hook（useOperationError, useAppNavigation）
+    ├── providers/    # Provider コンポーネント（OperationError / AppNavigation / Query）
     ├── test/         # ユニットテスト
     ├── types/        # 型定義
     └── utils/        # 日付/検索/operationError 等の純粋関数

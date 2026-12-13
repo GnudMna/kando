@@ -4,17 +4,17 @@ import request from "supertest";
 import bcrypt from "bcryptjs";
 import { SignJWT } from "jose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { errorHandler } from "../middleware/errorHandler.js";
-import { authenticate } from "../middleware/authenticate.js";
-import { pool } from "../db.js";
+import { errorHandler } from "../src/middleware/errorHandler.js";
+import { authenticate } from "../src/middleware/authenticate.js";
+import { pool } from "../src/db.js";
 
 vi.hoisted(() => {
   process.env.AUTH_SECRET = "test-auth-secret-for-integration-tests";
 });
 
-const { default: authRouter } = await import("../routes/auth.js");
+const { default: authRouter } = await import("../src/routes/auth.js");
 
-vi.mock("../db.js", () => ({
+vi.mock("../src/db.js", () => ({
   pool: {
     query: vi.fn(),
     connect: vi.fn(),

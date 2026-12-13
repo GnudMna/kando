@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { AUTH_RETRY_INTERVAL_MS, useAuth } from "../hooks/useAuth";
-import * as api from "../api/boardApi";
-import { queryClient } from "../providers/queryClient";
+import * as api from "../api";
+import { queryClient } from "../api/queryClient";
 
-vi.mock("../api/boardApi");
+vi.mock("../api");
 
 describe("useAuth", () => {
   beforeEach(() => {

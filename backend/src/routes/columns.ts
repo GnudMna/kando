@@ -13,7 +13,7 @@ import {
   updateColumnTitleBodySchema,
 } from "@kando/types/validation";
 import { NotFoundError } from "../errors.js";
-import { withRebalanced } from "../positionSlot.js";
+import { withRebalanced } from "../utils/positionSlot.js";
 
 const router = Router();
 

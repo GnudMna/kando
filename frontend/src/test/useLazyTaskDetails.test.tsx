@@ -3,7 +3,7 @@ import { render, waitFor } from "@testing-library/react";
 import { useLazyTaskDetails } from "../hooks/useLazyTaskDetails";
 import { fetchTask } from "../api/tasks";
 import { queryKeys } from "../api/queryKeys";
-import { createQueryClient } from "../providers/queryClient";
+import { createQueryClient } from "../api/queryClient";
 import { createQueryWrapper, baseTask } from "./testUtils";
 import type { Task } from "../types";
 

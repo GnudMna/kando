@@ -5,7 +5,7 @@ import { useMemosQuery, useMemoMutations } from "../hooks/useMemos";
 import { createMemo, deleteMemo, fetchMemos, updateMemo } from "../api/memos";
 import { queryKeys } from "../api/queryKeys";
 import { createQueryWrapper } from "./testUtils";
-import { createQueryClient } from "../providers/queryClient";
+import { createQueryClient } from "../api/queryClient";
 import type { Memo, MemoSummary } from "@kando/types";
 
 vi.mock("../api/memos");

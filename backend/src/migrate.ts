@@ -8,7 +8,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 /**
  * マイグレーションファイルのディレクトリを解決する。
- * 開発時(backend/migrate.ts)と本番ビルド後(backend/dist/migrate.js)の両方に対応する。
+ * 開発時(backend/src/migrate.ts)と本番ビルド後(backend/dist/migrate.js)の両方に対応する。
  * @returns migrations ディレクトリの絶対パス
  * @throws Error ディレクトリが見つからない場合
  */

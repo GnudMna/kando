@@ -6,7 +6,7 @@ import type {
   LocalChecklistItem,
   TempId,
 } from "../types";
-import * as api from "../api/boardApi";
+import * as api from "../api";
 import { fetchTask } from "../api/tasks";
 import { ApiError } from "../api/client";
 import { isStartAfterDue, normalizeDueDateValue } from "../utils/dueDate";
@@ -15,7 +15,7 @@ import { tempId, isTemp } from "../utils/localId";
 import { reapplyTaskEdits } from "../utils/taskMerge";
 import { taskNeedsDetailLoad } from "../utils/taskSummary";
 import { useMemoMutations, useMemosQuery } from "./useMemos";
-import { useOperationError } from "../providers/useOperationError";
+import { useOperationError } from "../context/useOperationError";
 
 interface UseTaskEditFormOptions {
   task: Task;

@@ -1,5 +1,5 @@
 import type { PoolClient } from "pg";
-import type { PositionSlot } from "../positionSlot.js";
+import type { PositionSlot } from "../utils/positionSlot.js";
 import type {
   DateRange,
   DbTask,

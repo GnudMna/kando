@@ -6,7 +6,10 @@ import {
   within,
   waitFor,
 } from "@testing-library/react";
-import { GANTT_PERIOD_STORAGE_KEY, GanttView } from "../components/GanttView";
+import {
+  GANTT_PERIOD_STORAGE_KEY,
+  GanttView,
+} from "../components/gantt/GanttView";
 import * as tasksApi from "../api/tasks";
 import * as subtasksApi from "../api/subtasks";
 import type { Row, Task } from "../types";
@@ -17,7 +20,7 @@ vi.mock("../api/tasks");
 vi.mock("../api/subtasks");
 
 const reportError = vi.fn();
-vi.mock("../providers/useOperationError", () => ({
+vi.mock("../context/useOperationError", () => ({
   useOperationError: () => ({ reportError }),
 }));
 

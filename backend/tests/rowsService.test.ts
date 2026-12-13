@@ -1,25 +1,25 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../db.js", () => ({
+vi.mock("../src/db.js", () => ({
   pool: {
     connect: vi.fn(),
   },
 }));
 
-vi.mock("../repositories/rowsRepository.js", () => ({
+vi.mock("../src/repositories/rowsRepository.js", () => ({
   insertRow: vi.fn(),
   updateRowTitle: vi.fn(),
   deleteRow: vi.fn(),
 }));
 
-vi.mock("../repositories/columnsRepository.js", () => ({
+vi.mock("../src/repositories/columnsRepository.js", () => ({
   insertColumn: vi.fn(),
 }));
 
-import * as repository from "../repositories/rowsRepository.js";
-import * as columnsRepository from "../repositories/columnsRepository.js";
-import * as service from "../services/rowsService.js";
-import { pool } from "../db.js";
+import * as repository from "../src/repositories/rowsRepository.js";
+import * as columnsRepository from "../src/repositories/columnsRepository.js";
+import * as service from "../src/services/rowsService.js";
+import { pool } from "../src/db.js";
 
 type DbRow = {
   id: number;

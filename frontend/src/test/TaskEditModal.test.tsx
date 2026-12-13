@@ -3,7 +3,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TaskEditModal } from "../components/TaskEditModal";
-import * as api from "../api/boardApi";
+import * as api from "../api";
 import * as memosApi from "../api/memos";
 import {
   baseTask,
@@ -12,7 +12,7 @@ import {
   createQueryWrapper,
 } from "./testUtils";
 
-vi.mock("../api/boardApi");
+vi.mock("../api");
 vi.mock("../api/memos");
 
 describe("TaskEditModal", () => {

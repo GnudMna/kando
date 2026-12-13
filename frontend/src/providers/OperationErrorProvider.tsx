@@ -2,7 +2,7 @@ import { useCallback, useMemo, useState, type ReactNode } from "react";
 import {
   OperationErrorContext,
   type OperationErrorContextValue,
-} from "./operationErrorContext";
+} from "../context/operationErrorContext";
 
 /**
  * 操作エラー表示用の React Context プロバイダー。

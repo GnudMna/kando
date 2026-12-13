@@ -1,6 +1,10 @@
 // validate ミドルウェア。parseId / validateBody / validateQuery のユニットテスト
 import { describe, it, expect } from "vitest";
-import { parseId, validateBody, validateQuery } from "../middleware/validate";
+import {
+  parseId,
+  validateBody,
+  validateQuery,
+} from "../src/middleware/validate";
 import {
   boardQuerySchema,
   validateTestBodySchema,

@@ -3,17 +3,17 @@ import cookieParser from "cookie-parser";
 import request from "supertest";
 import { SignJWT } from "jose";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { authenticate } from "../middleware/authenticate.js";
-import { defaultJsonBody } from "../middleware/jsonBody.js";
-import { errorHandler } from "../middleware/errorHandler.js";
-import memosRouter from "../routes/memos.js";
-import { pool } from "../db.js";
+import { authenticate } from "../src/middleware/authenticate.js";
+import { defaultJsonBody } from "../src/middleware/jsonBody.js";
+import { errorHandler } from "../src/middleware/errorHandler.js";
+import memosRouter from "../src/routes/memos.js";
+import { pool } from "../src/db.js";
 
 vi.hoisted(() => {
   process.env.AUTH_SECRET = "test-auth-secret-for-body-limit-tests";
 });
 
-vi.mock("../db.js", () => ({
+vi.mock("../src/db.js", () => ({
   pool: {
     query: vi.fn(),
     connect: vi.fn(),

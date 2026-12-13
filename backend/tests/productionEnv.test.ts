@@ -5,7 +5,7 @@ import {
   isCookieSecure,
   productionEnvError,
   trustProxyHops,
-} from "../productionEnv.js";
+} from "../src/productionEnv.js";
 
 describe("productionEnvError", () => {
   it("本番以外では検査しない", () => {

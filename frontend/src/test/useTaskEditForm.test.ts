@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useTaskEditForm } from "../hooks/useTaskEditForm";
-import * as api from "../api/boardApi";
+import * as api from "../api";
 import { ApiError } from "../api/client";
 import * as tasksApi from "../api/tasks";
 import * as memosApi from "../api/memos";
@@ -11,10 +11,10 @@ import {
   taskWithSubtasks,
   createQueryWrapper,
 } from "./testUtils";
-import type { Memo } from "../api/boardApi";
+import type { Memo } from "../api";
 import type { Task } from "../types";
 
-vi.mock("../api/boardApi");
+vi.mock("../api");
 vi.mock("../api/memos");
 
 describe("useTaskEditForm", () => {

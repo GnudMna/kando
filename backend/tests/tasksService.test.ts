@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../repositories/tasksRepository.js", () => ({
+vi.mock("../src/repositories/tasksRepository.js", () => ({
   TASK_RETURNING_COLUMNS:
     "id, column_id, content, start_date::text AS start_date, due_date::text AS due_date, position, completed",
   calcPosition: vi.fn((index: number) => (index + 1) * 1000),
@@ -13,17 +13,17 @@ vi.mock("../repositories/tasksRepository.js", () => ({
   updateTaskPositions: vi.fn(),
 }));
 
-vi.mock("../db.js", () => ({
+vi.mock("../src/db.js", () => ({
   pool: {
     query: vi.fn(),
     connect: vi.fn(),
   },
 }));
 
-import * as repository from "../repositories/tasksRepository.js";
-import * as service from "../services/tasksService.js";
-import { pool } from "../db.js";
-import { NotFoundError } from "../errors.js";
+import * as repository from "../src/repositories/tasksRepository.js";
+import * as service from "../src/services/tasksService.js";
+import { pool } from "../src/db.js";
+import { NotFoundError } from "../src/errors.js";
 import type { Task, TaskSnapshotPayload } from "@kando/types";
 
 type MockFn = ReturnType<typeof vi.fn>;

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
-import { ListView } from "../components/ListView";
-import * as api from "../api/boardApi";
+import { ListView } from "../components/list/ListView";
+import * as api from "../api";
 import type { Row, Task } from "../types";
 import {
   baseTask,
@@ -12,7 +12,7 @@ import {
 } from "./testUtils";
 import type { DueHighlightResult } from "../utils/dueDate";
 
-vi.mock("../api/boardApi");
+vi.mock("../api");
 
 describe("ListView", () => {
   const onRowHeaderRender = vi.fn((row: { title: string }) => (

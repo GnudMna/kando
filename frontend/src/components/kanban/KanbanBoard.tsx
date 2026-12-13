@@ -1,20 +1,20 @@
 import { lazy, Suspense, useRef } from "react";
-import { useBoard } from "../hooks/useBoard";
-import { useKanbanBoardState } from "../hooks/useKanbanBoardState";
-import { BoardToolbar } from "./kanban/BoardToolbar";
-import { BoardEmptyState } from "./kanban/BoardEmptyState";
-import { KanbanRowsView } from "./kanban/KanbanRowsView";
-import { BoardLoadMore } from "./kanban/BoardLoadMore";
-import { ConfirmDialog } from "./ConfirmDialog";
+import { useBoard } from "../../hooks/useBoard";
+import { useKanbanBoardState } from "../../hooks/useKanbanBoardState";
+import { BoardToolbar } from "./BoardToolbar";
+import { BoardEmptyState } from "./BoardEmptyState";
+import { KanbanRowsView } from "./KanbanRowsView";
+import { BoardLoadMore } from "./BoardLoadMore";
+import { ConfirmDialog } from "../ConfirmDialog";
 
 const TaskEditModal = lazy(() =>
-  import("./TaskEditModal").then((m) => ({ default: m.TaskEditModal })),
+  import("../TaskEditModal").then((m) => ({ default: m.TaskEditModal })),
 );
 const ListView = lazy(() =>
-  import("./ListView").then((m) => ({ default: m.ListView })),
+  import("../list/ListView").then((m) => ({ default: m.ListView })),
 );
 const GanttView = lazy(() =>
-  import("./GanttView").then((m) => ({ default: m.GanttView })),
+  import("../gantt/GanttView").then((m) => ({ default: m.GanttView })),
 );
 
 /**

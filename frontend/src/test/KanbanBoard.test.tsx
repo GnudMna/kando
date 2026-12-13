@@ -2,10 +2,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { KanbanBoard } from "../components/KanbanBoard";
+import { KanbanBoard } from "../components/kanban/KanbanBoard";
 import { useBoard } from "../hooks/useBoard";
 import { fetchBoard, fetchBoardSearch } from "../api/board";
-import { useAppNavigation } from "../providers/useAppNavigation";
+import { useAppNavigation } from "../context/useAppNavigation";
 import {
   createMockUseBoardReturn,
   createQueryWrapper,
@@ -45,13 +45,13 @@ vi.mock("../components/TaskEditModal", () => ({
   ),
 }));
 
-vi.mock("../components/ListView", () => ({
+vi.mock("../components/list/ListView", () => ({
   ListView: ({ rows }: { rows: unknown[] }) => (
     <div data-testid="list-view">{rows.length} rows in list</div>
   ),
 }));
 
-vi.mock("../components/GanttView", () => ({
+vi.mock("../components/gantt/GanttView", () => ({
   GanttView: ({ rows }: { rows: unknown[] }) => (
     <div data-testid="gantt-view">{rows.length} rows in gantt</div>
   ),

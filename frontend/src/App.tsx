@@ -1,15 +1,15 @@
 import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
 import { Moon, Sun, NotebookPen, LogOut } from "lucide-react";
-import { KanbanBoard } from "./components/KanbanBoard";
+import { KanbanBoard } from "./components/kanban/KanbanBoard";
 import { ErrorBanner } from "./components/ErrorBanner";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LoginScreen } from "./components/LoginScreen";
 import { MemoPanel } from "./components/MemoPanel";
 import { ServerUnavailableScreen } from "./components/ServerUnavailableScreen";
 import { useAuth } from "./hooks/useAuth";
-import { useAppNavigation } from "./providers/useAppNavigation";
+import { useAppNavigation } from "./context/useAppNavigation";
 import { OperationErrorProvider } from "./providers/OperationErrorProvider";
-import { useOperationError } from "./providers/useOperationError";
+import { useOperationError } from "./context/useOperationError";
 
 type ThemeMode = "dark" | "light";
 

@@ -1,10 +1,10 @@
 import { useLayoutEffect, useRef, useState, useEffect } from "react";
 import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import { Plus } from "lucide-react";
-import type { Column, Row, Task } from "../types";
-import type { DueHighlightResult } from "../utils/dueDate";
-import { isE2eTestMode } from "../utils/e2e";
-import { ListTaskRow } from "./list/ListTaskRow";
+import type { Column, Row, Task } from "../../types";
+import type { DueHighlightResult } from "../../utils/dueDate";
+import { isE2eTestMode } from "../../utils/e2e";
+import { ListTaskRow } from "./ListTaskRow";
 
 /** `ListView` コンポーネントの props。 */
 interface Props {

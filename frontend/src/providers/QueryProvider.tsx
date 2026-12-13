@@ -1,6 +1,6 @@
 import { QueryClientProvider } from "@tanstack/react-query";
 import type { ReactNode } from "react";
-import { queryClient } from "./queryClient.js";
+import { queryClient } from "../api/queryClient.js";
 
 /**
  * アプリ全体を React Query でラップするプロバイダー。

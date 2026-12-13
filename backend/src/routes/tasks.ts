@@ -9,7 +9,7 @@ import {
   updateTaskBodySchema,
 } from "@kando/types/validation";
 import { NotFoundError } from "../errors.js";
-import { withRebalanced } from "../positionSlot.js";
+import { withRebalanced } from "../utils/positionSlot.js";
 import {
   createTask,
   updateTask,

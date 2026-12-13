@@ -1,7 +1,7 @@
 import express from "express";
 import request from "supertest";
 import { describe, it } from "vitest";
-import { AUTH_FAILURE_LIMIT, applyRateLimits } from "../rateLimits.js";
+import { AUTH_FAILURE_LIMIT, applyRateLimits } from "../src/rateLimits.js";
 
 /**
  * レートリミットテスト用の Express アプリを生成する。

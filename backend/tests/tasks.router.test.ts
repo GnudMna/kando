@@ -1,13 +1,13 @@
 import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import tasksRouter from "../routes/tasks.js";
-import { errorHandler } from "../middleware/errorHandler.js";
-import * as tasksService from "../services/tasksService.js";
-import { NotFoundError } from "../errors.js";
+import tasksRouter from "../src/routes/tasks.js";
+import { errorHandler } from "../src/middleware/errorHandler.js";
+import * as tasksService from "../src/services/tasksService.js";
+import { NotFoundError } from "../src/errors.js";
 import type { Task } from "@kando/types";
 
-vi.mock("../services/tasksService.js", () => ({
+vi.mock("../src/services/tasksService.js", () => ({
   createTask: vi.fn(),
   updateTask: vi.fn(),
   saveTaskSnapshot: vi.fn(),

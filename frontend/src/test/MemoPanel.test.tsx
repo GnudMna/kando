@@ -13,7 +13,7 @@ import {
   MAX_MEMO_CONTENT_LENGTH,
   MAX_MEMO_TITLE_LENGTH,
 } from "@kando/types/validation";
-import { useAppNavigation } from "../providers/useAppNavigation";
+import { useAppNavigation } from "../context/useAppNavigation";
 import { ApiError } from "../api/client";
 import { createQueryWrapper } from "./testUtils";
 

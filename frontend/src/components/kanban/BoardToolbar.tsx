@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import type { ViewMode } from "../../types";
 import { InlineNameForm } from "./InlineNameForm";
-import { MAX_DUE_SOON_DAYS, normalizeDueSoonDays } from "./constants";
+import { MAX_DUE_SOON_DAYS, normalizeDueSoonDays } from "../../utils/dueDate";
 
 interface BoardToolbarProps {
   isAddingRow: boolean;

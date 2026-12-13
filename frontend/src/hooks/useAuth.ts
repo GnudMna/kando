@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from "react";
-import * as api from "../api/boardApi";
-import { setOnUnauthorized } from "../api/boardApi";
-import { queryClient } from "../providers/queryClient";
+import * as api from "../api";
+import { setOnUnauthorized } from "../api";
+import { queryClient } from "../api/queryClient";
 
 /** 認証フローの現在フェーズ。 */
 export type AuthStatus =

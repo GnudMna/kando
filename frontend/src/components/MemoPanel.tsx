@@ -15,7 +15,7 @@ import {
 } from "../hooks/useMemos";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useDraggable } from "../hooks/useDraggable";
-import { useAppNavigation } from "../providers/useAppNavigation";
+import { useAppNavigation } from "../context/useAppNavigation";
 
 const memoDateFormatter = new Intl.DateTimeFormat("ja-JP", {
   month: "short",
