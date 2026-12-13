@@ -241,6 +241,10 @@ export function useTaskEditForm({
         setHasConflict(!onCreate);
       } else if (err instanceof ApiError && err.status === 400) {
         setSaveError(`入力内容に問題があります: ${err.message}`);
+      } else if (err instanceof ApiError && err.status === 413) {
+        setSaveError(
+          "コメントやサブタスクの量が多すぎて保存できません。不要なコメントやサブタスクを削除してから保存してください。",
+        );
       } else {
         setSaveError("保存中にエラーが発生しました。再試行してください。");
       }

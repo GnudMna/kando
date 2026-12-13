@@ -2,6 +2,7 @@ import { Router } from "express";
 import type { TaskSnapshotPayload } from "@kando/types";
 import { parseId, validateBody } from "../middleware/validate.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
+import { taskJsonBody } from "../middleware/jsonBody.js";
 import {
   createTaskBodySchema,
   moveTaskBodySchema,
@@ -47,6 +48,7 @@ router.get(
  */
 router.post(
   "/",
+  taskJsonBody,
   validateBody(createTaskBodySchema),
   asyncHandler(async (req, res) => {
     const {
@@ -173,6 +175,7 @@ router.put(
  */
 router.put(
   "/:id/snapshot",
+  taskJsonBody,
   validateBody(taskSnapshotBodySchema),
   asyncHandler(async (req, res) => {
     const id = parseId(req.params.id);

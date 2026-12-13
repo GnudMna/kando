@@ -26,7 +26,7 @@ Docker Compose 起動時:
 - 認証が要らないのは `/api/health`・`/api/liveness`・`/api/auth/*`・`/api/openapi.json`・`/api/docs` だけ。それ以外は JWT 認証が必須 ([認証](#認証))
 - リクエストボディとクエリパラメータは [`@kando/types`](../../packages/types/README.md) の Zod スキーマで検証し、違反は 400 を返す
 - 同時更新の検出: タスク (スナップショット保存) とメモは `revision` を持ち、古い `revision` での更新は 409 を返す ([スナップショット保存](#タスクのスナップショット保存)・[メモ](#メモ-apimemos))
-- JSON ボディの上限は 100kb。`/api/memos` だけはメモ本文（最大 50,000 文字）を収めるため 512kb
+- JSON ボディの上限は 100kb。`/api/memos` はメモ本文（最大 50,000 文字）を収めるため 512kb、`POST /api/tasks` と `PUT /api/tasks/:id/snapshot` はコメント・サブタスクを全件送るため 2mb
 - 不正な JSON は 400、ボディの上限超過は 413 を返す
 - パス・ボディ・クエリの ID は PostgreSQL の `INTEGER` 上限（2147483647）以下でなければ 400 になる
 - タスクとカラムの並び順は対象行をロックしてから採番する。希望位置が衝突するか間隔が潰れたときは並び全体を 1000 刻みに振り直し、`POST /api/tasks`・`PUT /api/tasks/:id/move`・`PUT /api/columns/:id/move`・`POST /api/columns` のレスポンスに `rebalanced: [{ id, position }]` を含める。振り直しがなければ `rebalanced` は含まれない

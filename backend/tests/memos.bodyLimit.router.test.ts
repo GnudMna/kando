@@ -7,6 +7,7 @@ import { authenticate } from "../src/middleware/authenticate.js";
 import { defaultJsonBody } from "../src/middleware/jsonBody.js";
 import { errorHandler } from "../src/middleware/errorHandler.js";
 import memosRouter from "../src/routes/memos.js";
+import tasksRouter from "../src/routes/tasks.js";
 import { pool } from "../src/db.js";
 
 vi.hoisted(() => {
@@ -110,18 +111,53 @@ describe("memos API のボディ上限", () => {
     expect(res.status).toBe(413);
   });
 
-  it("メモ以外の API は 100KB 超のボディを 413 にする", async () => {
+  it("メモ・タスク作成/一括保存以外の API は 100KB 超のボディを 413 にする", async () => {
     const app = express();
     app.use(defaultJsonBody);
-    app.post("/api/tasks", (_req, res) => {
+    app.post("/api/columns", (_req, res) => {
       res.json({ ok: true });
     });
     app.use(errorHandler);
 
     const res = await request(app)
-      .post("/api/tasks")
+      .post("/api/columns")
       .send({ content: "x".repeat(150 * 1024) });
 
     expect(res.status).toBe(413);
+  });
+
+  it("タスクの一括保存は 100KB 超のボディを認証後に受け付け、未認証は 401 になる", async () => {
+    const make = () => {
+      const app = express();
+      app.use(defaultJsonBody);
+      app.use(cookieParser());
+      app.use("/api", authenticate);
+      app.use("/api/tasks", tasksRouter);
+      app.use(errorHandler);
+      return app;
+    };
+    const body = {
+      content: "t",
+      checklists: [],
+      subtasks: [],
+      comments: Array.from({ length: 40 }, () => ({
+        content: "あ".repeat(2000),
+      })),
+      revision: 1,
+    };
+
+    const unauth = await request(make())
+      .put("/api/tasks/1/snapshot")
+      .send(body);
+    expect(unauth.status).toBe(401);
+
+    const token = await signToken();
+    mockedPool.query.mockResolvedValueOnce({ rows: [{ "?column?": 1 }] });
+    const res = await request(make())
+      .put("/api/tasks/1/snapshot")
+      .set("Authorization", `Bearer ${token}`)
+      .send(body);
+    expect(res.status).not.toBe(413);
+    expect(res.status).not.toBe(401);
   });
 });
