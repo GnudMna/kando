@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   addChangeRecipients,
   changeScopeForPath,
+  changeTargetsForRequest,
   publishChanges,
 } from "../src/middleware/publishChanges.js";
 import { pool } from "../src/db.js";
@@ -54,6 +55,45 @@ describe("changeScopeForPath", () => {
     ["/api/memosx", null],
   ])("%s → %s", (path, scope) => {
     expect(changeScopeForPath(path)).toBe(scope);
+  });
+});
+
+describe("changeTargetsForRequest", () => {
+  it.each([
+    ["/api/rows/3", undefined, [{ kind: "row", id: 3 }]],
+    ["/api/rows/3/members/2", undefined, [{ kind: "row", id: 3 }]],
+    ["/api/tasks/4/snapshot", undefined, [{ kind: "task", id: 4 }]],
+    [
+      "/api/tasks/4/move",
+      { column_id: 7 },
+      [
+        { kind: "task", id: 4 },
+        { kind: "column", id: 7 },
+      ],
+    ],
+    ["/api/tasks", { column_id: 7 }, [{ kind: "column", id: 7 }]],
+    ["/api/columns", { row_id: 2 }, [{ kind: "row", id: 2 }]],
+    ["/api/subtasks", { task_id: 5 }, [{ kind: "task", id: 5 }]],
+    [
+      "/api/checklist-items",
+      { task_id: 5, subtask_id: null },
+      [{ kind: "task", id: 5 }],
+    ],
+    ["/api/task-comments/9", undefined, [{ kind: "comment", id: 9 }]],
+    ["/api/memos/6", undefined, [{ kind: "memo", id: 6 }]],
+    [
+      "/api/memos/6/tasks/8",
+      undefined,
+      [
+        { kind: "memo", id: 6 },
+        { kind: "task", id: 8 },
+      ],
+    ],
+    ["/api/memos", { title: "a" }, []],
+    ["/api/rows/abc", undefined, []],
+    ["/api/admin/users/2", undefined, null],
+  ])("%s", (path, body, targets) => {
+    expect(changeTargetsForRequest(path, body)).toEqual(targets);
   });
 });
 
@@ -141,8 +181,8 @@ describe("publishChanges middleware (共有相手への通知)", () => {
     closeAllSubscribers();
   });
 
-  it("行を共有しているユーザーにも通知し、共有していないユーザーには通知しない", async () => {
-    mockedQuery.mockResolvedValueOnce({ rows: [{ user_id: 2 }] });
+  it("変更された行のメンバーにだけ通知し、共有していないユーザーには通知しない", async () => {
+    mockedQuery.mockResolvedValue({ rows: [{ user_id: 2 }] });
 
     await request(createApp()).put("/api/tasks/1").expect(200);
 
@@ -150,12 +190,57 @@ describe("publishChanges middleware (共有相手への通知)", () => {
     expect(receivedBy.get(1)).toHaveLength(1);
     expect(receivedBy.get(3)).toHaveLength(0);
     const [sql, params] = mockedQuery.mock.calls[0] as [string, unknown[]];
-    expect(sql).toContain("FROM row_access");
-    expect(params).toEqual([1]);
+    expect(sql).toContain("FROM tasks t");
+    expect(sql).toContain("row_access");
+    expect(params).toEqual([[1]]);
+  });
+
+  it("処理前のメンバーにも通知する (行の削除・メンバー解除で共有が消える場合)", async () => {
+    mockedQuery
+      .mockResolvedValueOnce({ rows: [{ user_id: 2 }] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    await request(createApp()).delete("/api/rows/1").expect(200);
+
+    await vi.waitFor(() => expect(receivedBy.get(2)).toHaveLength(1));
+    expect(receivedBy.get(3)).toHaveLength(0);
+  });
+
+  it("作成先・移動先などボディの ID から求めた行のメンバーには処理後に通知する", async () => {
+    mockedQuery.mockResolvedValue({ rows: [{ user_id: 3 }] });
+    const app = express();
+    app.use((req, _res, next) => {
+      req.userId = 1;
+      next();
+    });
+    app.use(express.json());
+    app.use("/api", publishChanges);
+    app.post("/api/tasks", (_req, res) => {
+      res.json({ id: 10 });
+    });
+
+    await request(app).post("/api/tasks").send({ column_id: 7 }).expect(200);
+
+    await vi.waitFor(() => expect(receivedBy.get(3)).toHaveLength(1));
+    expect(receivedBy.get(2)).toHaveLength(0);
+    const [sql, params] = mockedQuery.mock.calls[0] as [string, unknown[]];
+    expect(sql).toContain("FROM columns c");
+    expect(params).toEqual([[7]]);
+  });
+
+  it("行を特定できないパスは、行を共有している全員に通知する", async () => {
+    mockedQuery.mockResolvedValue({ rows: [{ user_id: 2 }, { user_id: 3 }] });
+
+    await request(createApp()).put("/api/admin/users/2").expect(200);
+
+    await vi.waitFor(() => expect(receivedBy.get(3)).toHaveLength(1));
+    expect(receivedBy.get(2)).toHaveLength(1);
+    const [sql] = mockedQuery.mock.calls[0] as [string];
+    expect(sql).toContain("FROM row_access ra");
   });
 
   it("addChangeRecipients で加えたユーザーにも通知する", async () => {
-    mockedQuery.mockResolvedValueOnce({ rows: [] });
+    mockedQuery.mockResolvedValue({ rows: [] });
     const app = express();
     app.use((req, _res, next) => {
       req.userId = 1;
@@ -177,7 +262,7 @@ describe("publishChanges middleware (共有相手への通知)", () => {
     const consoleErrorSpy = vi
       .spyOn(console, "error")
       .mockImplementation(() => undefined);
-    mockedQuery.mockRejectedValueOnce(new Error("db down"));
+    mockedQuery.mockRejectedValue(new Error("db down"));
 
     await request(createApp()).put("/api/tasks/1").expect(200);
 

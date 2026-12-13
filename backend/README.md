@@ -156,7 +156,7 @@ backend/
 │   │   ├── memosRepository.ts, subtasksRepository.ts
 │   │   ├── checklistItemsRepository.ts, taskCommentsRepository.ts
 │   │   ├── usersRepository.ts          # ユーザー・パスワード・セッション
-│   │   ├── collaboratorsRepository.ts  # 変更通知の宛先 (行を共有している相手)
+│   │   ├── collaboratorsRepository.ts  # 変更通知の宛先 (変更された行のメンバー)
 │   │   └── ownershipRepository.ts      # タスク・メモのアクセス確認
 │   ├── routes/       # HTTP ルーティング（薄いハンドラ）
 │   ├── services/     # ビジネスロジック
