@@ -53,8 +53,8 @@ pnpm workspaces で、ルートと 3 つのパッケージを管理していま�
 ├── e2e/                  # Playwright E2E テスト
 ├── scripts/
 │   ├── common/           # dev / test / format / release / E2E 用 DB などの Node.js スクリプトと、.sh / .bat の共通処理
-│   ├── linux/            # DB バックアップ・復元、リリース（.sh）
-│   └── windows/          # DB バックアップ・復元、リリース（.bat / .ps1）
+│   ├── linux/            # DB バックアップ・復元（.sh）
+│   └── windows/          # DB バックアップ・復元（.bat）
 ├── docs/
 │   ├── dev/              # 開発者向けドキュメント
 │   └── user/             # 利用者向けドキュメント（導入・使い方・バックアップ）

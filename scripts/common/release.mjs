@@ -1,12 +1,13 @@
 /**
  * リリース手順を一括実行する (バージョン更新 / CHANGELOG / 品質チェック / Git コミット / Docker イメージの保存)。
- * Windows からは scripts/windows/release.ps1 経由で呼ぶ。
+ * DevContainer 内での実行が前提 (PostgreSQL への接続と Docker CLI が必要なため)。
+ * ホストで実行すると中断する。
  *
- * Usage:
+ * Usage (DevContainer のターミナルで):
  *   git fetch origin develop
  *   git switch -c release/v1.1.0 origin/develop
- *   node scripts/common/release.mjs --version 1.1.0
- *   node scripts/common/release.mjs --bump patch --dry-run
+ *   pnpm run release --version 1.1.0
+ *   pnpm run release --bump patch --dry-run
  *
  * Options:
  *   --bump patch|minor|major  現在のバージョンから SemVer インクリメント
@@ -14,7 +15,7 @@
  *   --date yyyy-MM-dd         リリース日 (既定: 本日)
  *   --dry-run                 変更内容を表示するのみ
  *   --skip-check              ライセンス・脆弱性・品質チェック・ビルドをスキップ
- *   --skip-e2e                E2E をスキップ (PostgreSQL が無い環境向け)
+ *   --skip-e2e                E2E をスキップ
  *   --no-commit               Git コミットを作成しない
  *   --allow-dirty             未コミット変更があっても続行する
  *   --skip-docker             Docker イメージのビルドと保存をスキップ
@@ -28,6 +29,7 @@ import { spawnSync } from "node:child_process";
 import {
   createReadStream,
   createWriteStream,
+  existsSync,
   mkdirSync,
   readFileSync,
   rmSync,
@@ -47,8 +49,6 @@ import {
   setPackageVersion,
   versionedPackageFiles,
 } from "./release-version.mjs";
-
-const isWindows = process.platform === "win32";
 
 /**
  * エラーを表示して終了する。
@@ -81,12 +81,20 @@ function run(label, command, args, options = {}) {
     cwd: projectRoot,
     stdio: options.capture ? ["ignore", "pipe", "inherit"] : "inherit",
     encoding: "utf8",
-    // Windows の pnpm は pnpm.cmd なので shell 経由で起動する
-    shell: isWindows && command === "pnpm",
   });
   if (result.status !== 0) fail(`${label}に失敗しました`);
   if (!options.capture) console.log();
   return options.capture ? result.stdout.trim() : "";
+}
+
+// DevContainer 外 (ホスト) では DB も Docker CLI も揃わないため、何も変更する前に止める
+if (!process.env.REMOTE_CONTAINERS && !existsSync("/.dockerenv")) {
+  fail(
+    "リリースは DevContainer 内で実行してください。\n" +
+      "エディタで「Dev Containers: Reopen in Container」を実行し、コンテナ内のターミナルで\n" +
+      "  pnpm run release --version x.y.z\n" +
+      "を実行します (docs/dev/contributing.md のリリースを参照)。",
+  );
 }
 
 const { values } = parseArgs({

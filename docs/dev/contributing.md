@@ -48,19 +48,17 @@ develop
 
 ### リリース
 
-`release/v{version}` を `origin/develop` から切り、そのブランチ上で次を実行する。
+リリースは [Dev Container](setup.md#dev-containervs-code--cursor) 内で実行する (品質チェックと E2E が DB に接続し、イメージの保存に Docker CLI を使うため。ホストで実行すると中断する)。`release/v{version}` を `origin/develop` から切り、そのブランチ上で、コンテナ内のターミナルから次を実行する。
 
-```powershell
+```bash
 git fetch origin develop
 git switch -c release/v1.1.0 origin/develop
-scripts\windows\release.ps1 -Version 1.1.0   # または -Bump Patch|Minor|Major。-DryRun で変更内容だけ確認できる
+pnpm run release --version 1.1.0   # または --bump patch|minor|major。--dry-run で変更内容だけ確認できる
 ```
 
-Linux / macOS では `./scripts/linux/release.sh --version 1.1.0` (`--bump patch|minor|major`、`--dry-run` など小文字・ハイフン区切り)。
-
 - ルートと `backend` / `frontend` / `packages/types` の `package.json` の version を更新し、CHANGELOG の `Unreleased` を `## {version} - {日付}` へ移す
-- 続けてライセンス・脆弱性チェック、品質チェック、ビルド、E2E を実行し、すべて通ったら `Release: v{version}` でコミットする。E2E を省くのは `-SkipE2E` (PostgreSQL が無いときだけ)
-- コミット後に `kando-backend:{version}` / `kando-frontend:{version}` の Docker イメージをビルドし、`dist/docker/` へ `.tar.gz` で保存する (`gunzip -c <file> | docker load` で読み込める)。省くのは `-SkipDocker`
+- 続けてライセンス・脆弱性チェック、品質チェック、ビルド、E2E を実行し、すべて通ったら `Release: v{version}` でコミットする。E2E を省くのは `--skip-e2e`
+- コミット後に `kando-backend:{version}` / `kando-frontend:{version}` の Docker イメージをビルドし、`dist/docker/` へ `.tar.gz` で保存する (`gunzip -c <file> | docker load` で読み込める)。省くのは `--skip-docker`。Dev Container はホストの Docker を使う (`docker-outside-of-docker`) ため、ホストで Docker が起動している必要がある
 - push・Pull Request・タグ付けは手動で行う。`release/v{version}` → `main` (Merge Commit)、`main` に Gitea 上でタグ `v{version}`、`main` → `develop` (Merge Commit) の順で、最後に `release/v{version}` を削除する
 
 ### worktree
