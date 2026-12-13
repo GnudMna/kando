@@ -310,7 +310,7 @@ describe("auth router", () => {
   });
 
   it("POST /api/auth/login は 1 ユーザーのセッション数を上限に保つ", async () => {
-    const passwordHash = await bcrypt.hash("validpassword12", 12);
+    const passwordHash = await hash("validpassword12", { cost: 12 });
     mockedPool.query.mockResolvedValue({
       rows: [{ id: 3, password_hash: passwordHash }],
     });
