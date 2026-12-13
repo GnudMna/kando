@@ -150,34 +150,37 @@ describe("KanbanBoard", () => {
     expect(await screen.findByText(/一部のみ表示/)).toBeInTheDocument();
   });
 
-  it("hasMore が true のとき「さらに読み込む」ボタンが表示されること", () => {
-    vi.mocked(useBoard).mockReturnValue(
-      createMockUseBoardReturn({ hasMore: true }) as ReturnType<
-        typeof useBoard
-      >,
-    );
-
-    render(<KanbanBoard />, { wrapper: createQueryWrapper() });
-    expect(
-      screen.getByRole("button", { name: /さらに読み込む/ }),
-    ).toBeInTheDocument();
-  });
-
-  it("「さらに読み込む」クリックで loadMoreRows が呼ばれること", async () => {
-    const loadMoreRows = vi.fn().mockResolvedValue(undefined);
+  it("中身を未取得の行は読み込み中の枠で表示し、表示範囲を useBoard へ知らせること", async () => {
+    const loadVisibleRows = vi.fn();
     vi.mocked(useBoard).mockReturnValue(
       createMockUseBoardReturn({
-        hasMore: true,
-        loadMoreRows,
+        unloadedRowIds: new Set([2]),
+        loadVisibleRows,
       }) as ReturnType<typeof useBoard>,
     );
 
     render(<KanbanBoard />, { wrapper: createQueryWrapper() });
-    fireEvent.click(screen.getByRole("button", { name: /さらに読み込む/ }));
 
-    await waitFor(() => {
-      expect(loadMoreRows).toHaveBeenCalledTimes(1);
-    });
+    expect(
+      screen.getByRole("group", { name: "行「行2」を読み込み中" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "行2" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /さらに読み込む/ })).toBeNull();
+    await waitFor(() => expect(loadVisibleRows).toHaveBeenCalledWith([1, 2]));
+  });
+
+  it("統計は未取得の行の件数も含めること", () => {
+    vi.mocked(useBoard).mockReturnValue(
+      createMockUseBoardReturn({
+        unloadedCounts: { columns: 2, tasks: 5 },
+      }) as ReturnType<typeof useBoard>,
+    );
+
+    render(<KanbanBoard />, { wrapper: createQueryWrapper() });
+
+    const stats = screen.getByLabelText("ボード統計");
+    expect(stats).toHaveTextContent("5 列");
+    expect(stats).toHaveTextContent("6 タスク");
   });
 
   it("タスククリックで編集モーダルが開くこと", async () => {

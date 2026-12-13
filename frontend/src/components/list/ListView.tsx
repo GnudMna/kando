@@ -1,14 +1,26 @@
-import { useLayoutEffect, useRef, useState, useEffect } from "react";
-import { useWindowVirtualizer } from "@tanstack/react-virtual";
+import { Fragment } from "react";
 import { Plus } from "lucide-react";
 import type { Column, Row, Task } from "../../types";
 import type { DueHighlightResult } from "../../utils/dueDate";
 import { isE2eTestMode } from "../../utils/e2e";
+import { useReportAllRows, useVirtualRows } from "../../hooks/useVirtualRows";
+import { RowPlaceholder } from "../kanban/RowPlaceholder";
 import { ListTaskRow } from "./ListTaskRow";
+
+/** リストの行の高さの見積もり (px) */
+const LIST_ROW_ESTIMATE = 280;
+
+const NO_UNLOADED_ROWS: ReadonlySet<number> = new Set();
 
 /** `ListView` コンポーネントの props。 */
 interface Props {
   rows: Row[];
+  /** 中身を取得していない行の ID。読み込み中の枠で表示する */
+  unloadedRowIds?: ReadonlySet<number>;
+  /** 表示範囲の行 ID を受け取る。中身の取得に使う */
+  onVisibleRowsChange?: (rowIds: number[]) => void;
+  /** この値が変わったら、その行までスクロールする */
+  scrollToRowId?: number | null;
   taskDueHighlights: Map<number, DueHighlightResult>;
   /** サブタスク期限の「期限が近い」判定日数 */
   dueSoonDays: number;
@@ -21,8 +33,11 @@ interface Props {
   onTaskPatched: (taskId: number, updater: (prev: Task) => Task) => void;
 }
 
-/** 行ブロックへ渡す props(`rows` を除く共通部分)。 */
-type RowBlockProps = Omit<Props, "rows"> & { row: Row };
+/** 行ブロックへ渡す props(`rows` と読み込み関連を除く共通部分)。 */
+type RowBlockProps = Omit<
+  Props,
+  "rows" | "unloadedRowIds" | "onVisibleRowsChange" | "scrollToRowId"
+> & { row: Row };
 
 /**
  * カラム(ステータス)1 つ分のセクション。見出しに件数とタスク追加ボタンを置く。
@@ -127,45 +142,71 @@ function ListRowBlock({ row, onRowHeaderRender, ...rest }: RowBlockProps) {
  * @param onTaskPatched - 最新のタスクへ差分更新を適用するコールバック
  * @returns リストビューの JSX 要素
  */
-export function ListView({ rows, ...rest }: Props) {
+export function ListView({
+  rows,
+  unloadedRowIds = NO_UNLOADED_ROWS,
+  onVisibleRowsChange,
+  scrollToRowId = null,
+  ...rest
+}: Props) {
+  const renderRow = (row: Row) =>
+    unloadedRowIds.has(row.id) ? (
+      <RowPlaceholder row={row} minHeight={LIST_ROW_ESTIMATE} />
+    ) : (
+      <ListRowBlock row={row} {...rest} />
+    );
+
   if (isE2eTestMode) {
     return (
-      <div className="kanban-rows">
-        {rows.map((row) => (
-          <ListRowBlock key={row.id} row={row} {...rest} />
-        ))}
-      </div>
+      <AllListRows
+        rows={rows}
+        renderRow={renderRow}
+        onVisibleRowsChange={onVisibleRowsChange}
+      />
     );
   }
 
-  return <VirtualizedListView rows={rows} {...rest} />;
+  return (
+    <VirtualizedListView
+      rows={rows}
+      renderRow={renderRow}
+      onVisibleRowsChange={onVisibleRowsChange}
+      scrollToRowId={scrollToRowId}
+    />
+  );
 }
 
-function VirtualizedListView({ rows, ...rest }: Props) {
-  const listRef = useRef<HTMLDivElement>(null);
-  const [scrollMargin, setScrollMargin] = useState(0);
+/** 仮想化しない描画 (E2E) と仮想化した描画で共通の props。 */
+type RowListProps = {
+  rows: Row[];
+  renderRow: (row: Row) => React.ReactNode;
+  onVisibleRowsChange?: (rowIds: number[]) => void;
+};
 
-  useLayoutEffect(() => {
-    if (listRef.current) {
-      setScrollMargin(listRef.current.offsetTop);
-    }
-  }, [rows.length]);
+/** 仮想化せずに全行を描画する (E2E 用)。 */
+function AllListRows({ rows, renderRow, onVisibleRowsChange }: RowListProps) {
+  useReportAllRows(rows, onVisibleRowsChange);
+  return (
+    <div className="kanban-rows">
+      {rows.map((row) => (
+        <Fragment key={row.id}>{renderRow(row)}</Fragment>
+      ))}
+    </div>
+  );
+}
 
-  const virtualizer = useWindowVirtualizer({
-    count: rows.length,
-    estimateSize: () => 280,
-    overscan: 2,
-    scrollMargin,
-    measureElement: (element) => element.getBoundingClientRect().height,
+function VirtualizedListView({
+  rows,
+  renderRow,
+  onVisibleRowsChange,
+  scrollToRowId,
+}: RowListProps & { scrollToRowId: number | null }) {
+  const { listRef, virtualizer, scrollMargin } = useVirtualRows({
+    rows,
+    estimateSize: LIST_ROW_ESTIMATE,
+    onVisibleRowsChange,
+    scrollToRowId,
   });
-
-  const prevRowCountRef = useRef(rows.length);
-  useEffect(() => {
-    if (rows.length > prevRowCountRef.current) {
-      virtualizer.scrollToIndex(rows.length - 1, { align: "start" });
-    }
-    prevRowCountRef.current = rows.length;
-  }, [rows.length, virtualizer]);
 
   return (
     <div
@@ -188,7 +229,7 @@ function VirtualizedListView({ rows, ...rest }: Props) {
               transform: `translateY(${virtualRow.start - scrollMargin}px)`,
             }}
           >
-            <ListRowBlock row={row} {...rest} />
+            {renderRow(row)}
           </div>
         );
       })}

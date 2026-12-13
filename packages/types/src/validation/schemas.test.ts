@@ -111,6 +111,7 @@ describe("boardQuerySchema", () => {
     if (result.success) {
       expect(result.data).toEqual({
         row_id: null,
+        row_ids: null,
         limit: null,
         offset: null,
         detail: "summary",
@@ -122,6 +123,7 @@ describe("boardQuerySchema", () => {
   it("有効なクエリをパースする", () => {
     const result = boardQuerySchema.safeParse({
       row_id: "2",
+      row_ids: "3, 4,3",
       limit: "20",
       offset: "0",
       detail: "full",
@@ -131,6 +133,7 @@ describe("boardQuerySchema", () => {
     if (result.success) {
       expect(result.data).toEqual({
         row_id: 2,
+        row_ids: [3, 4],
         limit: 20,
         offset: 0,
         detail: "full",
@@ -145,6 +148,30 @@ describe("boardQuerySchema", () => {
     if (!result.success) {
       expect(formatZodError(result.error)).toBe(
         "'limit' must be an integer between 1 and 100",
+      );
+    }
+  });
+
+  it.each([["1,abc"], ["1,,2"], ["0"], ["2147483648"]])(
+    "不正な row_ids (%s) を拒否する",
+    (rowIds) => {
+      const result = boardQuerySchema.safeParse({ row_ids: rowIds });
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(formatZodError(result.error)).toBe(
+          "'row_ids' must be a comma-separated list of integers between 1 and 2147483647",
+        );
+      }
+    },
+  );
+
+  it("row_ids の個数の上限を超えると拒否する", () => {
+    const ids = Array.from({ length: 101 }, (_, i) => i + 1).join(",");
+    const result = boardQuerySchema.safeParse({ row_ids: ids });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(formatZodError(result.error)).toBe(
+        "'row_ids' must contain at most 100 ids",
       );
     }
   });

@@ -160,6 +160,21 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
     // 初回、または未編集のまま詳細が更新されたときだけ、保存済み状態と revision を詳細に合わせる。
     // 編集中(draft あり)は土台の revision を保ち、先に入った他の変更を上書きさせない
     const known = revisionRef.current.get(selectedId);
+    // 自分の保存より前の内容が遅れて届いた場合に戻さないよう、revision が進んだときだけ反映する
+    if (known !== undefined && selectedDetail.revision > known) {
+      // 入力をすべて保存し終えたあとに他のブラウザで更新された場合は、入力内容を捨てて最新を表示する
+      const saved = savedRef.current;
+      const settled =
+        draft !== null &&
+        saved !== null &&
+        draft.title === saved.title &&
+        draft.content === saved.content &&
+        (pendingByMemoRef.current.get(selectedId) ?? 0) === 0;
+      if (settled) {
+        setUserDraft(null);
+        return;
+      }
+    }
     if (
       savedRef.current === null ||
       (draft === null && known !== selectedDetail.revision)

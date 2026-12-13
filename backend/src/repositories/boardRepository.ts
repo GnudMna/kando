@@ -1,4 +1,4 @@
-import type { DbRow, Row } from "../types.js";
+import type { DbRow, Row, RowSummary } from "../types.js";
 import type { Queryable } from "./rowsRepository.js";
 
 /** ボード取得の詳細度。`summary` は子要素を件数のみ返し、表示時に遅延読み込みする。 */
@@ -350,6 +350,8 @@ export async function fetchBoardHierarchy(
 
 export type FetchUserRowsOptions = {
   rowIdFilter?: number | null;
+  /** 取得する行の ID。指定時はこの中の行だけを返す */
+  rowIdsFilter?: number[] | null;
   limit?: number | null;
   offset?: number | null;
 };
@@ -366,8 +368,13 @@ export async function fetchUserRows(
   userId: number,
   options: FetchUserRowsOptions = {},
 ): Promise<DbRow[]> {
-  const { rowIdFilter = null, limit = null, offset = null } = options;
-  const rowQueryParams: number[] = [];
+  const {
+    rowIdFilter = null,
+    rowIdsFilter = null,
+    limit = null,
+    offset = null,
+  } = options;
+  const rowQueryParams: (number | number[])[] = [];
   const rowWhereClauses: string[] = [];
 
   rowQueryParams.push(userId);
@@ -376,6 +383,10 @@ export async function fetchUserRows(
   if (rowIdFilter !== null) {
     rowQueryParams.push(rowIdFilter);
     rowWhereClauses.push(`id = $${rowQueryParams.length}`);
+  }
+  if (rowIdsFilter !== null) {
+    rowQueryParams.push(rowIdsFilter);
+    rowWhereClauses.push(`id = ANY($${rowQueryParams.length}::int[])`);
   }
 
   let rowsQuery = "SELECT * FROM rows";
@@ -395,5 +406,31 @@ export async function fetchUserRows(
   }
 
   const result = await client.query<DbRow>(rowsQuery, rowQueryParams);
+  return result.rows;
+}
+
+/**
+ * ユーザーの全行の目次 (ID・タイトル・並び順と、カラム数・タスク数) を並び順で取得する。
+ * 行の中身 (カラム・タスク) は返さないため、行が多くても軽い。
+ * @param client - クエリ実行クライアント
+ * @param userId - 操作ユーザー ID
+ * @returns 行の目次
+ */
+export async function fetchUserRowSummaries(
+  client: Queryable,
+  userId: number,
+): Promise<RowSummary[]> {
+  const result = await client.query<RowSummary>(
+    `SELECT r.id, r.title, r.position,
+            COUNT(DISTINCT c.id)::int AS column_count,
+            COUNT(t.id)::int AS task_count
+     FROM rows r
+     LEFT JOIN columns c ON c.row_id = r.id
+     LEFT JOIN tasks t ON t.column_id = c.id
+     WHERE r.user_id = $1
+     GROUP BY r.id
+     ORDER BY r.position ASC, r.id ASC`,
+    [userId],
+  );
   return result.rows;
 }

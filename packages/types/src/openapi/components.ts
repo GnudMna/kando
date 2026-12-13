@@ -162,6 +162,16 @@ export const Row = z
   })
   .openapi("Row");
 
+export const RowSummary = z
+  .object({
+    id: z.number().int(),
+    title: z.string(),
+    position: z.number(),
+    column_count: z.number().int(),
+    task_count: z.number().int(),
+  })
+  .openapi("RowSummary");
+
 export const DbSubtask = z
   .object({
     id: z.number().int(),

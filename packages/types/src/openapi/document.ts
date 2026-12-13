@@ -54,6 +54,7 @@ export function generateOpenApiDocument(): ReturnType<
       { name: "TaskComments", description: "タスクコメント" },
       { name: "ChecklistItems", description: "チェックリスト項目" },
       { name: "Memos", description: "メモ" },
+      { name: "Events", description: "変更通知" },
     ],
   });
 }

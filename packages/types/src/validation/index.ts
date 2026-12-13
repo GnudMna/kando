@@ -18,6 +18,7 @@ export {
 } from "./fields.js";
 export {
   detailQueryField,
+  optionalIdListQueryField,
   optionalNonNegativeIntQueryField,
   optionalPositiveIntQueryField,
   searchQueryField,

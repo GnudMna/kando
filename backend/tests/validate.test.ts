@@ -241,6 +241,7 @@ describe("validateQuery", () => {
     expect(called).toBe(true);
     expect(res.locals.validatedQuery).toEqual({
       row_id: 2,
+      row_ids: null,
       limit: 20,
       offset: 0,
       detail: "summary",

@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { renderHook, act, waitFor } from "@testing-library/react";
 import { useBoard } from "../hooks/useBoard";
-import { fetchBoard } from "../api/board";
+import { fetchBoard, fetchRowSummaries } from "../api/board";
 import { createRowWithDefaultColumns, deleteRow, updateRow } from "../api/rows";
 import {
   createColumn,
@@ -22,6 +22,7 @@ import { queryKeys } from "../api/queryKeys";
 import { createQueryWrapper, sampleBoardRows } from "./testUtils";
 import { createQueryClient } from "../api/queryClient";
 import type { Row, Task } from "../types";
+import type { RowSummary } from "@kando/types";
 
 vi.mock("../api/board");
 vi.mock("../api/rows");
@@ -57,95 +58,144 @@ const taskA: Task = {
   comments: [],
 };
 
+/**
+ * 行から目次を作る。
+ * @param row - 行
+ * @returns 行の目次
+ */
+const summaryOf = (row: Row): RowSummary => ({
+  id: row.id,
+  title: row.title,
+  position: row.position,
+  column_count: row.columns.length,
+  task_count: row.columns.reduce((sum, c) => sum + c.tasks.length, 0),
+});
+
 describe("useBoard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(fetchBoard).mockResolvedValue(structuredClone(sampleBoardRows));
+    vi.mocked(fetchRowSummaries).mockResolvedValue(
+      sampleBoardRows.map(summaryOf),
+    );
   });
 
-  it("マウント時にボードデータを先頭ページのみ読み込むこと", async () => {
+  it("マウント時に全行の目次と先頭ページの中身を読み込むこと", async () => {
     const { result } = await renderBoardHook();
     await waitFor(() => expect(result.current.isLoading).toBe(false));
     expect(result.current.rows).toHaveLength(2);
+    expect(fetchRowSummaries).toHaveBeenCalledTimes(1);
     expect(fetchBoard).toHaveBeenCalledTimes(1);
-    expect(fetchBoard).toHaveBeenCalledWith({ limit: 20, detail: "summary" });
-    expect(result.current.hasMore).toBe(false);
-  });
-
-  it("初回取得がページサイズと同数のとき hasMore が true になること", async () => {
-    const pageRows = Array.from({ length: 20 }, (_, index) => ({
-      id: index + 1,
-      title: `行${index + 1}`,
-      position: (index + 1) * 1000,
-      columns: [],
-    }));
-    vi.mocked(fetchBoard).mockResolvedValue(pageRows);
-
-    const { result } = await renderBoardHook();
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-
-    expect(result.current.rows).toHaveLength(20);
-    expect(result.current.hasMore).toBe(true);
-  });
-
-  it("loadMoreRows が次ページを末尾に追記すること", async () => {
-    const pageRows = Array.from({ length: 20 }, (_, index) => ({
-      id: index + 1,
-      title: `行${index + 1}`,
-      position: (index + 1) * 1000,
-      columns: [],
-    }));
-    const extraRow: Row = {
-      id: 21,
-      title: "行21",
-      position: 21000,
-      columns: [],
-    };
-    vi.mocked(fetchBoard)
-      .mockResolvedValueOnce(pageRows)
-      .mockResolvedValueOnce([extraRow]);
-
-    const { result } = await renderBoardHook();
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-    expect(result.current.hasMore).toBe(true);
-
-    await act(async () => {
-      await result.current.loadMoreRows();
+    expect(fetchBoard).toHaveBeenCalledWith({
+      limit: 20,
+      offset: 0,
+      detail: "summary",
     });
+    expect(result.current.unloadedRowIds.size).toBe(0);
+  });
 
-    await waitForBoard(result, () =>
-      expect(result.current.rows).toHaveLength(21),
+  it("先頭ページに無い行は未取得の枠として目次の順に並べ、件数は目次から数えること", async () => {
+    vi.mocked(fetchRowSummaries).mockResolvedValue([
+      summaryOf(sampleBoardRows[0]),
+      summaryOf(sampleBoardRows[1]),
+      { id: 3, title: "行3", position: 3000, column_count: 2, task_count: 5 },
+    ]);
+
+    const { result } = await renderBoardHook();
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    expect(result.current.rows.map((r) => r.id)).toEqual([1, 2, 3]);
+    expect(result.current.rows[2]).toEqual({
+      id: 3,
+      title: "行3",
+      position: 3000,
+      columns: [],
+    });
+    expect([...result.current.unloadedRowIds]).toEqual([3]);
+    expect(result.current.unloadedCounts).toEqual({ columns: 2, tasks: 5 });
+  });
+
+  it("loadVisibleRows が表示範囲の未取得の行だけを row_ids で取得すること", async () => {
+    vi.mocked(fetchRowSummaries).mockResolvedValue([
+      summaryOf(sampleBoardRows[0]),
+      { id: 3, title: "行3", position: 3000, column_count: 0, task_count: 0 },
+      { id: 4, title: "行4", position: 4000, column_count: 0, task_count: 0 },
+    ]);
+    vi.mocked(fetchBoard).mockResolvedValueOnce([sampleBoardRows[0]]);
+    const row3: Row = { id: 3, title: "行3", position: 3000, columns: [] };
+
+    const { result } = await renderBoardHook();
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    vi.mocked(fetchBoard).mockResolvedValueOnce([row3]);
+
+    act(() => result.current.loadVisibleRows([1, 3, 4]));
+
+    // 行 4 は要求したのに返らないため、削除済みとして取り除く
+    await waitFor(() =>
+      expect(result.current.rows.map((r) => r.id)).toEqual([1, 3]),
     );
     expect(fetchBoard).toHaveBeenLastCalledWith({
-      limit: 20,
-      offset: 20,
+      row_ids: [3, 4],
       detail: "summary",
     });
-    expect(result.current.hasMore).toBe(false);
+    expect(result.current.unloadedRowIds.size).toBe(0);
   });
 
-  it("行追加後の loadMoreRows が取得済み件数を offset にし、重複行を追記しないこと", async () => {
-    const pageRows = Array.from({ length: 20 }, (_, index) => ({
-      id: index + 1,
-      title: `行${index + 1}`,
-      position: (index + 1) * 1000,
-      columns: [],
-    }));
+  it("このタブの更新が進行中の間は行の取得を待ち、完了後に取得すること", async () => {
+    vi.mocked(fetchRowSummaries).mockResolvedValue([
+      summaryOf(sampleBoardRows[0]),
+      { id: 3, title: "行3", position: 3000, column_count: 0, task_count: 0 },
+    ]);
+    vi.mocked(fetchBoard).mockResolvedValueOnce([sampleBoardRows[0]]);
+    let finishRename!: (row: Row) => void;
+    vi.mocked(updateRow).mockImplementation(
+      () =>
+        new Promise<Row>((resolve) => {
+          finishRename = resolve;
+        }),
+    );
+
+    const { result } = await renderBoardHook();
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    vi.mocked(fetchBoard).mockClear();
+    vi.mocked(fetchBoard).mockResolvedValue([
+      { id: 3, title: "行3", position: 3000, columns: [] },
+    ]);
+
+    let renaming!: Promise<void>;
+    act(() => {
+      renaming = result.current.renameRow(1, "改名");
+    });
+    await waitFor(() => expect(updateRow).toHaveBeenCalled());
+    act(() => result.current.loadVisibleRows([3]));
+    expect(fetchBoard).not.toHaveBeenCalled();
+
+    await act(async () => {
+      finishRename({ ...sampleBoardRows[0], title: "改名" });
+      await renaming;
+    });
+
+    await waitFor(() =>
+      expect(fetchBoard).toHaveBeenCalledWith({
+        row_ids: [3],
+        detail: "summary",
+      }),
+    );
+    await waitFor(() => expect(result.current.unloadedRowIds.size).toBe(0));
+  });
+
+  it("行の追加位置は未取得の行も含めた最後の行の後ろにすること", async () => {
+    vi.mocked(fetchRowSummaries).mockResolvedValue([
+      summaryOf(sampleBoardRows[0]),
+      { id: 9, title: "行9", position: 9000, column_count: 0, task_count: 0 },
+    ]);
+    vi.mocked(fetchBoard).mockResolvedValueOnce([sampleBoardRows[0]]);
     const newRow: Row = {
       id: 100,
       title: "新規",
-      position: 20500,
+      position: 10000,
       columns: [],
     };
-    const nextRow: Row = {
-      id: 21,
-      title: "行21",
-      position: 21000,
-      columns: [],
-    };
-    vi.mocked(fetchBoard)
-      .mockResolvedValueOnce(pageRows)
-      .mockResolvedValueOnce([newRow, nextRow]);
     vi.mocked(createRowWithDefaultColumns).mockResolvedValue(newRow);
 
     const { result } = await renderBoardHook();
@@ -154,93 +204,10 @@ describe("useBoard", () => {
     await act(async () => {
       await result.current.addRow("新規");
     });
-    await waitFor(() => expect(result.current.rows).toHaveLength(21));
 
-    await act(async () => {
-      await result.current.loadMoreRows();
-    });
-
-    expect(fetchBoard).toHaveBeenLastCalledWith({
-      limit: 20,
-      offset: 20,
-      detail: "summary",
-    });
-    await waitFor(() => expect(result.current.rows).toHaveLength(22));
-    const ids = result.current.rows.map((r) => r.id);
-    expect(new Set(ids).size).toBe(ids.length);
-  });
-
-  it("取得済みの行を削除した後の loadMoreRows が offset を 1 減らすこと", async () => {
-    const pageRows = Array.from({ length: 20 }, (_, index) => ({
-      id: index + 1,
-      title: `行${index + 1}`,
-      position: (index + 1) * 1000,
-      columns: [],
-    }));
-    vi.mocked(fetchBoard)
-      .mockResolvedValueOnce(pageRows)
-      .mockResolvedValueOnce([]);
-    vi.mocked(deleteRow).mockResolvedValue(undefined);
-
-    const { result } = await renderBoardHook();
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-
-    await act(async () => {
-      await result.current.removeRow(1);
-    });
-    await waitFor(() => expect(result.current.rows).toHaveLength(19));
-
-    await act(async () => {
-      await result.current.loadMoreRows();
-    });
-
-    expect(fetchBoard).toHaveBeenLastCalledWith({
-      limit: 20,
-      offset: 19,
-      detail: "summary",
-    });
-  });
-
-  it("ローカル追加行を削除しても offset が変わらないこと", async () => {
-    const pageRows = Array.from({ length: 20 }, (_, index) => ({
-      id: index + 1,
-      title: `行${index + 1}`,
-      position: (index + 1) * 1000,
-      columns: [],
-    }));
-    const newRow: Row = {
-      id: 100,
-      title: "新規",
-      position: 20500,
-      columns: [],
-    };
-    vi.mocked(fetchBoard)
-      .mockResolvedValueOnce(pageRows)
-      .mockResolvedValueOnce([]);
-    vi.mocked(createRowWithDefaultColumns).mockResolvedValue(newRow);
-    vi.mocked(deleteRow).mockResolvedValue(undefined);
-
-    const { result } = await renderBoardHook();
-    await waitFor(() => expect(result.current.isLoading).toBe(false));
-
-    await act(async () => {
-      await result.current.addRow("新規");
-    });
-    await waitFor(() => expect(result.current.rows).toHaveLength(21));
-    await act(async () => {
-      await result.current.removeRow(100);
-    });
-    await waitFor(() => expect(result.current.rows).toHaveLength(20));
-
-    await act(async () => {
-      await result.current.loadMoreRows();
-    });
-
-    expect(fetchBoard).toHaveBeenLastCalledWith({
-      limit: 20,
-      offset: 20,
-      detail: "summary",
-    });
+    expect(createRowWithDefaultColumns).toHaveBeenCalledWith("新規", 10000);
+    await waitFor(() => expect(result.current.lastAddedRowId).toBe(100));
+    expect(result.current.rows.map((r) => r.id)).toEqual([1, 9, 100]);
   });
 
   it("fetchBoard が失敗した場合 operationError がセットされること", async () => {

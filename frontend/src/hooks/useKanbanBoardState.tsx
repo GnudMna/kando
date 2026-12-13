@@ -42,6 +42,7 @@ const DRAFT_TASK_CONTENT = "新しいタスク";
 export function useKanbanBoardState(board: BoardApi) {
   const {
     rows,
+    unloadedCounts,
     addRow,
     renameRow,
     removeRow,
@@ -296,7 +297,7 @@ export function useKanbanBoardState(board: BoardApi) {
           }
         }
       }
-      // 「さらに読み込む」前の行にあるタスクはボード上に無いため、サーバーから直接取得する
+      // 中身を未取得の行にあるタスクはボード上に無いため、サーバーから直接取得する
       void (async () => {
         try {
           const full = await fetchTask(taskId);
@@ -309,8 +310,9 @@ export function useKanbanBoardState(board: BoardApi) {
   }, [registerOpenTaskHandler, handleEditTask, reportError]);
 
   const boardStats = useMemo(() => {
-    let totalColumns = 0;
-    let totalTasks = 0;
+    // 中身を未取得の行は、行の目次にある件数で数える
+    let totalColumns = unloadedCounts.columns;
+    let totalTasks = unloadedCounts.tasks;
 
     for (const row of rows) {
       totalColumns += row.columns.length;
@@ -324,7 +326,7 @@ export function useKanbanBoardState(board: BoardApi) {
       columns: totalColumns,
       tasks: totalTasks,
     };
-  }, [rows]);
+  }, [rows, unloadedCounts]);
 
   const handleCloseTaskModal = useCallback(() => {
     setEditingTask(null);

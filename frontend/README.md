@@ -9,7 +9,7 @@ Kando のフロントエンド（React + TypeScript + Vite）です。
 - サーバーの状態は TanStack Query で管理する (`src/api/queryClient.ts`)。API クライアントはドメイン別に `src/api/` に置く
 - 認証トークンは HttpOnly Cookie で、JavaScript からは扱わない
 - 入力検証はログイン/登録フォームで `@kando/types/validation` の Zod スキーマを使う
-- ボードは 20 行ずつ `detail=summary` で取得し、タスクの詳細はカードの表示時に `GET /api/tasks/:id` で遅延読み込みする。画面外の行は TanStack Virtual で描画しない
+- ボードは全行の目次 (`GET /api/board/rows`) と先頭 20 行の中身を取得し、ほかの行は TanStack Virtual の表示範囲 (前後 5 行の先読みを含む) だけ `GET /api/board?row_ids=` で取得する (`useBoardFetch`・`useVirtualRows`)。中身を取得していない行は `RowPlaceholder` で表示する。行は `detail=summary` で取り、タスクの詳細はカードの表示時に `GET /api/tasks/:id` で遅延読み込みする
 
 ## タスク編集
 
@@ -36,7 +36,10 @@ Kando のフロントエンド（React + TypeScript + Vite）です。
 - メモ一覧のキャッシュは `useMemosQuery`（TanStack Query の `memos.list`）に一本化している。メモパネルでの削除は編集モーダルの選択肢にも反映される
 - タスク作成・タスク移動・カラム作成・カラム移動のレスポンスに `rebalanced` があれば、該当アイテムの `position` だけを差し替える（表示順は変えない）
 - タスクの更新・削除はボード（`board.list`）と検索結果（`board.search`）の両方のキャッシュに反映する。コピー・新規作成時は検索キャッシュを無効化して取り直す
-- 「さらに読み込む」の `offset` は表示中の行数ではなくサーバーから取得済みの件数で管理する。ローカルで追加した行は `id` で重複を除き、取得済みの行を削除したら `offset` を減らす
+- ボードのキャッシュ (`BoardCache`) は全行を目次の順に持ち、`pending` で取り直しが必要な行 (`unloaded`: 未取得 / `stale`: ほかのブラウザの変更で古い可能性がある) を管理する。行の取得はこのタブの更新が進行中の間は待ち、取得中に更新が始まったら結果を捨てて取り直す (楽観的更新を古い内容で上書きしないため)。進行中の更新は React Query の mutation と、API クライアントを通る更新系リクエスト (カードの完了切り替えや編集画面の保存など mutation を通らないものを含む) で判定する (`src/api/localWrites.ts`)
+- ほかのブラウザの変更通知 (`useRealtimeSync`) では行の目次だけを取り直して取得済みの行を `stale` にし、中身は表示範囲の行だけ取り直す。取り直しは 2 秒に 1 回までにまとめる (API のレートリミットは同じ IP のブラウザで共有するため)。`stale` の行は revision が同じタスクの読み込み済みの子要素を引き継ぐ
+- 統計の列数・タスク数は、未取得の行について目次の件数で数える
+- 行を追加したときは、このタブで追加した行 (`lastAddedRowId`) にだけスクロールする。ほかのブラウザで増えた行ではスクロールしない
 - ログアウトの成功時と 401 受信時は TanStack Query のキャッシュを破棄する
 
 ## エラー表示

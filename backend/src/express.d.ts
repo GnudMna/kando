@@ -6,6 +6,8 @@ declare global {
     interface Request {
       /** 認証済みユーザーの DB ID。authenticate ミドルウェアが設定する */
       userId?: number;
+      /** 認証済みセッションの ID (JWT の jti)。authenticate ミドルウェアが設定する */
+      sessionId?: string;
     }
   }
 }

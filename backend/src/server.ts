@@ -9,6 +9,8 @@ import { errorHandler } from "./middleware/errorHandler.js";
 import { requestLogger } from "./middleware/requestLogger.js";
 import { authenticate } from "./middleware/authenticate.js";
 import { defaultJsonBody } from "./middleware/jsonBody.js";
+import { publishChanges } from "./middleware/publishChanges.js";
+import { closeAllSubscribers } from "./changeEvents.js";
 import authRouter from "./routes/auth.js";
 import boardRouter from "./routes/board.js";
 import rowsRouter from "./routes/rows.js";
@@ -18,6 +20,7 @@ import subtasksRouter from "./routes/subtasks.js";
 import checklistItemsRouter from "./routes/checklistItems.js";
 import taskCommentsRouter from "./routes/taskComments.js";
 import memosRouter from "./routes/memos.js";
+import eventsRouter from "./routes/events.js";
 import openapiRouter from "./routes/openapi.js";
 import {
   isCookieSecure,
@@ -163,6 +166,8 @@ app.use("/api/auth", authRouter);
 
 // 認証ミドルウェアを適用する。全 API ルートで JWT 検証が必要
 app.use("/api", authenticate);
+// 更新系 API の成功を、同じユーザーのほかのブラウザへ SSE で通知する
+app.use("/api", publishChanges);
 
 // 各リソースのAPIルートを登録する
 app.use("/api/board", boardRouter);
@@ -173,6 +178,7 @@ app.use("/api/subtasks", subtasksRouter);
 app.use("/api/checklist-items", checklistItemsRouter);
 app.use("/api/task-comments", taskCommentsRouter);
 app.use("/api/memos", memosRouter);
+app.use("/api/events", eventsRouter);
 
 // グローバルエラーハンドラーを登録する。最後に配置する必要がある
 app.use(errorHandler);
@@ -218,6 +224,9 @@ async function startServer(): Promise<void> {
       }
       isShuttingDown = true;
       console.log(`Received ${signal} - starting graceful shutdown`);
+
+      // SSE 接続は開いたままのため、先に閉じて server.close が完了できるようにする
+      closeAllSubscribers();
 
       // 新しい接続受け付けを止める
       if (server) {

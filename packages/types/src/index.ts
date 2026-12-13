@@ -173,6 +173,16 @@ export interface Row extends DbRow {
   columns: Column[];
 }
 
+/**
+ * `GET /api/board/rows` が返す行の目次。中身を取得していない行の表示と件数の集計に使う。
+ */
+export interface RowSummary extends DbRow {
+  /** 行内のカラム数 */
+  column_count: number;
+  /** 行内のタスク数 */
+  task_count: number;
+}
+
 /** タスク一括保存ペイロードのチェックリスト項目。 */
 export interface TaskSnapshotChecklistPayload {
   /** 既存項目の ID。新規の場合は省略 */

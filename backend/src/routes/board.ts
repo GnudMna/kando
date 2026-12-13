@@ -7,6 +7,7 @@ import {
   buildBoardHierarchy,
   filterBoardToNonEmptyTasks,
   getBoard,
+  getRowSummaries,
 } from "../services/boardService.js";
 
 /** 検索結果が件数上限で打ち切られたことを示す応答ヘッダー名。 */
@@ -34,6 +35,18 @@ router.get(
       res.set(SEARCH_TRUNCATED_HEADER, "true");
     }
     res.json(rows);
+  }),
+);
+
+/**
+ * GET /api/board/rows
+ * 全行の目次 (ID・タイトル・並び順・カラム数・タスク数) を並び順で返す。
+ * フロントエンドは目次で全行の枠を作り、表示範囲の行だけ `GET /api/board?row_ids=` で中身を取る。
+ */
+router.get(
+  "/rows",
+  asyncHandler(async (req, res) => {
+    res.json(await getRowSummaries(req.userId!));
   }),
 );
 

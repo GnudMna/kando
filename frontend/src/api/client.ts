@@ -1,3 +1,6 @@
+import { CLIENT_ID } from "./clientId.js";
+import { beginLocalWrite } from "./localWrites.js";
+
 /** バックエンド API のベース URL(`VITE_API_URL` で上書き可能)。 */
 export const API_URL = import.meta.env.VITE_API_URL ?? "/api";
 
@@ -49,10 +52,35 @@ class ApiClient {
     url: string,
     options?: RequestInit,
   ): Promise<{ data: T; headers: Headers }> {
+    const method = (options?.method ?? "GET").toUpperCase();
+    const isWrite = method !== "GET" && method !== "HEAD";
+    // 更新の進行中は、ほかのブラウザの変更による取り直しを待たせる (localWrites.ts)
+    const endWrite = isWrite ? beginLocalWrite() : undefined;
+    try {
+      return await this.send<T>(url, options, isWrite);
+    } finally {
+      endWrite?.();
+    }
+  }
+
+  /** `requestWithHeaders` の送信と応答の解釈。
+   * @param url - リクエスト URL
+   * @param options - `fetch` オプション
+   * @param isWrite - 更新系のリクエストか
+   * @returns パース済み JSON レスポンスとレスポンスヘッダー
+   */
+  private async send<T>(
+    url: string,
+    options: RequestInit | undefined,
+    isWrite: boolean,
+  ): Promise<{ data: T; headers: Headers }> {
     const res = await fetch(url, {
       ...options,
       credentials: "include",
       headers: {
+        // 更新系だけに付け、サーバーからの変更通知で自分のタブの変更を見分ける。
+        // 読み取りに付けると、別オリジン構成で GET にも preflight が要るようになる
+        ...(isWrite ? { "X-Client-Id": CLIENT_ID } : {}),
         ...((options?.headers as Record<string, string>) ?? {}),
       },
     });

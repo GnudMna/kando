@@ -161,3 +161,53 @@ export function searchQueryField(field: string, maxLength: number) {
       return normalized || null;
     });
 }
+
+/**
+ * 任意の、カンマ区切りの正の整数 ID 列クエリパラメータを定義する。未指定時は `null`。
+ * 重複は取り除く。
+ * @param field - エラーメッセージに使用するフィールド名
+ * @param options - `maxItems` は ID の最大個数、`max` は各 ID の上限値
+ * @returns 検証済み ID 配列または `null` を返す Zod スキーマ
+ */
+export function optionalIdListQueryField(
+  field: string,
+  options: { maxItems: number; max: number },
+) {
+  const { maxItems, max } = options;
+  return z
+    .unknown()
+    .optional()
+    .superRefine((raw, ctx) => {
+      if (raw === undefined) return;
+      const parts =
+        typeof raw === "string" ? raw.split(",").map((s) => s.trim()) : null;
+      if (
+        parts === null ||
+        parts.some((part) => !/^\d+$/.test(part)) ||
+        parts.some((part) => {
+          const value = Number(part);
+          return value <= 0 || value > max;
+        })
+      ) {
+        ctx.addIssue({
+          code: "custom",
+          message: `'${field}' must be a comma-separated list of integers between 1 and ${max}`,
+        });
+        return;
+      }
+      if (new Set(parts.map(Number)).size > maxItems) {
+        ctx.addIssue({
+          code: "custom",
+          message: `'${field}' must contain at most ${maxItems} ids`,
+        });
+      }
+    })
+    .transform((raw): number[] | null => {
+      if (raw === undefined) return null;
+      return [
+        ...new Set(
+          (raw as string).split(",").map((part) => Number(part.trim())),
+        ),
+      ];
+    });
+}

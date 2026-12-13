@@ -7,6 +7,7 @@ import { LoginScreen } from "./components/LoginScreen";
 import { MemoPanel } from "./components/MemoPanel";
 import { ServerUnavailableScreen } from "./components/ServerUnavailableScreen";
 import { useAuth } from "./hooks/useAuth";
+import { useRealtimeSync } from "./hooks/useRealtimeSync";
 import { useAppNavigation } from "./context/useAppNavigation";
 import { OperationErrorProvider } from "./providers/OperationErrorProvider";
 import { useOperationError } from "./context/useOperationError";
@@ -161,6 +162,8 @@ function AuthenticatedApp({
   closeMemo,
 }: AuthenticatedAppProps) {
   const { error: operationError, clearError } = useOperationError();
+  // ほかのブラウザでの変更を受け取って表示を最新にする
+  useRealtimeSync();
   const bannerError = authError ?? operationError;
   const dismissBanner = authError ? clearAuthError : clearError;
 

@@ -4,7 +4,6 @@ import { useKanbanBoardState } from "../../hooks/useKanbanBoardState";
 import { BoardToolbar } from "./BoardToolbar";
 import { BoardEmptyState } from "./BoardEmptyState";
 import { KanbanRowsView } from "./KanbanRowsView";
-import { BoardLoadMore } from "./BoardLoadMore";
 import { ConfirmDialog } from "../ConfirmDialog";
 
 const TaskEditModal = lazy(() =>
@@ -25,7 +24,8 @@ const GanttView = lazy(() =>
  */
 export function KanbanBoard() {
   const board = useBoard();
-  const { isLoading, hasMore, isLoadingMore, loadMoreRows, rows } = board;
+  const { isLoading, rows, unloadedRowIds, loadVisibleRows, lastAddedRowId } =
+    board;
   const boardWrapperRef = useRef<HTMLDivElement>(null);
   const {
     isAddingRow,
@@ -76,6 +76,15 @@ export function KanbanBoard() {
     handleConfirm,
     renderRowHeader,
   } = useKanbanBoardState(board);
+
+  // 検索結果はボードとは別に取得済みのため、行の読み込みは通常の表示のときだけ行う
+  const rowLoadingProps = isDeferredSearchActive
+    ? {}
+    : {
+        unloadedRowIds,
+        onVisibleRowsChange: loadVisibleRows,
+        scrollToRowId: lastAddedRowId,
+      };
 
   if (isLoading) {
     return <div className="kanban-wrapper kanban-loading">読み込み中…</div>;
@@ -130,6 +139,7 @@ export function KanbanBoard() {
       ) : activeViewMode === "kanban" ? (
         <KanbanRowsView
           rows={activeRows}
+          {...rowLoadingProps}
           dragSurfaceRef={boardWrapperRef}
           onDragEnd={handleDragEnd}
           editingRow={editingRow}
@@ -158,6 +168,7 @@ export function KanbanBoard() {
         <Suspense fallback={null}>
           <GanttView
             rows={activeRows}
+            {...rowLoadingProps}
             onRowHeaderRender={renderRowHeader}
             onTaskClick={handleEditTask}
             onTaskPatched={patchTask}
@@ -167,6 +178,7 @@ export function KanbanBoard() {
         <Suspense fallback={null}>
           <ListView
             rows={activeRows}
+            {...rowLoadingProps}
             taskDueHighlights={taskDueHighlights}
             dueSoonDays={dueSoonDays}
             onRowHeaderRender={renderRowHeader}
@@ -178,13 +190,6 @@ export function KanbanBoard() {
             onTaskPatched={patchTask}
           />
         </Suspense>
-      )}
-
-      {hasMore && rows.length > 0 && !isSearchActive && (
-        <BoardLoadMore
-          isLoadingMore={isLoadingMore}
-          onLoadMore={() => void loadMoreRows()}
-        />
       )}
 
       {editingTask && (

@@ -10,12 +10,14 @@ import {
   DbChecklistItem,
   DbSubtask,
   DbTaskComment,
+  ErrorResponse,
   HealthResponse,
   LivenessResponse,
   Memo,
   MemoSummary,
   OkResponse,
   Row,
+  RowSummary,
   Subtask,
   SuccessResponse,
   Task,
@@ -180,6 +182,20 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     responses: {
       200: jsonResponse(z.array(Row), "ボード階層データ"),
       400: standardErrors[400],
+      401: standardErrors[401],
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/board/rows",
+    summary: "行の目次の取得",
+    description:
+      "全行の ID・タイトル・並び順と、カラム数・タスク数を並び順で返す。行の中身は含まない。中身は `GET /api/board?row_ids=` で表示範囲の行だけ取得する。",
+    tags: ["Board"],
+    security: authenticatedSecurity,
+    responses: {
+      200: jsonResponse(z.array(RowSummary), "行の目次"),
       401: standardErrors[401],
     },
   });
@@ -772,6 +788,27 @@ export function registerPaths(registry: OpenAPIRegistry): void {
       400: standardErrors[400],
       401: standardErrors[401],
       404: standardErrors[404],
+    },
+  });
+
+  // ── 変更通知 ────────────────────────────────────────────────────────────
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/events",
+    summary: "データ変更の通知(Server-Sent Events)",
+    description:
+      '同じユーザーがほかのブラウザで行った更新を `change` イベントで通知する。data は `{ "scope": "board" | "memos", "origin": string | null }`。`origin` は更新リクエストの `X-Client-Id` ヘッダーの値で、送信元のタブが自分の変更を見分けるのに使う。接続維持のため 25 秒ごとにコメント行を送り、そのたびにセッションを確かめて、無効なら接続を閉じる。1 ユーザーあたりの同時接続数を超えると 429 を返す。',
+    tags: ["Events"],
+    security: authenticatedSecurity,
+    responses: {
+      200: {
+        description: "イベントストリーム",
+        content: { "text/event-stream": { schema: z.string() } },
+      },
+      401: standardErrors[401],
+      429: jsonResponse(ErrorResponse, "同時接続数の上限を超えた"),
+      503: standardErrors[503],
     },
   });
 }

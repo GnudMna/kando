@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import * as api from "../api";
+import { CLIENT_ID } from "../api/clientId";
 import type { Column, Row, Task } from "../types";
 import {
   createFetchMock,
@@ -85,7 +86,10 @@ describe("boardApi", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/rows", {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "X-Client-Id": CLIENT_ID,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ title: "New Row", position: 2000 }),
     });
   });
@@ -105,7 +109,10 @@ describe("boardApi", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/rows/with-default-columns", {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "X-Client-Id": CLIENT_ID,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ title: "Default Row", position: 3000 }),
     });
   });
@@ -125,7 +132,10 @@ describe("boardApi", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/rows/4", {
       method: "PUT",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "X-Client-Id": CLIENT_ID,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ title: "Updated" }),
     });
   });
@@ -146,7 +156,10 @@ describe("boardApi", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/columns", {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "X-Client-Id": CLIENT_ID,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ title: "New Column", position: 1000, row_id: 1 }),
     });
   });
@@ -167,7 +180,10 @@ describe("boardApi", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/columns/11", {
       method: "PUT",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "X-Client-Id": CLIENT_ID,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ title: "Updated Column" }),
     });
   });
@@ -188,7 +204,10 @@ describe("boardApi", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/columns/12/move", {
       method: "PUT",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "X-Client-Id": CLIENT_ID,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ position: 5000 }),
     });
   });
@@ -215,7 +234,10 @@ describe("boardApi", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/tasks", {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "X-Client-Id": CLIENT_ID,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({
         column_id: 10,
         content: "New Task",
@@ -250,7 +272,10 @@ describe("boardApi", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/tasks/102", {
       method: "PUT",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "X-Client-Id": CLIENT_ID,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ content: "Updated Task", completed: true }),
     });
   });
@@ -263,7 +288,7 @@ describe("boardApi", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/rows/123", {
       method: "DELETE",
       credentials: "include",
-      headers: {},
+      headers: { "X-Client-Id": CLIENT_ID },
     });
   });
 
@@ -391,7 +416,7 @@ describe("boardApi", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/columns/5", {
       method: "DELETE",
       credentials: "include",
-      headers: {},
+      headers: { "X-Client-Id": CLIENT_ID },
     });
   });
 
@@ -426,7 +451,10 @@ describe("boardApi", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/tasks/1/snapshot", {
       method: "PUT",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "X-Client-Id": CLIENT_ID,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify(payload),
     });
   });
@@ -452,7 +480,10 @@ describe("boardApi", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/tasks/1/move", {
       method: "PUT",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "X-Client-Id": CLIENT_ID,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ column_id: 11, position: 1500 }),
     });
   });
@@ -465,7 +496,7 @@ describe("boardApi", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/tasks/7", {
       method: "DELETE",
       credentials: "include",
-      headers: {},
+      headers: { "X-Client-Id": CLIENT_ID },
     });
   });
 
@@ -489,7 +520,7 @@ describe("boardApi", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/tasks/1/copy", {
       method: "POST",
       credentials: "include",
-      headers: {},
+      headers: { "X-Client-Id": CLIENT_ID },
     });
   });
 
@@ -509,7 +540,10 @@ describe("boardApi", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/task-comments", {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "X-Client-Id": CLIENT_ID,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ task_id: 10, content: "コメント" }),
     });
   });
@@ -527,7 +561,10 @@ describe("boardApi", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/subtasks", {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "X-Client-Id": CLIENT_ID,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ task_id: 10, content: "サブ" }),
     });
   });
@@ -547,7 +584,10 @@ describe("boardApi", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/checklist-items", {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "X-Client-Id": CLIENT_ID,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({
         task_id: 10,
         subtask_id: null,
@@ -587,7 +627,10 @@ describe("boardApi", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/memos/1/tasks", {
       method: "POST",
       credentials: "include",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "X-Client-Id": CLIENT_ID,
+        "Content-Type": "application/json",
+      },
       body: JSON.stringify({ task_id: 5 }),
     });
   });
@@ -608,7 +651,7 @@ describe("boardApi", () => {
     expect(fetchMock).toHaveBeenCalledWith("/api/memos/1/tasks/5", {
       method: "DELETE",
       credentials: "include",
-      headers: {},
+      headers: { "X-Client-Id": CLIENT_ID },
     });
   });
 

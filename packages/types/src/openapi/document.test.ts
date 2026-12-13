@@ -21,9 +21,11 @@ describe("generateOpenApiDocument", () => {
         "/api/health",
         "/api/auth/login",
         "/api/board",
+        "/api/board/rows",
         "/api/tasks",
         "/api/tasks/{id}/snapshot",
         "/api/memos",
+        "/api/events",
       ]),
     );
   });

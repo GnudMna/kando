@@ -30,6 +30,7 @@ exports[`generateOpenApiDocument > スキーマ名一覧がスナップショッ
   "PositionUpdate",
   "RegisterBody",
   "Row",
+  "RowSummary",
   "Subtask",
   "SuccessResponse",
   "Task",

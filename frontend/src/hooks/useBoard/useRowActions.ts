@@ -1,5 +1,5 @@
 import { useMutation } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import {
   createRowWithDefaultColumns,
   deleteRow,
@@ -19,12 +19,15 @@ import { useBoardMutationContext } from "./useBoardMutationContext";
 export function useRowActions({ rowsRef }: BoardActionContext) {
   const { queryClient, setBoardRows, onMutationError } =
     useBoardMutationContext();
+  // このタブで追加した行。表示をその行までスクロールするために使う (ほかのブラウザで増えた行ではスクロールしない)
+  const [lastAddedRowId, setLastAddedRowId] = useState<number | null>(null);
 
   const addRowMutation = useMutation({
     mutationFn: ({ title, position }: { title: string; position: number }) =>
       createRowWithDefaultColumns(title, position),
     onSuccess: (newRow) => {
       addLocalBoardRow(queryClient, newRow);
+      setLastAddedRowId(newRow.id);
     },
     onError: onMutationError("行の追加に失敗しました"),
   });
@@ -90,5 +93,5 @@ export function useRowActions({ rowsRef }: BoardActionContext) {
     [removeRowMutation],
   );
 
-  return { addRow, renameRow, removeRow };
+  return { addRow, renameRow, removeRow, lastAddedRowId };
 }

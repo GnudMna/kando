@@ -1,13 +1,10 @@
 import {
+  Fragment,
   useCallback,
-  useEffect,
-  useLayoutEffect,
   useMemo,
-  useRef,
   useState,
   type ReactNode,
 } from "react";
-import { useWindowVirtualizer } from "@tanstack/react-virtual";
 import type { Row, Task } from "../../types";
 import { isE2eTestMode } from "../../utils/e2e";
 import {
@@ -21,6 +18,8 @@ import {
 } from "../../utils/gantt";
 import { useGanttScrollSync } from "../../hooks/useGanttScrollSync";
 import { useGanttDateChange } from "../../hooks/useGanttDateChange";
+import { useReportAllRows, useVirtualRows } from "../../hooks/useVirtualRows";
+import { RowPlaceholder } from "../kanban/RowPlaceholder";
 import {
   GANTT_DAY_WIDTH,
   GanttRowBlock,
@@ -30,6 +29,11 @@ import { GanttPeriodPicker } from "./GanttPeriodPicker";
 
 /** 最初に表示するとき、今日より何日前を左端にするか。 */
 const INITIAL_DAYS_BEFORE_TODAY = 3;
+
+/** ガントチャートの行の高さの見積もり (px) */
+const GANTT_ROW_ESTIMATE = 320;
+
+const NO_UNLOADED_ROWS: ReadonlySet<number> = new Set();
 
 /** 選んだ表示期間を保存する localStorage のキー。 */
 export const GANTT_PERIOD_STORAGE_KEY = "kando-gantt-period";
@@ -51,6 +55,12 @@ function loadGanttPeriod(): GanttPeriod {
 /** `GanttView` コンポーネントの props。 */
 interface Props {
   rows: Row[];
+  /** 中身を取得していない行の ID。読み込み中の枠で表示する */
+  unloadedRowIds?: ReadonlySet<number>;
+  /** 表示範囲の行 ID を受け取る。中身の取得に使う */
+  onVisibleRowsChange?: (rowIds: number[]) => void;
+  /** この値が変わったら、その行までスクロールする */
+  scrollToRowId?: number | null;
   onRowHeaderRender: (row: Row) => ReactNode;
   onTaskClick: (task: Task, colId: number) => void;
   /** 最新のタスクへ差分更新を適用するコールバック。バーのドラッグで変えた日付の反映に使う */
@@ -71,6 +81,9 @@ type BlockProps = Omit<React.ComponentProps<typeof GanttRowBlock>, "row">;
  */
 export function GanttView({
   rows,
+  unloadedRowIds = NO_UNLOADED_ROWS,
+  onVisibleRowsChange,
+  scrollToRowId = null,
   onRowHeaderRender,
   onTaskClick,
   onTaskPatched,
@@ -144,15 +157,22 @@ export function GanttView({
     />
   );
 
+  const renderRow = (row: Row) =>
+    unloadedRowIds.has(row.id) ? (
+      <RowPlaceholder row={row} minHeight={GANTT_ROW_ESTIMATE} />
+    ) : (
+      <GanttRowBlock row={row} {...blockProps} />
+    );
+
   if (isE2eTestMode) {
     return (
       <>
         {picker}
-        <div className="kanban-rows gantt-view">
-          {rows.map((row) => (
-            <GanttRowBlock key={row.id} row={row} {...blockProps} />
-          ))}
-        </div>
+        <AllGanttRows
+          rows={rows}
+          renderRow={renderRow}
+          onVisibleRowsChange={onVisibleRowsChange}
+        />
       </>
     );
   }
@@ -160,49 +180,49 @@ export function GanttView({
   return (
     <>
       {picker}
-      <VirtualizedGanttView rows={rows} blockProps={blockProps} />
+      <VirtualizedGanttView
+        rows={rows}
+        renderRow={renderRow}
+        onVisibleRowsChange={onVisibleRowsChange}
+        scrollToRowId={scrollToRowId}
+      />
     </>
+  );
+}
+
+/** 仮想化しない描画 (E2E) と仮想化した描画で共通の props。 */
+type RowListProps = {
+  rows: Row[];
+  renderRow: (row: Row) => ReactNode;
+  onVisibleRowsChange?: (rowIds: number[]) => void;
+};
+
+/** 仮想化せずに全行を描画する (E2E 用)。 */
+function AllGanttRows({ rows, renderRow, onVisibleRowsChange }: RowListProps) {
+  useReportAllRows(rows, onVisibleRowsChange);
+  return (
+    <div className="kanban-rows gantt-view">
+      {rows.map((row) => (
+        <Fragment key={row.id}>{renderRow(row)}</Fragment>
+      ))}
+    </div>
   );
 }
 
 function VirtualizedGanttView({
   rows,
-  blockProps,
-}: {
-  rows: Row[];
-  blockProps: BlockProps;
-}) {
-  const listRef = useRef<HTMLDivElement>(null);
-  const [scrollMargin, setScrollMargin] = useState(0);
-
-  useLayoutEffect(() => {
-    const list = listRef.current;
-    if (!list) return;
-    const measure = () => setScrollMargin(list.offsetTop);
-    measure();
-    // 直前にある表示期間の欄は「期間指定」の入力やエラー表示で高さが変わり、一覧の位置がずれるため測り直す
-    const header = list.previousElementSibling;
-    if (!header || typeof ResizeObserver === "undefined") return;
-    const observer = new ResizeObserver(measure);
-    observer.observe(header);
-    return () => observer.disconnect();
-  }, [rows.length]);
-
-  const virtualizer = useWindowVirtualizer({
-    count: rows.length,
-    estimateSize: () => 320,
-    overscan: 2,
-    scrollMargin,
-    measureElement: (element) => element.getBoundingClientRect().height,
+  renderRow,
+  onVisibleRowsChange,
+  scrollToRowId,
+}: RowListProps & { scrollToRowId: number | null }) {
+  // 直前にある表示期間の欄は「期間指定」の入力やエラー表示で高さが変わり、一覧の位置がずれるため測り直す
+  const { listRef, virtualizer, scrollMargin } = useVirtualRows({
+    rows,
+    estimateSize: GANTT_ROW_ESTIMATE,
+    onVisibleRowsChange,
+    scrollToRowId,
+    observePreviousSibling: true,
   });
-
-  const prevRowCountRef = useRef(rows.length);
-  useEffect(() => {
-    if (rows.length > prevRowCountRef.current) {
-      virtualizer.scrollToIndex(rows.length - 1, { align: "start" });
-    }
-    prevRowCountRef.current = rows.length;
-  }, [rows.length, virtualizer]);
 
   return (
     <div
@@ -225,7 +245,7 @@ function VirtualizedGanttView({
               transform: `translateY(${virtualRow.start - scrollMargin}px)`,
             }}
           >
-            <GanttRowBlock row={row} {...blockProps} />
+            {renderRow(row)}
           </div>
         );
       })}

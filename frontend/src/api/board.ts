@@ -1,9 +1,11 @@
-import type { Row } from "@kando/types";
+import type { Row, RowSummary } from "@kando/types";
 import { API_URL, apiClient } from "./client.js";
 
 /** `fetchBoard` のクエリパラメータオプション。 */
 export interface FetchBoardOptions {
   row_id?: number;
+  /** 取得する行の ID(最大 100 件) */
+  row_ids?: number[];
   limit?: number;
   offset?: number;
   /** 既定 `summary`(軽量)。`full` で子要素をすべて含める。 */
@@ -19,6 +21,13 @@ export interface FetchBoardOptions {
  */
 export const fetchBoard = async (options?: FetchBoardOptions): Promise<Row[]> =>
   (await requestBoard(options)).rows;
+
+/**
+ * 全行の目次(ID・タイトル・並び順・カラム数・タスク数)を取得する。
+ * @returns 並び順の行の目次
+ */
+export const fetchRowSummaries = (): Promise<RowSummary[]> =>
+  apiClient.request<RowSummary[]>(`${API_URL}/board/rows`);
 
 /** 検索結果と、件数上限による打ち切りの有無。 */
 export interface BoardSearchResult {
@@ -47,6 +56,9 @@ const requestBoard = async (
 
   if (options?.row_id !== undefined) {
     params.set("row_id", String(options.row_id));
+  }
+  if (options?.row_ids !== undefined) {
+    params.set("row_ids", options.row_ids.join(","));
   }
   if (options?.limit !== undefined) {
     params.set("limit", String(options.limit));

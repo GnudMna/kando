@@ -16,6 +16,7 @@ export type {
   Task,
   Column,
   Row,
+  RowSummary,
   TaskSnapshotChecklistPayload,
   TaskSnapshotSubtaskPayload,
   TaskSnapshotCommentPayload,

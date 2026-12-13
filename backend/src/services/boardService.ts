@@ -9,11 +9,13 @@ import type {
   DbSubtask,
   DbChecklistItem,
   Row,
+  RowSummary,
 } from "../types.js";
 import {
   fetchBoardHierarchy,
   fetchRowsForTaskIds,
   fetchUserRows,
+  fetchUserRowSummaries,
   findMatchingTaskIds,
   type BoardDetailLevel,
 } from "../repositories/boardRepository.js";
@@ -131,7 +133,14 @@ export async function getBoard(
   userId: number,
   query: BoardQuery,
 ): Promise<{ rows: Row[]; truncated: boolean }> {
-  const { row_id: rowIdFilter, limit, offset, detail, q: searchQuery } = query;
+  const {
+    row_id: rowIdFilter,
+    row_ids: rowIdsFilter,
+    limit,
+    offset,
+    detail,
+    q: searchQuery,
+  } = query;
 
   if (searchQuery !== null) {
     const searchPattern = `%${searchQuery.replace(/[%_\\]/g, "\\$&")}%`;
@@ -156,6 +165,7 @@ export async function getBoard(
 
   const rows = await fetchUserRows(pool, userId, {
     rowIdFilter,
+    rowIdsFilter,
     limit,
     offset,
   });
@@ -169,4 +179,13 @@ export async function getBoard(
     detail,
   );
   return { rows: hierarchy, truncated: false };
+}
+
+/**
+ * ユーザーの全行の目次を取得する。
+ * @param userId - 操作ユーザー ID
+ * @returns 並び順の行の目次
+ */
+export async function getRowSummaries(userId: number): Promise<RowSummary[]> {
+  return fetchUserRowSummaries(pool, userId);
 }

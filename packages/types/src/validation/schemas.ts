@@ -26,6 +26,7 @@ import {
 } from "./limits.js";
 import {
   detailQueryField,
+  optionalIdListQueryField,
   optionalNonNegativeIntQueryField,
   optionalPositiveIntQueryField,
   searchQueryField,
@@ -333,6 +334,10 @@ export const MAX_SEARCH_QUERY_LENGTH = 200;
 /** ボード取得 API のクエリパラメータ */
 export const boardQuerySchema = z.object({
   row_id: optionalPositiveIntQueryField("row_id", { max: INT4_MAX }),
+  row_ids: optionalIdListQueryField("row_ids", {
+    maxItems: MAX_BOARD_LIMIT,
+    max: INT4_MAX,
+  }),
   limit: optionalPositiveIntQueryField("limit", { max: MAX_BOARD_LIMIT }),
   offset: optionalNonNegativeIntQueryField("offset"),
   detail: detailQueryField(),

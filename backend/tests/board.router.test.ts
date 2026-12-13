@@ -125,6 +125,54 @@ describe("board router", () => {
     expect(cteParams).toEqual([[2]]);
   });
 
+  it("GET /api/board?row_ids は指定した行だけをユーザーで絞って取得する", async () => {
+    mockedPool.query
+      .mockResolvedValueOnce({
+        rows: [
+          { id: 3, title: "行3", position: 3000 },
+          { id: 5, title: "行5", position: 5000 },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+
+    const res = await request(createApp()).get("/api/board?row_ids=5,3,5");
+
+    expect(res.status).toBe(200);
+    const [rowsSql, rowsParams] = mockedPool.query.mock.calls[0] as [
+      string,
+      unknown[],
+    ];
+    expect(rowsSql).toContain("WHERE user_id = $1");
+    expect(rowsSql).toContain("AND id = ANY($2::int[])");
+    expect(rowsParams).toEqual([99, [5, 3]]);
+    const [, cteParams] = mockedPool.query.mock.calls[1] as [string, unknown[]];
+    expect(cteParams).toEqual([[3, 5]]);
+  });
+
+  it("GET /api/board は不正な row_ids を 400 で拒否する", async () => {
+    const res = await request(createApp()).get("/api/board?row_ids=1,x");
+
+    expect(res.status).toBe(400);
+    expect(mockedPool.query).not.toHaveBeenCalled();
+  });
+
+  it("GET /api/board/rows はユーザーの行の目次を件数付きで返す", async () => {
+    const summaries = [
+      { id: 1, title: "行1", position: 1000, column_count: 3, task_count: 4 },
+      { id: 2, title: "行2", position: 2000, column_count: 0, task_count: 0 },
+    ];
+    mockedPool.query.mockResolvedValueOnce({ rows: summaries });
+
+    const res = await request(createApp()).get("/api/board/rows");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual(summaries);
+    const [sql, params] = mockedPool.query.mock.calls[0] as [string, unknown[]];
+    expect(sql).toContain("WHERE r.user_id = $1");
+    expect(sql).toContain("ORDER BY r.position ASC, r.id ASC");
+    expect(params).toEqual([99]);
+  });
+
   it("GET /api/board?q は一致タスクの取得件数に上限を設ける", async () => {
     mockedPool.query.mockResolvedValueOnce({ rows: [] });
 

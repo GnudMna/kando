@@ -1,5 +1,11 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
 import { MemoPanel } from "../components/MemoPanel";
 import {
   createMemo,
@@ -16,6 +22,8 @@ import {
 import { useAppNavigation } from "../context/useAppNavigation";
 import { ApiError } from "../api/client";
 import { createQueryWrapper } from "./testUtils";
+import { createQueryClient } from "../api/queryClient";
+import { queryKeys } from "../api/queryKeys";
 
 vi.mock("../api/memos");
 vi.mock("../hooks/useDraggable", () => ({
@@ -493,6 +501,71 @@ describe("MemoPanel", () => {
 
     expect(updateMemo).not.toHaveBeenCalled();
     expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("入力を保存し終えたあとにほかのブラウザで更新されたら、最新の内容を表示する", async () => {
+    const queryClient = createQueryClient();
+    vi.mocked(updateMemo).mockResolvedValue({
+      ...sampleMemos[0],
+      content: "自分の入力",
+      revision: 2,
+    });
+    render(<MemoPanel onClose={onClose} />, {
+      wrapper: createQueryWrapper(queryClient),
+    });
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "自分の入力" },
+    });
+    await waitFor(() => expect(updateMemo).toHaveBeenCalledTimes(1), {
+      timeout: 3000,
+    });
+    await waitFor(() => expect(screen.queryByText("保存中…")).toBeNull());
+
+    // 変更通知で詳細を取り直した結果
+    act(() => {
+      queryClient.setQueryData(queryKeys.memos.detail(1), {
+        ...sampleMemos[0],
+        content: "別ブラウザの更新",
+        revision: 3,
+      });
+    });
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("メモ内容")).toHaveValue("別ブラウザの更新"),
+    );
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "続きの入力" },
+    });
+    await waitFor(() => expect(updateMemo).toHaveBeenCalledTimes(2), {
+      timeout: 3000,
+    });
+    expect(vi.mocked(updateMemo).mock.calls[1][1]).toMatchObject({
+      revision: 3,
+    });
+  });
+
+  it("未保存の入力があるときは、ほかのブラウザの更新で上書きしない", async () => {
+    const queryClient = createQueryClient();
+    render(<MemoPanel onClose={onClose} />, {
+      wrapper: createQueryWrapper(queryClient),
+    });
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "保存前の入力" },
+    });
+    act(() => {
+      queryClient.setQueryData(queryKeys.memos.detail(1), {
+        ...sampleMemos[0],
+        content: "別ブラウザの更新",
+        revision: 2,
+      });
+    });
+
+    expect(screen.getByLabelText("メモ内容")).toHaveValue("保存前の入力");
   });
 
   it("409 のときは警告を表示し、入力を残したまま上書きしない", async () => {
