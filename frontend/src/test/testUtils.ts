@@ -12,6 +12,7 @@ import type { Row, Task } from "../types";
 export type FetchResponse = {
   ok: boolean;
   status?: number;
+  headers?: Headers;
   json: () => Promise<unknown>;
 };
 
@@ -42,6 +43,7 @@ export const respondWithJson = <T>(
   fetchMock.mockResolvedValueOnce({
     ok: status >= 200 && status < 300,
     status,
+    headers: new Headers(),
     json: async () => body,
   });
 };

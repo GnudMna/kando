@@ -4,8 +4,8 @@
 export { setOnUnauthorized } from "./client.js";
 export type { AuthStatusResult } from "./auth.js";
 export { checkStatus, verify, login, register, logout } from "./auth.js";
-export type { FetchBoardOptions } from "./board.js";
-export { fetchBoard } from "./board.js";
+export type { BoardSearchResult, FetchBoardOptions } from "./board.js";
+export { fetchBoard, fetchBoardSearch } from "./board.js";
 export {
   createRow,
   createRowWithDefaultColumns,

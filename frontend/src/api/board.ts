@@ -17,7 +17,32 @@ export interface FetchBoardOptions {
  * @param options - ページング・詳細度・検索オプション
  * @returns 行階層の配列
  */
-export const fetchBoard = (options?: FetchBoardOptions): Promise<Row[]> => {
+export const fetchBoard = async (options?: FetchBoardOptions): Promise<Row[]> =>
+  (await requestBoard(options)).rows;
+
+/** 検索結果と、件数上限による打ち切りの有無。 */
+export interface BoardSearchResult {
+  rows: Row[];
+  /** 一致が多く、サーバーが件数上限で打ち切ったとき `true`。 */
+  truncated: boolean;
+}
+
+/**
+ * サーバー側横断検索を実行する。件数上限で打ち切られたかどうかも返す。
+ * @param q - 検索文字列
+ * @returns 一致タスクを含む行階層と打ち切りの有無
+ */
+export const fetchBoardSearch = (q: string): Promise<BoardSearchResult> =>
+  requestBoard({ q });
+
+/**
+ * `/board` を呼び出し、行階層と打ち切りヘッダーを返す。
+ * @param options - ページング・詳細度・検索オプション
+ * @returns 行階層と打ち切りの有無
+ */
+const requestBoard = async (
+  options?: FetchBoardOptions,
+): Promise<BoardSearchResult> => {
   const params = new URLSearchParams();
 
   if (options?.row_id !== undefined) {
@@ -38,5 +63,9 @@ export const fetchBoard = (options?: FetchBoardOptions): Promise<Row[]> => {
 
   const query = params.toString();
   const url = query ? `${API_URL}/board?${query}` : `${API_URL}/board`;
-  return apiClient.request<Row[]>(url);
+  const { data, headers } = await apiClient.requestWithHeaders<Row[]>(url);
+  return {
+    rows: data,
+    truncated: headers.get("X-Search-Truncated") === "true",
+  };
 };

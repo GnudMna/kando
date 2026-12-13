@@ -114,6 +114,7 @@ app.use(
     methods: ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     optionsSuccessStatus: 204,
     credentials: true,
+    exposedHeaders: ["X-Search-Truncated"],
   }),
 );
 

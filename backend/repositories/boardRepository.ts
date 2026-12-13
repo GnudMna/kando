@@ -227,18 +227,22 @@ LEFT JOIN agg_cols ac ON ac.row_id = r.id
 WHERE r.id = ANY($1::int[])
 ORDER BY r.position ASC, r.id ASC`;
 
+/** 検索で返すタスク件数の上限。短いキーワードで全タスクを詳細付きで返さないための制限。 */
+export const MAX_SEARCH_RESULTS = 200;
+
 /**
  * ユーザー配下で検索クエリに一致するタスク ID を取得する。
+ * 一致が {@link MAX_SEARCH_RESULTS} 件を超える場合は ID の大きい順(新しいタスク優先)に打ち切り、`truncated` を立てる。
  * @param client - クエリ実行クライアント
  * @param userId - 操作ユーザー ID
  * @param searchPattern - ILIKE 用パターン(`%keyword%` 形式)
- * @returns 一致タスク ID の配列
+ * @returns 一致タスク ID の配列(最大 {@link MAX_SEARCH_RESULTS} 件)と、打ち切りの有無
  */
 export async function findMatchingTaskIds(
   client: Queryable,
   userId: number,
   searchPattern: string,
-): Promise<number[]> {
+): Promise<{ ids: number[]; truncated: boolean }> {
   const result = await client.query<{ id: number }>(
     `SELECT t.id
      FROM tasks t
@@ -266,10 +270,14 @@ export async function findMatchingTaskIds(
            WHERE tc.task_id = t.id AND tc.content ILIKE $2
          )
        )
-     ORDER BY t.id ASC`,
-    [userId, searchPattern],
+     ORDER BY t.id DESC
+     LIMIT $3`,
+    // 上限ちょうどの一致と超過を区別するため、1 件多く取得して判定する
+    [userId, searchPattern, MAX_SEARCH_RESULTS + 1],
   );
-  return result.rows.map((row) => row.id);
+  const truncated = result.rows.length > MAX_SEARCH_RESULTS;
+  const ids = result.rows.slice(0, MAX_SEARCH_RESULTS).map((row) => row.id);
+  return { ids, truncated };
 }
 
 /**

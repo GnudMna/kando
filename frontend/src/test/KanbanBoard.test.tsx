@@ -4,7 +4,7 @@ import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { KanbanBoard } from "../components/KanbanBoard";
 import { useBoard } from "../hooks/useBoard";
-import { fetchBoard } from "../api/board";
+import { fetchBoard, fetchBoardSearch } from "../api/board";
 import { useAppNavigation } from "../providers/useAppNavigation";
 import {
   createMockUseBoardReturn,
@@ -55,6 +55,10 @@ describe("KanbanBoard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(fetchBoard).mockResolvedValue(structuredClone(sampleBoardRows));
+    vi.mocked(fetchBoardSearch).mockResolvedValue({
+      rows: structuredClone(sampleBoardRows),
+      truncated: false,
+    });
     vi.mocked(useBoard).mockReturnValue(
       createMockUseBoardReturn() as ReturnType<typeof useBoard>,
     );
@@ -121,6 +125,23 @@ describe("KanbanBoard", () => {
       expect(screen.getByTestId("list-view")).toBeInTheDocument();
     });
     expect(screen.getByLabelText("ボード統計")).toHaveTextContent("件ヒット");
+    expect(screen.queryByText(/一部のみ表示/)).not.toBeInTheDocument();
+  });
+
+  it("検索結果が件数上限で打ち切られたときは、その旨を表示すること", async () => {
+    vi.mocked(fetchBoardSearch).mockResolvedValue({
+      rows: structuredClone(sampleBoardRows),
+      truncated: true,
+    });
+    const user = userEvent.setup();
+    render(<KanbanBoard />, { wrapper: createQueryWrapper() });
+
+    await user.type(
+      screen.getByPlaceholderText("タスク名・サブタスク・コメントで検索"),
+      "テ",
+    );
+
+    expect(await screen.findByText(/一部のみ表示/)).toBeInTheDocument();
   });
 
   it("hasMore が true のとき「さらに読み込む」ボタンが表示されること", () => {

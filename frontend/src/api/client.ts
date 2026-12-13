@@ -37,6 +37,18 @@ class ApiClient {
    * @returns パース済み JSON レスポンス
    */
   async request<T>(url: string, options?: RequestInit): Promise<T> {
+    return (await this.requestWithHeaders<T>(url, options)).data;
+  }
+
+  /** `request` と同じ処理で、レスポンスヘッダーも合わせて返す。
+   * @param url - リクエスト URL
+   * @param options - `fetch` オプション
+   * @returns パース済み JSON レスポンスとレスポンスヘッダー
+   */
+  async requestWithHeaders<T>(
+    url: string,
+    options?: RequestInit,
+  ): Promise<{ data: T; headers: Headers }> {
     const res = await fetch(url, {
       ...options,
       credentials: "include",
@@ -53,9 +65,9 @@ class ApiClient {
     }
     // 204 No Content など本文なしのレスポンスは JSON パースしない
     if (res.status === 204 || res.status === 205) {
-      return undefined as T;
+      return { data: undefined as T, headers: res.headers };
     }
-    return res.json() as Promise<T>;
+    return { data: (await res.json()) as T, headers: res.headers };
   }
 
   /** JSON ボディ付きリクエスト用の `RequestInit` を生成する。

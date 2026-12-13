@@ -17,6 +17,8 @@ interface BoardToolbarProps {
   onDueSoonDaysChange: (value: number) => void;
   boardStats: { rows: number; columns: number; tasks: number };
   matchedTaskCount: number;
+  /** 一致が多く、サーバーが件数上限で打ち切ったとき `true` */
+  isSearchTruncated: boolean;
   isDeferredSearchActive: boolean;
   activeViewMode: "kanban" | "list";
   onViewModeChange: (mode: "kanban" | "list") => void;
@@ -41,6 +43,7 @@ export function BoardToolbar({
   onDueSoonDaysChange,
   boardStats,
   matchedTaskCount,
+  isSearchTruncated,
   isDeferredSearchActive,
   activeViewMode,
   onViewModeChange,
@@ -160,6 +163,12 @@ export function BoardToolbar({
             </span>
           )}
         </div>
+
+        {isDeferredSearchActive && isSearchTruncated && (
+          <p className="task-search-hint" role="status">
+            一致するタスクが多いため、一部のみ表示しています。キーワードを絞り込んでください。
+          </p>
+        )}
 
         {isSearchActive && (
           <p className="task-search-hint">

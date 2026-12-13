@@ -50,6 +50,31 @@ describe("boardApi", () => {
     });
   });
 
+  it("fetchBoardSearch は打ち切りヘッダーを truncated として返す", async () => {
+    fetchMock.mockResolvedValueOnce({
+      ok: true,
+      status: 200,
+      headers: new Headers({ "X-Search-Truncated": "true" }),
+      json: async () => [],
+    });
+
+    const result = await api.fetchBoardSearch("a");
+
+    expect(result).toEqual({ rows: [], truncated: true });
+    expect(fetchMock).toHaveBeenCalledWith("/api/board?q=a", {
+      credentials: "include",
+      headers: {},
+    });
+  });
+
+  it("fetchBoardSearch は打ち切りヘッダーがなければ truncated を false にする", async () => {
+    respondWithJson(fetchMock, []);
+
+    const result = await api.fetchBoardSearch("a");
+
+    expect(result.truncated).toBe(false);
+  });
+
   it("createRow posts JSON and returns created row", async () => {
     const createdRow = { id: 2, title: "New Row", position: 2000, columns: [] };
     respondWithJson(fetchMock, createdRow);

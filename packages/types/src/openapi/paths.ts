@@ -171,7 +171,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     path: "/api/board",
     summary: "ボード全体の取得",
     description:
-      "行・カラム・タスク・サブタスク・チェックリスト・コメントを階層構造で返す。",
+      "行・カラム・タスク・サブタスク・チェックリスト・コメントを階層構造で返す。`q` 指定時の検索は最大 200 件(新しいタスク優先)で打ち切り、打ち切ったときは応答ヘッダー `X-Search-Truncated: true` を付ける。",
     tags: ["Board"],
     security: authenticatedSecurity,
     request: {

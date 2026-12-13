@@ -40,6 +40,7 @@ export function KanbanBoard() {
     matchedTaskCount,
     isDeferredSearchActive,
     isSearchLoading,
+    isSearchTruncated,
     activeViewMode,
     setViewMode,
     activeRows,
@@ -93,6 +94,7 @@ export function KanbanBoard() {
         onDueSoonDaysChange={setDueSoonDays}
         boardStats={boardStats}
         matchedTaskCount={matchedTaskCount}
+        isSearchTruncated={isSearchTruncated}
         isDeferredSearchActive={isDeferredSearchActive}
         activeViewMode={activeViewMode}
         onViewModeChange={setViewMode}

@@ -2,6 +2,7 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { SetStateAction } from "react";
 import type { PositionUpdate } from "@kando/types";
 import type { Row } from "../../types";
+import type { BoardSearchResult } from "../../api/board";
 import { queryKeys } from "../../api/queryKeys";
 
 /** React Query キャッシュに保持するボードデータ。 */
@@ -68,7 +69,7 @@ export function updateBoardRows(
 }
 
 /**
- * 検索結果キャッシュ(全クエリ分)の行配列を更新する。
+ * 検索結果キャッシュ(全クエリ分)の行配列を更新する。`truncated` は変えない。
  * 検索中の編集・削除を結果表示へ反映し、古い revision での再保存(409)を防ぐ。
  * @param queryClient - React Query クライアント
  * @param updater - 行配列を変換する関数
@@ -77,9 +78,9 @@ export function updateSearchRows(
   queryClient: QueryClient,
   updater: (rows: Row[]) => Row[],
 ): void {
-  queryClient.setQueriesData<Row[]>(
+  queryClient.setQueriesData<BoardSearchResult>(
     { queryKey: queryKeys.board.searchAll() },
-    (old) => (old ? updater(old) : old),
+    (old) => (old ? { ...old, rows: updater(old.rows) } : old),
   );
 }
 

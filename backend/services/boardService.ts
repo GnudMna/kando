@@ -130,23 +130,23 @@ export function buildBoardHierarchy(
  * ボード階層データを取得する。
  * @param userId - 操作ユーザー ID
  * @param query - 検証済みクエリパラメータ
- * @returns ネスト済み行配列
+ * @returns ネスト済み行配列と、検索結果を件数上限で打ち切ったかどうか
  */
 export async function getBoard(
   userId: number,
   query: BoardQuery,
-): Promise<Row[]> {
+): Promise<{ rows: Row[]; truncated: boolean }> {
   const { row_id: rowIdFilter, limit, offset, detail, q: searchQuery } = query;
 
   if (searchQuery !== null) {
     const searchPattern = `%${searchQuery.replace(/[%_\\]/g, "\\$&")}%`;
-    const matchingTaskIds = await findMatchingTaskIds(
+    const { ids: matchingTaskIds, truncated } = await findMatchingTaskIds(
       pool,
       userId,
       searchPattern,
     );
     if (matchingTaskIds.length === 0) {
-      return [];
+      return { rows: [], truncated: false };
     }
 
     const rows = await fetchRowsForTaskIds(pool, userId, matchingTaskIds);
@@ -156,7 +156,7 @@ export async function getBoard(
       "full",
       matchingTaskIds,
     );
-    return filterBoardToNonEmptyTasks(hierarchy);
+    return { rows: filterBoardToNonEmptyTasks(hierarchy), truncated };
   }
 
   const rows = await fetchUserRows(pool, userId, {
@@ -165,12 +165,13 @@ export async function getBoard(
     offset,
   });
   if (rows.length === 0) {
-    return [];
+    return { rows: [], truncated: false };
   }
 
-  return fetchBoardHierarchy(
+  const hierarchy = await fetchBoardHierarchy(
     pool,
     rows.map((row) => row.id),
     detail,
   );
+  return { rows: hierarchy, truncated: false };
 }
