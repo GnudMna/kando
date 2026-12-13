@@ -10,6 +10,15 @@ const UUID_PATTERN =
 /** JWT・認証 Cookie・セッション行の `expires_at` に共通する有効期間(ms)。 */
 export const TOKEN_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
 
+/** 残り期限がこの値を下回ったリクエストで、セッションと Cookie を `TOKEN_EXPIRY_MS` へ延長する。 */
+export const TOKEN_RENEW_THRESHOLD_MS = TOKEN_EXPIRY_MS / 2;
+
+/** セッション作成からこの期間を過ぎると、利用中でも延長せず再ログインを求める。 */
+export const SESSION_MAX_LIFETIME_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** 1 ユーザーが同時に持てるセッション数。超えると古いものから削除する。 */
+export const MAX_SESSIONS_PER_USER = 10;
+
 /**
  * 認証 Cookie の属性を返す。
  * @param maxAge - 設定時のみ付与する有効期限(ms)。削除時は省略する

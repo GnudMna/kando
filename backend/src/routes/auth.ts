@@ -14,6 +14,7 @@ import { authenticate } from "../middleware/authenticate.js";
 import {
   authCookieOptions,
   isAuthConfigured,
+  MAX_SESSIONS_PER_USER,
   signAuthToken,
   TOKEN_EXPIRY_MS,
   verifyAuthToken,
@@ -40,6 +41,15 @@ async function startSession(
     `INSERT INTO user_sessions (id, user_id, expires_at)
      VALUES ($1, $2, NOW() + ($3 * INTERVAL '1 millisecond'))`,
     [sessionId, userId, TOKEN_EXPIRY_MS],
+  );
+  // 上限を超えた分は、期限の近い(古い)ものから削除する
+  await pool.query(
+    `DELETE FROM user_sessions
+     WHERE user_id = $1 AND id NOT IN (
+       SELECT id FROM user_sessions WHERE user_id = $1
+       ORDER BY expires_at DESC, created_at DESC LIMIT $2
+     )`,
+    [userId, MAX_SESSIONS_PER_USER],
   );
   const token = await signAuthToken(userId, sessionId);
   res.cookie("token", token, authCookieOptions(TOKEN_EXPIRY_MS));

@@ -5,6 +5,7 @@ import { SignJWT } from "jose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authenticate } from "../src/middleware/authenticate.js";
 import { pool } from "../src/db.js";
+import { SESSION_MAX_LIFETIME_MS, TOKEN_EXPIRY_MS } from "../src/authToken.js";
 
 vi.hoisted(() => {
   process.env.AUTH_SECRET = "test-auth-secret-for-middleware-tests";
@@ -62,7 +63,9 @@ describe("authenticate middleware", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.AUTH_SECRET = "test-auth-secret-for-middleware-tests";
-    mockedPool.query.mockResolvedValue({ rows: [{ "?column?": 1 }] });
+    mockedPool.query.mockResolvedValue({
+      rows: [{ expires_at: new Date(Date.now() + TOKEN_EXPIRY_MS) }],
+    });
   });
 
   afterEach(() => {
@@ -149,6 +152,66 @@ describe("authenticate middleware", () => {
 
     expect(res.status).toBe(401);
     expect(res.body).toEqual({ error: "Unauthorized" });
+  });
+
+  it("Cookie の残り期限が十分あれば延長しない", async () => {
+    const token = await signToken(17);
+    const res = await request(createApp())
+      .get("/protected")
+      .set("Cookie", `token=${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.headers["set-cookie"]).toBeUndefined();
+    expect(mockedPool.query).toHaveBeenCalledTimes(1);
+  });
+
+  it("Cookie の残り期限が短いときはセッションを延長して Cookie を再発行する", async () => {
+    mockedPool.query
+      .mockResolvedValueOnce({
+        rows: [{ expires_at: new Date(Date.now() + 60 * 60 * 1000) }],
+      })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] });
+    const token = await signToken(17);
+    const res = await request(createApp())
+      .get("/protected")
+      .set("Cookie", `token=${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.headers["set-cookie"]?.[0]).toMatch(/^token=[^;]+; Max-Age=/);
+    expect(res.headers["set-cookie"]?.[0]).not.toContain(token);
+    expect(mockedPool.query).toHaveBeenLastCalledWith(
+      expect.stringContaining("UPDATE user_sessions"),
+      [SESSION_ID, 17, TOKEN_EXPIRY_MS, SESSION_MAX_LIFETIME_MS],
+    );
+  });
+
+  it("絶対期限に達していて延長できないときは Cookie を再発行しない", async () => {
+    mockedPool.query
+      .mockResolvedValueOnce({
+        rows: [{ expires_at: new Date(Date.now() + 60 * 60 * 1000) }],
+      })
+      .mockResolvedValueOnce({ rowCount: 0, rows: [] });
+    const token = await signToken(17);
+    const res = await request(createApp())
+      .get("/protected")
+      .set("Cookie", `token=${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.headers["set-cookie"]).toBeUndefined();
+  });
+
+  it("Bearer トークンは残り期限が短くても延長しない", async () => {
+    mockedPool.query.mockResolvedValueOnce({
+      rows: [{ expires_at: new Date(Date.now() + 60 * 60 * 1000) }],
+    });
+    const token = await signToken(17);
+    const res = await request(createApp())
+      .get("/protected")
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.headers["set-cookie"]).toBeUndefined();
+    expect(mockedPool.query).toHaveBeenCalledTimes(1);
   });
 
   it("セッションが失効済み(行がない)の場合は 401 を返す", async () => {

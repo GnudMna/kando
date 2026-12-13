@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { errorHandler } from "../src/middleware/errorHandler.js";
 import { authenticate } from "../src/middleware/authenticate.js";
 import { pool } from "../src/db.js";
+import { MAX_SESSIONS_PER_USER } from "../src/authToken.js";
 
 vi.hoisted(() => {
   process.env.AUTH_SECRET = "test-auth-secret-for-integration-tests";
@@ -306,6 +307,22 @@ describe("auth router", () => {
       .map(([, params]) => (params as unknown[])[0]);
     expect(sessionIds).toHaveLength(2);
     expect(sessionIds[0]).not.toBe(sessionIds[1]);
+  });
+
+  it("POST /api/auth/login は 1 ユーザーのセッション数を上限に保つ", async () => {
+    const passwordHash = await bcrypt.hash("validpassword12", 12);
+    mockedPool.query.mockResolvedValue({
+      rows: [{ id: 3, password_hash: passwordHash }],
+    });
+
+    await request(createApp())
+      .post("/api/auth/login")
+      .send({ username: "alice", password: "validpassword12" });
+
+    expect(mockedPool.query).toHaveBeenCalledWith(
+      expect.stringContaining("NOT IN ("),
+      [3, MAX_SESSIONS_PER_USER],
+    );
   });
 
   it("POST /api/auth/login は誤ったパスワードを 401 で拒否する", async () => {
