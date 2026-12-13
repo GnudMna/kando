@@ -8,12 +8,16 @@ vi.mock("../db.js", () => ({
 
 vi.mock("../repositories/rowsRepository.js", () => ({
   insertRow: vi.fn(),
-  insertColumn: vi.fn(),
   updateRowTitle: vi.fn(),
   deleteRow: vi.fn(),
 }));
 
+vi.mock("../repositories/columnsRepository.js", () => ({
+  insertColumn: vi.fn(),
+}));
+
 import * as repository from "../repositories/rowsRepository.js";
+import * as columnsRepository from "../repositories/columnsRepository.js";
 import * as service from "../services/rowsService.js";
 import { pool } from "../db.js";
 
@@ -54,7 +58,7 @@ describe("rowsService", () => {
       title: "新しい行",
       position: 2000,
     });
-    vi.mocked(repository.insertColumn).mockImplementation(
+    vi.mocked(columnsRepository.insertColumn).mockImplementation(
       async (_client, title, position, row_id) => ({
         id: position / 1000 + 10,
         title,

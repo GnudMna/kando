@@ -60,7 +60,8 @@ export async function insertChecklistItem(
   return result.rows[0];
 }
 
-type ChecklistItemPatch = {
+/** チェックリスト項目の部分更新フィールド。 */
+export type ChecklistItemPatch = {
   completed?: boolean;
   content?: string;
   position?: number;

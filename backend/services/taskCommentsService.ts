@@ -7,6 +7,7 @@ import {
 import { bumpTaskRevision } from "../repositories/tasksRepository.js";
 import { withTransaction } from "../transaction.js";
 import {
+  type TaskCommentPatch,
   deleteTaskComment as deleteTaskCommentQuery,
   insertTaskComment,
   nextCommentPosition,
@@ -45,11 +46,6 @@ export async function createTaskComment(
     return comment;
   });
 }
-
-type TaskCommentPatch = {
-  content?: string;
-  position?: number;
-};
 
 /**
  * タスクコメントを部分更新する。親タスクの `revision` も進める。

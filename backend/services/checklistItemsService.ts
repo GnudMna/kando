@@ -1,6 +1,7 @@
 import type { DbChecklistItem } from "../types.js";
 import { HttpError, NotFoundError } from "../errors.js";
 import {
+  type ChecklistItemPatch,
   deleteChecklistItem as deleteChecklistItemQuery,
   insertChecklistItem,
   nextChecklistPositionForSubtask,
@@ -66,12 +67,6 @@ export async function createChecklistItem(
     return item;
   });
 }
-
-type ChecklistItemPatch = {
-  completed?: boolean;
-  content?: string;
-  position?: number;
-};
 
 /**
  * チェックリスト項目を部分更新する。親タスクの `revision` も進める。

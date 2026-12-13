@@ -307,8 +307,8 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
   }, [flushPendingSave]);
 
   useEffect(() => {
-    // タブを閉じる/リロードする際、デバウンス待ちや保存失敗中の入力を keepalive で送り直す
-    const handlePageLeave = (e: BeforeUnloadEvent | PageTransitionEvent) => {
+    // 未保存の入力があるかと、keepalive(上限 64KB)で送れる大きさかを判定する
+    const readLeaveState = () => {
       const memoId = selectedIdRef.current;
       const { title, content } = draftRef.current;
       const saved = savedRef.current;
@@ -316,31 +316,36 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
         memoId !== null &&
         saved !== null &&
         (saved.title !== title || saved.content !== content);
-      // keepalive は 64KB 上限のため、超える場合は送信できない
       const keepaliveSendable =
         dirty &&
         textEncoder.encode(JSON.stringify({ title, content })).length <=
           KEEPALIVE_MAX_BYTES;
-      if (dirty && keepaliveSendable) {
+      return { memoId, title, content, dirty, keepaliveSendable };
+    };
+    // 保存失敗が通知済み、または keepalive で送れない大きさの場合は、
+    // 離脱前にブラウザの確認ダイアログで警告する
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      const { dirty, keepaliveSendable } = readLeaveState();
+      if (dirty && (saveErrorRef.current || !keepaliveSendable)) {
+        e.preventDefault();
+      }
+    };
+    // 離脱が確定した pagehide で、デバウンス待ちや保存失敗中の入力を keepalive で一度だけ送り直す。
+    // beforeunload は確認ダイアログでキャンセルされうるため、送信には使わない
+    const handlePageHide = () => {
+      const { memoId, title, content, dirty, keepaliveSendable } =
+        readLeaveState();
+      if (memoId !== null && dirty && keepaliveSendable) {
         void updateMemo(memoId, { title, content }, { keepalive: true }).catch(
           () => {},
         );
       }
-      // 保存失敗が通知済み、または keepalive で送れない大きさの場合は、
-      // 離脱前にブラウザの確認ダイアログで警告する
-      if (
-        e.type === "beforeunload" &&
-        dirty &&
-        (saveErrorRef.current || !keepaliveSendable)
-      ) {
-        e.preventDefault();
-      }
     };
-    window.addEventListener("beforeunload", handlePageLeave);
-    window.addEventListener("pagehide", handlePageLeave);
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    window.addEventListener("pagehide", handlePageHide);
     return () => {
-      window.removeEventListener("beforeunload", handlePageLeave);
-      window.removeEventListener("pagehide", handlePageLeave);
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      window.removeEventListener("pagehide", handlePageHide);
     };
   }, []);
 

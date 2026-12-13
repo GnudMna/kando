@@ -41,7 +41,8 @@ export async function insertTaskComment(
   return result.rows[0];
 }
 
-type TaskCommentPatch = {
+/** タスクコメントの部分更新フィールド。 */
+export type TaskCommentPatch = {
   content?: string;
   position?: number;
 };

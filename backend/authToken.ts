@@ -1,6 +1,6 @@
 import type { JWTPayload } from "jose";
-import { SignJWT } from "jose";
-import type { CookieOptions } from "express";
+import { SignJWT, jwtVerify } from "jose";
+import type { CookieOptions, Request } from "express";
 import { isCookieSecure } from "./productionEnv.js";
 
 /** JWT に載せるトークン世代のクレーム名。 */
@@ -58,4 +58,51 @@ export async function signAuthToken(
     .setIssuedAt()
     .setExpirationTime(TOKEN_EXPIRY)
     .sign(new TextEncoder().encode(secret));
+}
+
+/**
+ * JWT 署名用シークレットが設定されているかを返す。
+ * 環境変数はモジュール読み込み時ではなく呼び出し時に読む。
+ * @returns 設定されていれば `true`
+ */
+export function isAuthConfigured(): boolean {
+  return Boolean(process.env.AUTH_SECRET);
+}
+
+/**
+ * リクエストから JWT を取り出す。`token` Cookie を優先し、なければ Bearer ヘッダーを使う。
+ * @param req - Express リクエスト
+ * @returns トークン文字列。見つからなければ `undefined`
+ */
+function extractAuthToken(req: Request): string | undefined {
+  const cookieToken = req.cookies?.token as string | undefined;
+  const authHeader = req.headers.authorization;
+  return (
+    cookieToken ??
+    (authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : undefined)
+  );
+}
+
+/**
+ * リクエストの JWT を取り出して署名・有効期限・subject を検証する。
+ * トークン世代の照合は呼び出し側が DB で行う。
+ * @param req - Express リクエスト
+ * @returns 検証済みのペイロードとユーザー ID。トークンなし・不正・シークレット未設定は `null`
+ */
+export async function verifyAuthToken(
+  req: Request,
+): Promise<{ payload: JWTPayload; userId: number } | null> {
+  const secret = process.env.AUTH_SECRET;
+  const token = extractAuthToken(req);
+  if (!secret || !token) return null;
+
+  let payload: JWTPayload;
+  try {
+    ({ payload } = await jwtVerify(token, new TextEncoder().encode(secret)));
+  } catch {
+    return null;
+  }
+  const userId = Number(payload.sub);
+  if (!Number.isFinite(userId) || userId <= 0) return null;
+  return { payload, userId };
 }

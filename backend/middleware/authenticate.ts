@@ -1,10 +1,10 @@
 import { Request, Response, NextFunction } from "express";
-import { jwtVerify } from "jose";
 import { pool } from "../db.js";
-import { readTokenVersion } from "../authToken.js";
-
-/** JWT 署名に使用するシークレット */
-const AUTH_SECRET = process.env.AUTH_SECRET;
+import {
+  isAuthConfigured,
+  readTokenVersion,
+  verifyAuthToken,
+} from "../authToken.js";
 
 /**
  * JWT 認証ミドルウェア。
@@ -25,38 +25,17 @@ export async function authenticate(
   res: Response,
   next: NextFunction,
 ): Promise<void> {
-  if (!AUTH_SECRET) {
+  if (!isAuthConfigured()) {
     res.status(503).json({ error: "Authentication not configured" });
     return;
   }
 
-  // Cookie 優先、なければ Authorization ヘッダーにフォールバック
-  const cookieToken = req.cookies?.token as string | undefined;
-  const authHeader = req.headers.authorization;
-  const token =
-    cookieToken ??
-    (authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : undefined);
-
-  if (!token) {
+  const verified = await verifyAuthToken(req);
+  if (!verified) {
     res.status(401).json({ error: "Unauthorized" });
     return;
   }
-
-  const secretKey = new TextEncoder().encode(AUTH_SECRET);
-
-  let payload;
-  try {
-    ({ payload } = await jwtVerify(token, secretKey));
-  } catch {
-    res.status(401).json({ error: "Unauthorized" });
-    return;
-  }
-
-  const userId = Number(payload.sub);
-  if (!Number.isFinite(userId) || userId <= 0) {
-    res.status(401).json({ error: "Unauthorized" });
-    return;
-  }
+  const { payload, userId } = verified;
 
   const result = await pool.query<{ token_version: number }>(
     "SELECT token_version FROM users WHERE id = $1",

@@ -1,9 +1,7 @@
-import type { Pool, PoolClient } from "pg";
+import type { PoolClient } from "pg";
 import type { DbColumn } from "../types.js";
+import type { Queryable } from "./rowsRepository.js";
 import { assignPosition, type PositionSlot } from "../positionSlot.js";
-
-/** Pool または PoolClient の両方を受け付けるユニオン型。トランザクション外・内の両方で利用できる。 */
-export type Queryable = Pool | PoolClient;
 
 /**
  * カラムを DB に挿入して新規レコードを返す。

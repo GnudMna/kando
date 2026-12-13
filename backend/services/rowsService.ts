@@ -3,10 +3,10 @@ import { withTransaction } from "../transaction.js";
 import type { DbColumn, DbRow, Row } from "../types.js";
 import {
   deleteRow as deleteRowQuery,
-  insertColumn,
   insertRow,
   updateRowTitle as updateRowTitleQuery,
 } from "../repositories/rowsRepository.js";
+import { insertColumn } from "../repositories/columnsRepository.js";
 
 const DEFAULT_COLUMN_TITLES = ["未着手", "進行中", "完了"];
 const DEFAULT_COLUMN_POSITION_GAP = 1000;

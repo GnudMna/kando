@@ -1,5 +1,4 @@
 import { Router } from "express";
-import { jwtVerify, type JWTPayload } from "jose";
 import bcrypt from "bcryptjs";
 import { pool } from "../db.js";
 import { withTransaction } from "../transaction.js";
@@ -10,14 +9,14 @@ import { loginBodySchema, registerBodySchema } from "@kando/types/validation";
 import { authenticate } from "../middleware/authenticate.js";
 import {
   authCookieOptions,
+  isAuthConfigured,
   readTokenVersion,
   signAuthToken,
+  verifyAuthToken,
 } from "../authToken.js";
 
 const router = Router();
 
-/** JWT 署名に使用するシークレット */
-const AUTH_SECRET = process.env.AUTH_SECRET;
 /** Cookie の有効期限(ms)*/
 const COOKIE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 /** bcrypt コスト係数 */
@@ -78,7 +77,7 @@ router.post(
   "/register",
   validateBody(registerBodySchema),
   asyncHandler(async (req, res) => {
-    if (!AUTH_SECRET) {
+    if (!isAuthConfigured()) {
       res.status(503).json({ error: "Authentication not configured" });
       return;
     }
@@ -143,7 +142,7 @@ router.post(
   "/login",
   validateBody(loginBodySchema),
   asyncHandler(async (req, res) => {
-    if (!AUTH_SECRET) {
+    if (!isAuthConfigured()) {
       res.status(503).json({ error: "Authentication not configured" });
       return;
     }
@@ -191,31 +190,13 @@ router.post(
 router.post(
   "/logout",
   asyncHandler(async (req, res) => {
-    const cookieToken = req.cookies?.token as string | undefined;
-    const authHeader = req.headers.authorization;
-    const token =
-      cookieToken ??
-      (authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : undefined);
-
-    if (token && AUTH_SECRET) {
-      let payload: JWTPayload | undefined;
-      try {
-        const verified = await jwtVerify(
-          token,
-          new TextEncoder().encode(AUTH_SECRET),
-        );
-        payload = verified.payload;
-      } catch {
-        payload = undefined;
-      }
-      const userId = Number(payload?.sub);
-      if (payload && Number.isFinite(userId) && userId > 0) {
-        await pool.query(
-          `UPDATE users SET token_version = token_version + 1
-           WHERE id = $1 AND token_version = $2`,
-          [userId, readTokenVersion(payload)],
-        );
-      }
+    const verified = await verifyAuthToken(req);
+    if (verified) {
+      await pool.query(
+        `UPDATE users SET token_version = token_version + 1
+         WHERE id = $1 AND token_version = $2`,
+        [verified.userId, readTokenVersion(verified.payload)],
+      );
     }
 
     clearAuthCookie(res);

@@ -285,13 +285,17 @@ describe("MemoPanel", () => {
     fireEvent.change(screen.getByLabelText("メモ内容"), {
       target: { value: "離脱前の入力" },
     });
-    window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const beforeUnload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(beforeUnload);
+    window.dispatchEvent(new Event("pagehide"));
 
+    expect(updateMemo).toHaveBeenCalledTimes(1);
     expect(updateMemo).toHaveBeenCalledWith(
       1,
       { title: "メモA", content: "離脱前の入力" },
       { keepalive: true },
     );
+    expect(beforeUnload.defaultPrevented).toBe(false);
   });
 
   it("keepalive の上限を超える未保存の入力は送信せず、離脱時に警告する", async () => {
@@ -303,6 +307,7 @@ describe("MemoPanel", () => {
     });
     const event = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(event);
+    window.dispatchEvent(new Event("pagehide"));
 
     expect(updateMemo).not.toHaveBeenCalled();
     expect(event.defaultPrevented).toBe(true);
