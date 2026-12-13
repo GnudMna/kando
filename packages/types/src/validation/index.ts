@@ -23,6 +23,7 @@ export {
   searchQueryField,
 } from "./queryFields.js";
 export { formatZodError } from "./format.js";
+export { MAX_MEMO_CONTENT_LENGTH, MAX_MEMO_TITLE_LENGTH } from "./limits.js";
 export {
   boardQuerySchema,
   createChecklistItemBodySchema,

@@ -5,6 +5,10 @@ import { ApiError } from "../api/client";
 import { queryKeys } from "../api/queryKeys";
 import { useQueryClient } from "@tanstack/react-query";
 import {
+  MAX_MEMO_CONTENT_LENGTH,
+  MAX_MEMO_TITLE_LENGTH,
+} from "@kando/types/validation";
+import {
   useMemoDetailQuery,
   useMemoMutations,
   useMemosQuery,
@@ -587,7 +591,7 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
                 onChange={(e) => handleTitleChange(e.target.value)}
                 placeholder="タイトル"
                 aria-label="メモタイトル"
-                maxLength={255}
+                maxLength={MAX_MEMO_TITLE_LENGTH}
                 disabled={!ready}
               />
               <textarea
@@ -596,6 +600,7 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
                 onChange={(e) => handleContentChange(e.target.value)}
                 placeholder="メモを入力…"
                 aria-label="メモ内容"
+                maxLength={MAX_MEMO_CONTENT_LENGTH}
                 disabled={!ready}
               />
               {selectedMemo && selectedMemo.tasks.length > 0 && (

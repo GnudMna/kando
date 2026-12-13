@@ -16,6 +16,7 @@ import {
   positiveNumberField,
   requiredString,
 } from "./fields.js";
+import { MAX_MEMO_CONTENT_LENGTH, MAX_MEMO_TITLE_LENGTH } from "./limits.js";
 import {
   detailQueryField,
   optionalNonNegativeIntQueryField,
@@ -147,14 +148,14 @@ export const updateChecklistItemBodySchema = z.object({
 
 /** メモ作成リクエストボディ */
 export const createMemoBodySchema = z.object({
-  title: optionalString("title", 255),
-  content: optionalString("content", 50000),
+  title: optionalString("title", MAX_MEMO_TITLE_LENGTH),
+  content: optionalString("content", MAX_MEMO_CONTENT_LENGTH),
 });
 
 /** メモ更新リクエストボディ */
 export const updateMemoBodySchema = z.object({
-  title: optionalString("title", 255),
-  content: optionalString("content", 50000),
+  title: optionalString("title", MAX_MEMO_TITLE_LENGTH),
+  content: optionalString("content", MAX_MEMO_CONTENT_LENGTH),
   revision: idField("revision"),
 });
 

@@ -9,6 +9,10 @@ import {
   updateMemo,
 } from "../api/memos";
 import type { Memo } from "../api/memos";
+import {
+  MAX_MEMO_CONTENT_LENGTH,
+  MAX_MEMO_TITLE_LENGTH,
+} from "@kando/types/validation";
 import { useAppNavigation } from "../providers/useAppNavigation";
 import { ApiError } from "../api/client";
 import { createQueryWrapper } from "./testUtils";
@@ -222,6 +226,20 @@ describe("MemoPanel", () => {
     fireEvent.change(titleInput, { target: { value: "編集後" } });
 
     expect(titleInput).toHaveValue("編集後");
+  });
+
+  it("タイトルと本文の入力欄にサーバーと同じ文字数上限が付いている", async () => {
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    expect(screen.getByLabelText("メモタイトル")).toHaveAttribute(
+      "maxlength",
+      String(MAX_MEMO_TITLE_LENGTH),
+    );
+    expect(screen.getByLabelText("メモ内容")).toHaveAttribute(
+      "maxlength",
+      String(MAX_MEMO_CONTENT_LENGTH),
+    );
   });
 
   it("自動保存に失敗したらエラーを表示し、成功したら消える", async () => {
