@@ -68,7 +68,8 @@ export function useMemoMutations() {
       createMemo(title, content),
     onSuccess: (memo) => {
       queryClient.setQueryData(queryKeys.memos.detail(memo.id), memo);
-      setMemosCache((memos) => [...memos, toSummary(memo)]);
+      // サーバーは更新日時の新しい順で返すため、再取得後と同じ先頭に置く
+      setMemosCache((memos) => [toSummary(memo), ...memos]);
     },
   });
 
@@ -82,9 +83,11 @@ export function useMemoMutations() {
     }) => updateMemo(id, patch),
     onSuccess: (memo) => {
       queryClient.setQueryData(queryKeys.memos.detail(memo.id), memo);
-      setMemosCache((memos) =>
-        memos.map((m) => (m.id === memo.id ? toSummary(memo) : m)),
-      );
+      // 更新日時が新しくなるため、再取得後と同じ先頭へ移す
+      setMemosCache((memos) => [
+        toSummary(memo),
+        ...memos.filter((m) => m.id !== memo.id),
+      ]);
     },
   });
 
