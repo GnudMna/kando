@@ -8,6 +8,7 @@ import { pool, waitForDbWithRetry } from "./db.js";
 import { errorHandler } from "./middleware/errorHandler.js";
 import { requestLogger } from "./middleware/requestLogger.js";
 import { authenticate } from "./middleware/authenticate.js";
+import { defaultJsonBody } from "./middleware/jsonBody.js";
 import authRouter from "./routes/auth.js";
 import boardRouter from "./routes/board.js";
 import rowsRouter from "./routes/rows.js";
@@ -116,11 +117,9 @@ app.use(
   }),
 );
 
-// メモは本文 50,000 文字まで許容する。UTF-8 で最大 3 バイト/文字(JSON エスケープ時は最大 6 バイト)のため、
-// メモ API のみ上限を広げる。解析済みボディは後続の express.json がスキップする
-app.use("/api/memos", express.json({ limit: "512kb" }));
 // リクエストボディをJSONとして解析する。100kB上限でDoSを防ぐ
-app.use(express.json({ limit: "100kb" }));
+// メモ API は上限が大きいため、認証後の memosRouter 側で解析する(ここでは除外)
+app.use(defaultJsonBody);
 // Cookie を解析する。HttpOnly JWT Cookie の読み取りに使用
 app.use(cookieParser());
 // リクエストのメソッド・パス・ステータス・レスポンス時間をログ出力する

@@ -1,5 +1,6 @@
-import { Router } from "express";
+import express, { Router } from "express";
 import { parseId, validateBody } from "../middleware/validate.js";
+import { MEMO_JSON_LIMIT } from "../middleware/jsonBody.js";
 import { asyncHandler } from "../middleware/asyncHandler.js";
 import {
   createMemoBodySchema,
@@ -17,6 +18,10 @@ import {
 } from "../services/memosService.js";
 
 const router = Router();
+
+// 認証後のルーターで大きい上限のボディを解析するので、未ログインの要求では解析しない。
+// server.ts のグローバル解析は /api/memos を除外している。解析済みなら express.json はスキップされる
+router.use(express.json({ limit: MEMO_JSON_LIMIT }));
 
 router.get(
   "/",
