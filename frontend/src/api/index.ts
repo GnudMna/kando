@@ -4,13 +4,16 @@
 export { setOnUnauthorized } from "./client.js";
 export type { AuthStatusResult } from "./auth.js";
 export { checkStatus, verify, login, register, logout } from "./auth.js";
-export type { FetchBoardOptions } from "./board.js";
-export { fetchBoard } from "./board.js";
+export type { BoardSearchResult, FetchBoardOptions } from "./board.js";
+export { fetchBoard, fetchBoardSearch, fetchRowSummaries } from "./board.js";
 export {
   createRow,
   createRowWithDefaultColumns,
   updateRow,
   deleteRow,
+  fetchRowMembers,
+  addRowMember,
+  removeRowMember,
 } from "./rows.js";
 export {
   createColumn,
@@ -48,5 +51,17 @@ export {
   deleteMemo,
   linkMemoTask,
   unlinkMemoTask,
+  setMemoShared,
 } from "./memos.js";
+export type { AdminUser, CurrentUser, UserRef } from "./users.js";
+export {
+  fetchMe,
+  changePassword,
+  fetchUsers,
+  fetchAdminUsers,
+  createUser,
+  resetUserPassword,
+  setUserAdmin,
+  deleteUser,
+} from "./users.js";
 export { queryKeys } from "./queryKeys.js";

@@ -117,9 +117,15 @@ export const BoardColumn = memo(function BoardColumn({
             {column.title}
           </button>
         )}
+        <span
+          className="column-count"
+          title={`${column.tasks.length} 件のタスク`}
+        >
+          {column.tasks.length}
+        </span>
         <button
           type="button"
-          className="action-btn"
+          className="action-btn column-delete-btn"
           aria-label={`列「${column.title}」を削除`}
           onClick={() =>
             confirmAction(
@@ -172,6 +178,7 @@ export const BoardColumn = memo(function BoardColumn({
                         task={task}
                         columnId={column.id}
                         dueHighlight={dueHighlight}
+                        dueSoonDays={dueSoonDays}
                         onDeleteTask={onDeleteTask}
                         onCopyTask={onCopyTask}
                         onTaskUpdated={onTaskUpdated}
@@ -207,10 +214,10 @@ export const BoardColumn = memo(function BoardColumn({
       <div className="column-add-task">
         <button
           type="button"
-          className="btn column-add-task-btn"
+          className="column-add-task-btn"
           onClick={() => onAddTask(column.id, rowId)}
         >
-          <Plus size={16} /> タスクを追加
+          <Plus size={15} /> タスクを追加
         </button>
       </div>
     </div>

@@ -2,7 +2,7 @@ import { describe, it, expect } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { ErrorBanner } from "../components/ErrorBanner";
 import { OperationErrorProvider } from "../providers/OperationErrorProvider";
-import { useOperationError } from "../providers/useOperationError";
+import { useOperationError } from "../context/useOperationError";
 
 function ErrorReporter() {
   const { error, reportError, clearError } = useOperationError();

@@ -1,9 +1,9 @@
 import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import checklistItemsRouter from "../routes/checklistItems.js";
-import { errorHandler } from "../middleware/errorHandler.js";
-import { pool } from "../db.js";
+import checklistItemsRouter from "../src/routes/checklistItems.js";
+import { errorHandler } from "../src/middleware/errorHandler.js";
+import { pool } from "../src/db.js";
 import {
   BUMP_REVISION_SQL,
   issuedStatements,
@@ -11,7 +11,7 @@ import {
   transactionControls,
 } from "./helpers/transactionClient.js";
 
-vi.mock("../db.js", () => ({
+vi.mock("../src/db.js", () => ({
   pool: {
     query: vi.fn(),
     connect: vi.fn(),
@@ -111,7 +111,9 @@ describe("checklist-items router", () => {
 
     const statements = issuedStatements(client);
     expect(statements[0][0]).toContain("FOR UPDATE");
-    expect(statements[0][0]).toContain("r.user_id = $2");
+    expect(statements[0][0]).toContain(
+      "r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)",
+    );
     expect(statements[0][1]).toEqual([1, 99]);
     expect(statements[1]).toEqual([
       "SELECT COALESCE(MAX(position), 0) + 1000 AS next_position FROM checklist_items WHERE task_id = $1",
@@ -163,7 +165,9 @@ describe("checklist-items router", () => {
     const statements = issuedStatements(client);
     expect(statements[0][0]).toContain("FROM subtasks s");
     expect(statements[0][0]).toContain("FOR UPDATE OF t");
-    expect(statements[0][0]).toContain("r.user_id = $2");
+    expect(statements[0][0]).toContain(
+      "r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)",
+    );
     expect(statements[0][1]).toEqual([20, 99]);
     expect(statements[1]).toEqual([
       "SELECT COALESCE(MAX(position), 0) + 1000 AS next_position FROM checklist_items WHERE subtask_id = $1",
@@ -249,6 +253,22 @@ describe("checklist-items router", () => {
     expect(statements[2]).toEqual([BUMP_REVISION_SQL, [1]]);
     expect(transactionControls(client)).toEqual(["BEGIN", "COMMIT"]);
     expect(client.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("PUT /api/checklist-items/:id は content の前後の空白を除いて更新する", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FOR UPDATE OF t")) return { rows: [{ id: 1 }] };
+      if (sql.includes("UPDATE checklist_items SET")) {
+        return { rows: [{ id: 5, task_id: 1, content: "更新後" }] };
+      }
+    });
+
+    const res = await request(createApp())
+      .put("/api/checklist-items/5")
+      .send({ content: "  更新後  " });
+
+    expect(res.status).toBe(200);
+    expect(issuedStatements(client)[1][1]).toEqual(["更新後", 5, 99]);
   });
 
   it("PUT /api/checklist-items/:id は対象が無ければ 404 で revision を進めない", async () => {

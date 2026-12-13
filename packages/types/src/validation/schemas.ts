@@ -8,6 +8,7 @@ import {
   INT4_MAX,
   numberField,
   optionalBooleanField,
+  optionalDateField,
   optionalNonEmptyString,
   optionalPositiveNumberField,
   optionalString,
@@ -16,7 +17,16 @@ import {
   requiredString,
 } from "./fields.js";
 import {
+  MAX_CHECKLIST_CONTENT_LENGTH,
+  MAX_COMMENT_CONTENT_LENGTH,
+  MAX_MEMO_CONTENT_LENGTH,
+  MAX_MEMO_TITLE_LENGTH,
+  MAX_SUBTASK_CONTENT_LENGTH,
+  MAX_TASK_CONTENT_LENGTH,
+} from "./limits.js";
+import {
   detailQueryField,
+  optionalIdListQueryField,
   optionalNonNegativeIntQueryField,
   optionalPositiveIntQueryField,
   searchQueryField,
@@ -32,6 +42,34 @@ export const registerBodySchema = z.object({
 export const loginBodySchema = z.object({
   username: requiredString("username", 100),
   password: passwordField("password", { minLength: 1 }),
+});
+
+/** 認証: 自分のパスワード変更リクエストボディ */
+export const changePasswordBodySchema = z.object({
+  current_password: passwordField("current_password", { minLength: 1 }),
+  new_password: passwordField("new_password"),
+});
+
+/** 管理: ユーザー作成リクエストボディ */
+export const createUserBodySchema = z.object({
+  username: requiredString("username", 100),
+  password: passwordField("password"),
+  is_admin: optionalBooleanField("is_admin"),
+});
+
+/** 管理: パスワード再設定リクエストボディ */
+export const resetPasswordBodySchema = z.object({
+  password: passwordField("password"),
+});
+
+/** 管理: 管理者権限の変更リクエストボディ */
+export const updateUserAdminBodySchema = z.object({
+  is_admin: z.boolean({ error: () => "'is_admin' must be a boolean" }),
+});
+
+/** 行の共有メンバー追加リクエストボディ */
+export const addRowMemberBodySchema = z.object({
+  username: requiredString("username", 100),
 });
 
 /** 行作成リクエストボディ */
@@ -62,34 +100,36 @@ export const moveColumnBodySchema = z.object({
   position: positiveNumberField("position"),
 });
 
+/**
+ * 開始日と期限日が両方指定されている場合に、開始日が期限日より後でないことを検証する。
+ * 片方だけの部分更新は DB の CHECK 制約で検証する。
+ * @param dates - 開始日と期限日。`YYYY-MM-DD` 形式なので文字列比較で前後を判定できる
+ * @param ctx - Zod refinement コンテキスト
+ * @param fieldPath - エラーメッセージ用のフィールドパスの接頭辞。最上位の場合は省略
+ */
+function ensureStartNotAfterDue(
+  dates: { start_date?: string | null; due_date?: string | null },
+  ctx: z.RefinementCtx,
+  fieldPath?: string,
+): void {
+  const { start_date, due_date } = dates;
+  if (!start_date || !due_date || start_date <= due_date) return;
+  const prefix = fieldPath ? `${fieldPath}.` : "";
+  ctx.addIssue({
+    code: "custom",
+    message: `'${prefix}start_date' must be on or before '${prefix}due_date'`,
+  });
+}
+
 /** タスク部分更新リクエストボディ */
-export const updateTaskBodySchema = z.object({
-  content: optionalNonEmptyString("content", 2000),
-  due_date: z
-    .union([
-      z
-        .string({
-          error: () => "'due_date' must be a string",
-        })
-        .superRefine((value, ctx) => {
-          if (value.trim().length === 0) {
-            ctx.addIssue({
-              code: "custom",
-              message: "'due_date' must not be empty",
-            });
-          }
-          if (value.length > 10) {
-            ctx.addIssue({
-              code: "custom",
-              message: "'due_date' must be 10 characters or fewer",
-            });
-          }
-        }),
-      z.null(),
-    ])
-    .optional(),
-  completed: optionalBooleanField("completed"),
-});
+export const updateTaskBodySchema = z
+  .object({
+    content: optionalNonEmptyString("content", MAX_TASK_CONTENT_LENGTH),
+    start_date: optionalDateField("start_date"),
+    due_date: optionalDateField("due_date"),
+    completed: optionalBooleanField("completed"),
+  })
+  .superRefine((body, ctx) => ensureStartNotAfterDue(body, ctx));
 
 /** タスク移動リクエストボディ */
 export const moveTaskBodySchema = z.object({
@@ -98,32 +138,59 @@ export const moveTaskBodySchema = z.object({
 });
 
 /** サブタスク作成リクエストボディ */
-export const createSubtaskBodySchema = z.object({
-  task_id: idField("task_id"),
-  content: requiredString("content", 2000),
-});
+export const createSubtaskBodySchema = z
+  .object({
+    task_id: idField("task_id"),
+    content: requiredString("content", MAX_SUBTASK_CONTENT_LENGTH),
+    start_date: optionalDateField("start_date"),
+    due_date: optionalDateField("due_date"),
+    completed: optionalBooleanField("completed"),
+  })
+  .superRefine((body, ctx) => ensureStartNotAfterDue(body, ctx));
 
-/** サブタスク更新リクエストボディ */
-export const updateSubtaskBodySchema = z.object({
-  content: requiredString("content", 2000),
-});
+/**
+ * サブタスク更新リクエストボディ。`content` / `start_date` / `due_date` / `completed` のいずれか 1 つ以上を指定する。
+ * `start_date: null` / `due_date: null` で開始日・期限を解除する。
+ */
+export const updateSubtaskBodySchema = z
+  .object({
+    content: optionalNonEmptyString("content", MAX_SUBTASK_CONTENT_LENGTH),
+    start_date: optionalDateField("start_date"),
+    due_date: optionalDateField("due_date"),
+    completed: optionalBooleanField("completed"),
+  })
+  .superRefine((body, ctx) => {
+    if (
+      body.content === undefined &&
+      body.start_date === undefined &&
+      body.due_date === undefined &&
+      body.completed === undefined
+    ) {
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "At least one of 'content', 'start_date', 'due_date', or 'completed' is required",
+      });
+    }
+    ensureStartNotAfterDue(body, ctx);
+  });
 
 /** タスクコメント作成リクエストボディ */
 export const createTaskCommentBodySchema = z.object({
   task_id: idField("task_id"),
-  content: requiredString("content", 2000),
+  content: requiredString("content", MAX_COMMENT_CONTENT_LENGTH),
 });
 
 /** タスクコメント更新リクエストボディ */
 export const updateTaskCommentBodySchema = z.object({
-  content: optionalNonEmptyString("content", 2000),
+  content: optionalNonEmptyString("content", MAX_COMMENT_CONTENT_LENGTH),
   position: optionalPositiveNumberField("position"),
 });
 
 /** チェックリスト項目作成リクエストボディ */
 export const createChecklistItemBodySchema = z
   .object({
-    content: requiredString("content", 500),
+    content: requiredString("content", MAX_CHECKLIST_CONTENT_LENGTH),
     task_id: idField("task_id", { required: false }).optional(),
     subtask_id: idField("subtask_id", { required: false }).optional(),
   })
@@ -140,21 +207,27 @@ export const createChecklistItemBodySchema = z
 
 /** チェックリスト項目更新リクエストボディ */
 export const updateChecklistItemBodySchema = z.object({
-  content: optionalNonEmptyString("content", 500),
+  content: optionalNonEmptyString("content", MAX_CHECKLIST_CONTENT_LENGTH),
   completed: optionalBooleanField("completed"),
   position: optionalPositiveNumberField("position", { integer: true }),
 });
 
 /** メモ作成リクエストボディ */
 export const createMemoBodySchema = z.object({
-  title: optionalString("title", 255),
-  content: optionalString("content", 50000),
+  title: optionalString("title", MAX_MEMO_TITLE_LENGTH),
+  content: optionalString("content", MAX_MEMO_CONTENT_LENGTH),
 });
 
 /** メモ更新リクエストボディ */
 export const updateMemoBodySchema = z.object({
-  title: optionalString("title", 255),
-  content: optionalString("content", 50000),
+  title: optionalString("title", MAX_MEMO_TITLE_LENGTH),
+  content: optionalString("content", MAX_MEMO_CONTENT_LENGTH),
+  revision: idField("revision"),
+});
+
+/** メモの共有設定リクエストボディ */
+export const updateMemoSharedBodySchema = z.object({
+  shared: z.boolean({ error: () => "'shared' must be a boolean" }),
 });
 
 /** メモとタスクの関連付けリクエストボディ */
@@ -164,21 +237,28 @@ export const linkMemoTaskBodySchema = z.object({
 
 const taskSnapshotChecklistSchema = z.object({
   id: idField("id", { required: false }).optional(),
-  content: requiredString("content", 500),
+  content: requiredString("content", MAX_CHECKLIST_CONTENT_LENGTH),
   completed: z.boolean({
     error: () => "must be a boolean",
   }),
 });
 
+/**
+ * スナップショット内のサブタスク。
+ * `start_date` / `due_date` の省略は `null` (未設定)、`completed` の省略は `false` (未完了) として扱う。
+ */
 const taskSnapshotSubtaskSchema = z.object({
   id: idField("id", { required: false }).optional(),
-  content: requiredString("content", 2000),
+  content: requiredString("content", MAX_SUBTASK_CONTENT_LENGTH),
+  start_date: optionalDateField("start_date"),
+  due_date: optionalDateField("due_date"),
+  completed: optionalBooleanField("completed"),
   checklists: z.array(taskSnapshotChecklistSchema),
 });
 
 const taskSnapshotCommentSchema = z.object({
   id: idField("id", { required: false }).optional(),
-  content: requiredString("content", 2000),
+  content: requiredString("content", MAX_COMMENT_CONTENT_LENGTH),
 });
 
 /**
@@ -209,13 +289,9 @@ function ensureNoDuplicateIds(
 /** タスクスナップショット一括保存リクエストボディ */
 export const taskSnapshotBodySchema = z
   .object({
-    content: requiredString("content", 2000),
-    due_date: z.union([
-      z.string({
-        error: () => "'due_date' must be a string or null",
-      }),
-      z.null(),
-    ]),
+    content: requiredString("content", MAX_TASK_CONTENT_LENGTH),
+    start_date: optionalDateField("start_date"),
+    due_date: optionalDateField("due_date").unwrap(),
     completed: z
       .boolean({
         error: () => "'completed' must be a boolean",
@@ -228,6 +304,10 @@ export const taskSnapshotBodySchema = z
     revision: idField("revision"),
   })
   .superRefine((body, ctx) => {
+    ensureStartNotAfterDue(body, ctx);
+    for (const [index, subtask] of body.subtasks.entries()) {
+      ensureStartNotAfterDue(subtask, ctx, `subtasks[${index}]`);
+    }
     ensureNoDuplicateIds(body.checklists, "checklists", ctx);
     ensureNoDuplicateIds(body.subtasks, "subtasks", ctx);
     ensureNoDuplicateIds(body.comments, "comments", ctx);
@@ -248,26 +328,9 @@ export const taskSnapshotBodySchema = z
 export const createTaskBodySchema = z
   .object({
     column_id: idField("column_id"),
-    content: requiredString("content", 2000),
-    due_date: z
-      .string({
-        error: () => "'due_date' must be a string",
-      })
-      .superRefine((value, ctx) => {
-        if (value.trim().length === 0) {
-          ctx.addIssue({
-            code: "custom",
-            message: "'due_date' must not be empty",
-          });
-        }
-        if (value.length > 10) {
-          ctx.addIssue({
-            code: "custom",
-            message: "'due_date' must be 10 characters or fewer",
-          });
-        }
-      })
-      .optional(),
+    content: requiredString("content", MAX_TASK_CONTENT_LENGTH),
+    start_date: optionalDateField("start_date"),
+    due_date: optionalDateField("due_date"),
     position: positiveNumberField("position"),
     completed: z
       .boolean({
@@ -279,6 +342,10 @@ export const createTaskBodySchema = z
     comments: z.array(taskSnapshotCommentSchema).optional(),
   })
   .superRefine((body, ctx) => {
+    ensureStartNotAfterDue(body, ctx);
+    for (const [index, subtask] of (body.subtasks ?? []).entries()) {
+      ensureStartNotAfterDue(subtask, ctx, `subtasks[${index}]`);
+    }
     ensureNoDuplicateIds(body.checklists ?? [], "checklists", ctx);
     ensureNoDuplicateIds(body.subtasks ?? [], "subtasks", ctx);
     ensureNoDuplicateIds(body.comments ?? [], "comments", ctx);
@@ -300,6 +367,10 @@ export const MAX_SEARCH_QUERY_LENGTH = 200;
 /** ボード取得 API のクエリパラメータ */
 export const boardQuerySchema = z.object({
   row_id: optionalPositiveIntQueryField("row_id", { max: INT4_MAX }),
+  row_ids: optionalIdListQueryField("row_ids", {
+    maxItems: MAX_BOARD_LIMIT,
+    max: INT4_MAX,
+  }),
   limit: optionalPositiveIntQueryField("limit", { max: MAX_BOARD_LIMIT }),
   offset: optionalNonNegativeIntQueryField("offset"),
   detail: detailQueryField(),
@@ -308,6 +379,12 @@ export const boardQuerySchema = z.object({
 
 export type RegisterBody = z.infer<typeof registerBodySchema>;
 export type LoginBody = z.infer<typeof loginBodySchema>;
+export type ChangePasswordBody = z.infer<typeof changePasswordBodySchema>;
+export type CreateUserBody = z.infer<typeof createUserBodySchema>;
+export type ResetPasswordBody = z.infer<typeof resetPasswordBodySchema>;
+export type UpdateUserAdminBody = z.infer<typeof updateUserAdminBodySchema>;
+export type AddRowMemberBody = z.infer<typeof addRowMemberBodySchema>;
+export type UpdateMemoSharedBody = z.infer<typeof updateMemoSharedBodySchema>;
 export type CreateRowBody = z.infer<typeof createRowBodySchema>;
 export type UpdateRowTitleBody = z.infer<typeof updateRowTitleBodySchema>;
 export type CreateColumnBody = z.infer<typeof createColumnBodySchema>;

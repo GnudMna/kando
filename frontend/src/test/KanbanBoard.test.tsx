@@ -2,10 +2,10 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { KanbanBoard } from "../components/KanbanBoard";
+import { KanbanBoard } from "../components/kanban/KanbanBoard";
 import { useBoard } from "../hooks/useBoard";
-import { fetchBoard } from "../api/board";
-import { useAppNavigation } from "../providers/useAppNavigation";
+import { fetchBoard, fetchBoardSearch } from "../api/board";
+import { useAppNavigation } from "../context/useAppNavigation";
 import {
   createMockUseBoardReturn,
   createQueryWrapper,
@@ -45,9 +45,15 @@ vi.mock("../components/TaskEditModal", () => ({
   ),
 }));
 
-vi.mock("../components/ListView", () => ({
+vi.mock("../components/list/ListView", () => ({
   ListView: ({ rows }: { rows: unknown[] }) => (
     <div data-testid="list-view">{rows.length} rows in list</div>
+  ),
+}));
+
+vi.mock("../components/gantt/GanttView", () => ({
+  GanttView: ({ rows }: { rows: unknown[] }) => (
+    <div data-testid="gantt-view">{rows.length} rows in gantt</div>
   ),
 }));
 
@@ -55,6 +61,10 @@ describe("KanbanBoard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     vi.mocked(fetchBoard).mockResolvedValue(structuredClone(sampleBoardRows));
+    vi.mocked(fetchBoardSearch).mockResolvedValue({
+      rows: structuredClone(sampleBoardRows),
+      truncated: false,
+    });
     vi.mocked(useBoard).mockReturnValue(
       createMockUseBoardReturn() as ReturnType<typeof useBoard>,
     );
@@ -121,36 +131,56 @@ describe("KanbanBoard", () => {
       expect(screen.getByTestId("list-view")).toBeInTheDocument();
     });
     expect(screen.getByLabelText("ボード統計")).toHaveTextContent("件ヒット");
+    expect(screen.queryByText(/一部のみ表示/)).not.toBeInTheDocument();
   });
 
-  it("hasMore が true のとき「さらに読み込む」ボタンが表示されること", () => {
-    vi.mocked(useBoard).mockReturnValue(
-      createMockUseBoardReturn({ hasMore: true }) as ReturnType<
-        typeof useBoard
-      >,
+  it("検索結果が件数上限で打ち切られたときは、その旨を表示すること", async () => {
+    vi.mocked(fetchBoardSearch).mockResolvedValue({
+      rows: structuredClone(sampleBoardRows),
+      truncated: true,
+    });
+    const user = userEvent.setup();
+    render(<KanbanBoard />, { wrapper: createQueryWrapper() });
+
+    await user.type(
+      screen.getByPlaceholderText("タスク名・サブタスク・コメントで検索"),
+      "テ",
     );
 
-    render(<KanbanBoard />, { wrapper: createQueryWrapper() });
-    expect(
-      screen.getByRole("button", { name: /さらに読み込む/ }),
-    ).toBeInTheDocument();
+    expect(await screen.findByText(/一部のみ表示/)).toBeInTheDocument();
   });
 
-  it("「さらに読み込む」クリックで loadMoreRows が呼ばれること", async () => {
-    const loadMoreRows = vi.fn().mockResolvedValue(undefined);
+  it("中身を未取得の行は読み込み中の枠で表示し、表示範囲を useBoard へ知らせること", async () => {
+    const loadVisibleRows = vi.fn();
     vi.mocked(useBoard).mockReturnValue(
       createMockUseBoardReturn({
-        hasMore: true,
-        loadMoreRows,
+        unloadedRowIds: new Set([2]),
+        loadVisibleRows,
       }) as ReturnType<typeof useBoard>,
     );
 
     render(<KanbanBoard />, { wrapper: createQueryWrapper() });
-    fireEvent.click(screen.getByRole("button", { name: /さらに読み込む/ }));
 
-    await waitFor(() => {
-      expect(loadMoreRows).toHaveBeenCalledTimes(1);
-    });
+    expect(
+      screen.getByRole("group", { name: "行「行2」を読み込み中" }),
+    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "行2" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /さらに読み込む/ })).toBeNull();
+    await waitFor(() => expect(loadVisibleRows).toHaveBeenCalledWith([1, 2]));
+  });
+
+  it("統計は未取得の行の件数も含めること", () => {
+    vi.mocked(useBoard).mockReturnValue(
+      createMockUseBoardReturn({
+        unloadedCounts: { columns: 2, tasks: 5 },
+      }) as ReturnType<typeof useBoard>,
+    );
+
+    render(<KanbanBoard />, { wrapper: createQueryWrapper() });
+
+    const stats = screen.getByLabelText("ボード統計");
+    expect(stats).toHaveTextContent("5 列");
+    expect(stats).toHaveTextContent("6 タスク");
   });
 
   it("タスククリックで編集モーダルが開くこと", async () => {
@@ -247,6 +277,19 @@ describe("KanbanBoard", () => {
 
     expect(screen.getByTestId("list-view")).toBeInTheDocument();
     expect(screen.getByText("2 rows in list")).toBeInTheDocument();
+  });
+
+  it("ガントチャートに切り替えできること", async () => {
+    render(<KanbanBoard />, { wrapper: createQueryWrapper() });
+    fireEvent.click(screen.getByRole("button", { name: /ガント/ }));
+
+    expect(await screen.findByTestId("gantt-view")).toHaveTextContent(
+      "2 rows in gantt",
+    );
+    expect(screen.getByRole("button", { name: /ガント/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("「タスクを追加」ではサーバーへ作成せず下書きのモーダルを開くこと", () => {

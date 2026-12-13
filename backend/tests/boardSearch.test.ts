@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { filterBoardToNonEmptyTasks } from "../services/boardService.js";
-import type { Row } from "../types.js";
+import { filterBoardToNonEmptyTasks } from "../src/services/boardService.js";
+import type { Row } from "../src/types.js";
 
 describe("filterBoardToNonEmptyTasks", () => {
   it("タスクのないカラムと行を除外する", () => {

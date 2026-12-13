@@ -3,20 +3,24 @@ import cookieParser from "cookie-parser";
 import request from "supertest";
 import { SignJWT } from "jose";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { authenticate } from "../middleware/authenticate.js";
-import { pool } from "../db.js";
+import { authenticate } from "../src/middleware/authenticate.js";
+import { pool } from "../src/db.js";
+import { SESSION_MAX_LIFETIME_MS, TOKEN_EXPIRY_MS } from "../src/authToken.js";
 
 vi.hoisted(() => {
   process.env.AUTH_SECRET = "test-auth-secret-for-middleware-tests";
 });
 
-vi.mock("../db.js", () => ({
+vi.mock("../src/db.js", () => ({
   pool: {
     query: vi.fn(),
   },
 }));
 
 const mockedPool = pool as unknown as { query: ReturnType<typeof vi.fn> };
+
+/** テスト用のセッション ID。 */
+const SESSION_ID = "11111111-1111-4111-8111-111111111111";
 
 /**
  * 認証ミドルウェア検証用の最小 Express アプリを生成する。
@@ -34,18 +38,23 @@ function createApp() {
 /**
  * テスト用 JWT を生成する。
  * @param userId - subject となるユーザー ID
+ * @param sessionId - jti となるセッション ID。`null` なら jti を付けない
  * @returns 署名済み JWT 文字列
  */
-async function signToken(userId: number): Promise<string> {
+async function signToken(
+  userId: number,
+  sessionId: string | null = SESSION_ID,
+): Promise<string> {
   const secretKey = new TextEncoder().encode(
     "test-auth-secret-for-middleware-tests",
   );
-  return new SignJWT({})
+  const jwt = new SignJWT({})
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(String(userId))
     .setIssuedAt()
-    .setExpirationTime("1h")
-    .sign(secretKey);
+    .setExpirationTime("1h");
+  if (sessionId !== null) jwt.setJti(sessionId);
+  return jwt.sign(secretKey);
 }
 
 describe("authenticate middleware", () => {
@@ -54,7 +63,9 @@ describe("authenticate middleware", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.AUTH_SECRET = "test-auth-secret-for-middleware-tests";
-    mockedPool.query.mockResolvedValue({ rows: [{ token_version: 0 }] });
+    mockedPool.query.mockResolvedValue({
+      rows: [{ expires_at: new Date(Date.now() + TOKEN_EXPIRY_MS) }],
+    });
   });
 
   afterEach(() => {
@@ -65,7 +76,7 @@ describe("authenticate middleware", () => {
     delete process.env.AUTH_SECRET;
     vi.resetModules();
     const { authenticate: freshAuthenticate } =
-      await import("../middleware/authenticate.js");
+      await import("../src/middleware/authenticate.js");
 
     const app = express();
     app.get("/protected", freshAuthenticate, (_req, res) => {
@@ -143,18 +154,67 @@ describe("authenticate middleware", () => {
     expect(res.body).toEqual({ error: "Unauthorized" });
   });
 
-  it("トークン世代が一致しない場合は 401 を返す", async () => {
-    mockedPool.query.mockResolvedValueOnce({ rows: [{ token_version: 3 }] });
-    const token = await signToken(42);
+  it("Cookie の残り期限が十分あれば延長しない", async () => {
+    const token = await signToken(17);
+    const res = await request(createApp())
+      .get("/protected")
+      .set("Cookie", `token=${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.headers["set-cookie"]).toBeUndefined();
+    expect(mockedPool.query).toHaveBeenCalledTimes(1);
+  });
+
+  it("Cookie の残り期限が短いときはセッションを延長して Cookie を再発行する", async () => {
+    mockedPool.query
+      .mockResolvedValueOnce({
+        rows: [{ expires_at: new Date(Date.now() + 60 * 60 * 1000) }],
+      })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] });
+    const token = await signToken(17);
+    const res = await request(createApp())
+      .get("/protected")
+      .set("Cookie", `token=${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.headers["set-cookie"]?.[0]).toMatch(/^token=[^;]+; Max-Age=/);
+    expect(res.headers["set-cookie"]?.[0]).not.toContain(token);
+    expect(mockedPool.query).toHaveBeenLastCalledWith(
+      expect.stringContaining("UPDATE user_sessions"),
+      [SESSION_ID, 17, TOKEN_EXPIRY_MS, SESSION_MAX_LIFETIME_MS],
+    );
+  });
+
+  it("絶対期限に達していて延長できないときは Cookie を再発行しない", async () => {
+    mockedPool.query
+      .mockResolvedValueOnce({
+        rows: [{ expires_at: new Date(Date.now() + 60 * 60 * 1000) }],
+      })
+      .mockResolvedValueOnce({ rowCount: 0, rows: [] });
+    const token = await signToken(17);
+    const res = await request(createApp())
+      .get("/protected")
+      .set("Cookie", `token=${token}`);
+
+    expect(res.status).toBe(200);
+    expect(res.headers["set-cookie"]).toBeUndefined();
+  });
+
+  it("Bearer トークンは残り期限が短くても延長しない", async () => {
+    mockedPool.query.mockResolvedValueOnce({
+      rows: [{ expires_at: new Date(Date.now() + 60 * 60 * 1000) }],
+    });
+    const token = await signToken(17);
     const res = await request(createApp())
       .get("/protected")
       .set("Authorization", `Bearer ${token}`);
 
-    expect(res.status).toBe(401);
-    expect(res.body).toEqual({ error: "Unauthorized" });
+    expect(res.status).toBe(200);
+    expect(res.headers["set-cookie"]).toBeUndefined();
+    expect(mockedPool.query).toHaveBeenCalledTimes(1);
   });
 
-  it("ユーザーが存在しない場合は 401 を返す", async () => {
+  it("セッションが失効済み(行がない)の場合は 401 を返す", async () => {
     mockedPool.query.mockResolvedValueOnce({ rows: [] });
     const token = await signToken(42);
     const res = await request(createApp())
@@ -163,5 +223,29 @@ describe("authenticate middleware", () => {
 
     expect(res.status).toBe(401);
     expect(res.body).toEqual({ error: "Unauthorized" });
+    expect(mockedPool.query).toHaveBeenCalledWith(
+      expect.stringContaining("FROM user_sessions"),
+      [SESSION_ID, 42],
+    );
+  });
+
+  it("jti のない(セッション導入前の)トークンは DB を見ずに 401 を返す", async () => {
+    const token = await signToken(42, null);
+    const res = await request(createApp())
+      .get("/protected")
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(res.status).toBe(401);
+    expect(mockedPool.query).not.toHaveBeenCalled();
+  });
+
+  it("jti が UUID 形式でないトークンは DB を見ずに 401 を返す", async () => {
+    const token = await signToken(42, "not-a-uuid");
+    const res = await request(createApp())
+      .get("/protected")
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(res.status).toBe(401);
+    expect(mockedPool.query).not.toHaveBeenCalled();
   });
 });

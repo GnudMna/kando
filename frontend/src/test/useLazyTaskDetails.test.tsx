@@ -3,7 +3,7 @@ import { render, waitFor } from "@testing-library/react";
 import { useLazyTaskDetails } from "../hooks/useLazyTaskDetails";
 import { fetchTask } from "../api/tasks";
 import { queryKeys } from "../api/queryKeys";
-import { createQueryClient } from "../providers/queryClient";
+import { createQueryClient } from "../api/queryClient";
 import { createQueryWrapper, baseTask } from "./testUtils";
 import type { Task } from "../types";
 
@@ -102,7 +102,10 @@ describe("useLazyTaskDetails", () => {
     const staleDetail: Task = { ...fullTask, content: "編集前" };
     const editedTask: Task = { ...fullTask, content: "編集後" };
 
-    queryClient.setQueryData(queryKeys.tasks.detail(editedTask.id), staleDetail);
+    queryClient.setQueryData(
+      queryKeys.tasks.detail(editedTask.id),
+      staleDetail,
+    );
 
     render(<LazyTaskProbe task={editedTask} onLoaded={onLoaded} />, {
       wrapper: createQueryWrapper(queryClient),

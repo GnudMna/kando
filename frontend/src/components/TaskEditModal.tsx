@@ -1,4 +1,4 @@
-import { useId } from "react";
+import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useDraggable } from "../hooks/useDraggable";
@@ -9,7 +9,9 @@ import { CommentSection } from "./CommentSection";
 import { TaskDetailsFields } from "./taskEdit/TaskDetailsFields";
 import { TaskChecklistSection } from "./taskEdit/TaskChecklistSection";
 import { SubtaskSection } from "./taskEdit/SubtaskSection";
+import { DEFAULT_DUE_SOON_DAYS } from "../utils/dueDate";
 import { MemoLinkSection } from "./taskEdit/MemoLinkSection";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 /** `TaskEditModal` コンポーネントの props。 */
 interface Props {
@@ -18,15 +20,19 @@ interface Props {
   onTaskUpdated: (task: Task) => void;
   /** 指定時は新規タスクの下書きとして開き、保存時にこの関数でタスクを作成する */
   onCreate?: (payload: TaskSnapshotPayload, memoIds: number[]) => Promise<Task>;
+  /** サブタスク期限の「期限が近い」判定日数 */
+  dueSoonDays?: number;
 }
 
 /**
  * タスク詳細を編集するモーダルコンポーネント。
  * チェックリスト・サブタスク・コメント・メモ連携を含む編集内容を保存時に API へ一括反映する。
+ * Esc キーまたは×ボタンで閉じられる。未保存の編集がある場合は破棄の確認を挟む。
  * @param task - 編集対象タスク
  * @param onClose - モーダル終了コールバック(保存または破棄の理由を渡す)
  * @param onTaskUpdated - 保存後のタスク更新コールバック
  * @param onCreate - 新規タスクの作成関数(指定時は保存まで何もサーバーへ作成しない)
+ * @param dueSoonDays - サブタスク期限の「期限が近い」判定日数
  * @returns タスク編集モーダルの JSX 要素
  */
 export function TaskEditModal({
@@ -34,13 +40,39 @@ export function TaskEditModal({
   onClose,
   onTaskUpdated,
   onCreate,
+  dueSoonDays = DEFAULT_DUE_SOON_DAYS,
 }: Props) {
   const form = useTaskEditForm({ task, onClose, onTaskUpdated, onCreate });
   const { containerRef, onHandleMouseDown, posStyle, isDragged, isDragging } =
     useDraggable();
   const modalTitleId = useId();
   const taskContentInputId = useId();
+  const taskStartDateInputId = useId();
   const taskDueDateInputId = useId();
+  const [confirmDiscard, setConfirmDiscard] = useState(false);
+
+  const requestClose = () => {
+    if (form.isDirty) setConfirmDiscard(true);
+    else onClose("dismiss");
+  };
+
+  // インライン編集中の Esc はそちらのキャンセルを優先し、モーダルは閉じない
+  const inlineEditing =
+    form.editingSubtaskId !== null ||
+    form.addingSubtask ||
+    form.addingChecklist !== null;
+
+  useEffect(() => {
+    if (confirmDiscard || inlineEditing || form.isSaving) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      // IME の変換取り消しの Esc ではモーダルを閉じない
+      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+      if (form.isDirty) setConfirmDiscard(true);
+      else onClose("dismiss");
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [confirmDiscard, inlineEditing, form.isSaving, form.isDirty, onClose]);
 
   return createPortal(
     <div
@@ -75,7 +107,7 @@ export function TaskEditModal({
           <button
             type="button"
             className="action-btn"
-            onClick={() => onClose("dismiss")}
+            onClick={requestClose}
             aria-label="編集モーダルを閉じる"
           >
             <X size={18} />
@@ -87,6 +119,7 @@ export function TaskEditModal({
             localTask={form.localTask}
             onLocalTaskChange={form.setLocalTask}
             taskContentInputId={taskContentInputId}
+            taskStartDateInputId={taskStartDateInputId}
             taskDueDateInputId={taskDueDateInputId}
           />
 
@@ -136,6 +169,12 @@ export function TaskEditModal({
             onSaveSubtaskEdit={form.saveSubtaskEdit}
             onCancelSubtaskEdit={() => form.setEditingSubtaskId(null)}
             onRemoveSubtask={form.removeSubtask}
+            onSubtaskStartDateChange={form.setSubtaskStartDate}
+            onSubtaskDueDateChange={form.setSubtaskDueDate}
+            onToggleSubtaskCompleted={form.toggleSubtaskCompleted}
+            parentDueDate={form.localTask.due_date}
+            parentCompleted={form.localTask.completed}
+            dueSoonDays={dueSoonDays}
             addingSubtask={form.addingSubtask}
             newSubtaskContent={form.newSubtaskContent}
             onNewSubtaskContentChange={form.setNewSubtaskContent}
@@ -189,6 +228,16 @@ export function TaskEditModal({
               {form.saveError}
             </span>
           )}
+          {form.hasConflict && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => void form.reloadAndReapply()}
+              disabled={form.isReloading}
+            >
+              {form.isReloading ? "読み込み中..." : "最新を読み込んで再適用"}
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-primary"
@@ -203,6 +252,19 @@ export function TaskEditModal({
           </button>
         </div>
       </div>
+      {confirmDiscard && (
+        <ConfirmDialog
+          title="変更の破棄"
+          message="保存されていない変更があります。破棄して閉じますか？"
+          confirmLabel="破棄する"
+          cancelLabel="編集を続ける"
+          onConfirm={() => {
+            setConfirmDiscard(false);
+            onClose("dismiss");
+          }}
+          onCancel={() => setConfirmDiscard(false)}
+        />
+      )}
     </div>,
     document.body,
   );

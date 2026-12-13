@@ -30,19 +30,26 @@ setup("認証状態を保存する", async ({ page }) => {
 
   await page.goto("/");
 
+  // 認証状態の確認中は何も描画しないため、入力欄が出て画面のモードが確定するまで待つ。
+  // 待たずに判定すると初回登録画面をログイン画面と取り違え、登録画面内の
+  // 「ログイン」切り替えリンクを押してしまう
+  await page.getByPlaceholder("ユーザー名を入力").waitFor({ state: "visible" });
+
   const registerSubmit = page.getByRole("button", { name: "アカウントを作成" });
-  if (await registerSubmit.isVisible().catch(() => false)) {
+  if (await registerSubmit.isVisible()) {
     await page.getByPlaceholder("ユーザー名を入力").fill(username);
     await page.getByPlaceholder("パスワードを入力").fill(password);
     await registerSubmit.click();
   } else {
     await page.getByPlaceholder("ユーザー名を入力").fill(username);
     await page.getByPlaceholder("パスワードを入力").fill(password);
-    await page.getByRole("button", { name: "ログイン" }).click();
+    await page.getByRole("button", { name: "ログイン", exact: true }).click();
   }
 
   // ログイン完了後、ボードが表示されるまで待ってからセッションを保存する
-  await page.getByLabel("ボード統計").waitFor({ state: "visible", timeout: 30_000 });
+  await page
+    .getByLabel("ボード統計")
+    .waitFor({ state: "visible", timeout: 30_000 });
   await page.context().storageState({ path: authFile });
   writeFileSync(
     path.join(path.dirname(authFile), "credentials.json"),

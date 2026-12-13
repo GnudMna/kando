@@ -12,9 +12,35 @@ import { queryKeys } from "../../api/queryKeys";
 import { POSITION_GAP } from "../../utils/constants";
 import { isTaskSummary } from "../../utils/taskSummary";
 import { applyTaskPositions, updateSearchRows } from "./boardCache";
-import { computeMoveTaskUpdate } from "./boardOptimisticUpdates";
+import {
+  computeMoveTaskUpdate,
+  revertTaskMove,
+  type TaskOrigin,
+} from "./boardOptimisticUpdates";
 import type { BoardActionContext } from "./types";
 import { useBoardMutationContext } from "./useBoardMutationContext";
+
+/**
+ * タスクの現在のカラム ID・position・直前のタスク ID を返す。
+ * @param rows - 行配列
+ * @param taskId - 対象タスク ID
+ * @returns 見つからない場合は `undefined`
+ */
+function findTaskOrigin(rows: Row[], taskId: number): TaskOrigin | undefined {
+  for (const row of rows) {
+    for (const col of row.columns) {
+      const index = col.tasks.findIndex((t) => t.id === taskId);
+      if (index >= 0) {
+        return {
+          columnId: col.id,
+          position: col.tasks[index].position,
+          prevTaskId: index > 0 ? col.tasks[index - 1].id : null,
+        };
+      }
+    }
+  }
+  return undefined;
+}
 
 /**
  * タスクの CRUD・更新・並び替え操作を提供する。
@@ -53,6 +79,8 @@ export function useTaskActions({
           ),
         })),
       );
+      // メモの「関連タスク」に削除済みタスクが残らないよう再取得させる
+      void queryClient.invalidateQueries({ queryKey: queryKeys.memos.all });
     },
     onError: onMutationError("タスクの削除に失敗しました"),
   });
@@ -88,10 +116,11 @@ export function useTaskActions({
       newPosition: number;
       optimisticRows: Row[];
     }) => moveTaskApi(taskId, destColId, newPosition),
-    onMutate: ({ optimisticRows }) => {
-      const prevRows = getBoardRows();
+    onMutate: ({ taskId, optimisticRows }) => {
+      // 失敗時はボード全体ではなく、移動したタスクだけを戻すため移動前の位置を控える
+      const origin = findTaskOrigin(getBoardRows(), taskId);
       setRows(optimisticRows);
-      return { prevRows };
+      return { origin };
     },
     onSuccess: ({ id, position, rebalanced = [] }) => {
       // サーバーは衝突時に並び全体を振り直すため、確定した position を反映する
@@ -99,9 +128,10 @@ export function useTaskActions({
         applyTaskPositions(rows, [{ id, position }, ...rebalanced]),
       );
     },
-    onError: (err, _variables, context) => {
-      if (context?.prevRows) {
-        setRows(context.prevRows);
+    onError: (err, { taskId }, context) => {
+      const origin = context?.origin;
+      if (origin) {
+        setRows((rows) => revertTaskMove(rows, taskId, origin));
       }
       onMutationError("タスクの移動に失敗しました")(err);
     },
@@ -131,14 +161,21 @@ export function useTaskActions({
           ? col.tasks[col.tasks.length - 1].position + POSITION_GAP
           : POSITION_GAP;
 
-      const { content, due_date, completed, checklists, subtasks, comments } =
-        payload;
+      const {
+        content,
+        start_date,
+        due_date,
+        completed,
+        checklists,
+        subtasks,
+        comments,
+      } = payload;
       const { rebalanced = [], ...saved } = await createTask(
         colId,
         content,
         position,
         due_date,
-        { completed, checklists, subtasks, comments },
+        { start_date, completed, checklists, subtasks, comments },
       );
 
       setBoardRows((rows) =>
@@ -206,6 +243,14 @@ export function useTaskActions({
           })),
         })),
       );
+      // 詳細の遅延読み込みでも呼ばれるため、本文が変わったときだけメモの「関連タスク」を再取得させる
+      const prevTask = rowsRef.current
+        .flatMap((r) => r.columns)
+        .flatMap((c) => c.tasks)
+        .find((t) => t.id === updatedTask.id);
+      if (!prevTask || prevTask.content !== updatedTask.content) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.memos.all });
+      }
       setRows((prev) => {
         const colKey = updatedTask.column_id.toString();
         const location =
@@ -238,7 +283,7 @@ export function useTaskActions({
         return newRows;
       });
     },
-    [boardIndexesRef, queryClient, setRows],
+    [boardIndexesRef, queryClient, rowsRef, setRows],
   );
 
   /**

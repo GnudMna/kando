@@ -35,7 +35,7 @@ export const authFile = path.join(e2eDir, ".auth/user.json");
 
 /**
  * API 経由で再ログインし、共有の認証済みセッションを保存し直す。
- * ログアウトはサーバー側でトークン世代を進めて発行済み JWT を失効させるため、
+ * ログアウトはサーバー側でそのセッションを削除して発行済み JWT を失効させるため、
  * ログアウトを行うテストの後に呼び出して後続テストのセッションを復旧する。
  *
  * @param {import('@playwright/test').APIRequestContext} request - API リクエストコンテキスト
@@ -71,9 +71,7 @@ export async function ensureBoardVisible(page) {
  */
 export async function addRow(page, title) {
   const toolbar = page.locator(".board-toolbar");
-  await toolbar
-    .getByRole("button", { name: "行を追加", exact: true })
-    .click();
+  await toolbar.getByRole("button", { name: "行を追加", exact: true }).click();
   await toolbar.getByLabel("行のタイトル").fill(title);
   await toolbar.getByRole("button", { name: "追加", exact: true }).click();
   const rowButton = page.getByRole("button", { name: title, exact: true });
@@ -97,8 +95,13 @@ export async function addRow(page, title) {
  * @returns {import('@playwright/test').Locator}
  */
 export function rowByTitle(page, title) {
-  return page.locator(".board-row").filter({
-    has: page.getByRole("button", { name: title, exact: true }),
+  // 自分の行ではタイトルがボタン、共有された行では文字列で表示されるため、クラスで探す
+  const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  // 読み込み中の枠 (.board-row-placeholder) は対象にしない
+  return page.locator(".board-row:not(.board-row-placeholder)").filter({
+    has: page.locator(".board-row-title", {
+      hasText: new RegExp(`^${escaped}$`),
+    }),
   });
 }
 
@@ -163,7 +166,10 @@ export async function addTaskInRow(
 export async function openTaskEditModal(page, taskContent, rowTitle) {
   const scope = rowTitle ? rowByTitle(page, rowTitle) : page;
   await scope
-    .getByRole("button", { name: `タスク「${taskContent}」を編集`, exact: true })
+    .getByRole("button", {
+      name: `タスク「${taskContent}」を編集`,
+      exact: true,
+    })
     .click();
   await expect(
     page.getByRole("dialog", { name: "タスクを編集" }),
@@ -177,7 +183,9 @@ export async function openTaskEditModal(page, taskContent, rowTitle) {
  * @returns {Promise<void>}
  */
 export async function saveTaskModal(page) {
-  await page.getByRole("button", { name: "保存して閉じる", exact: true }).click();
+  await page
+    .getByRole("button", { name: "保存して閉じる", exact: true })
+    .click();
   await expect(page.getByRole("dialog", { name: "タスクを編集" })).toBeHidden({
     timeout: 15_000,
   });
@@ -246,7 +254,9 @@ export async function editMemoDraft(page, { title, content }) {
   await autosave;
 
   await expect(
-    dialog.getByRole("list", { name: "メモ一覧" }).getByText(title, { exact: true }),
+    dialog
+      .getByRole("list", { name: "メモ一覧" })
+      .getByText(title, { exact: true }),
   ).toBeVisible({ timeout: 10_000 });
 }
 

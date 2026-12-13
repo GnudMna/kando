@@ -7,10 +7,9 @@ import {
   useDeferredValue,
 } from "react";
 import type { DropResult } from "@hello-pangea/dnd";
-import type { Row, Task } from "../types";
+import type { Row, Task, ViewMode } from "../types";
 import { fetchTask, type TaskSnapshotPayload } from "../api/tasks";
 import { useMemoMutations } from "./useMemos";
-import { getDueHighlight } from "../utils/dueDate";
 import { countTasks } from "../utils/taskSearch";
 import { taskNeedsDetailLoad } from "../utils/taskSummary";
 import { useBoardSearch } from "./useBoard/useBoardSearch";
@@ -22,12 +21,13 @@ import type {
 } from "../components/kanban/types";
 import { BoardRowHeader } from "../components/kanban/BoardRowHeader";
 import {
+  getDueHighlight,
   DEFAULT_DUE_SOON_DAYS,
   DUE_SOON_DAYS_STORAGE_KEY,
   normalizeDueSoonDays,
-} from "../components/kanban/constants";
-import { useAppNavigation } from "../providers/useAppNavigation";
-import { useOperationError } from "../providers/useOperationError";
+} from "../utils/dueDate";
+import { useAppNavigation } from "../context/useAppNavigation";
+import { useOperationError } from "../context/useOperationError";
 
 type BoardApi = ReturnType<typeof useBoard>;
 
@@ -42,6 +42,7 @@ const DRAFT_TASK_CONTENT = "新しいタスク";
 export function useKanbanBoardState(board: BoardApi) {
   const {
     rows,
+    unloadedCounts,
     addRow,
     renameRow,
     removeRow,
@@ -57,7 +58,7 @@ export function useKanbanBoardState(board: BoardApi) {
     moveColumn,
   } = board;
 
-  const [viewMode, setViewMode] = useState<"kanban" | "list">("kanban");
+  const [viewMode, setViewMode] = useState<ViewMode>("kanban");
   const [searchQuery, setSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [dueSoonDays, setDueSoonDays] = useState<number>(() => {
@@ -86,7 +87,8 @@ export function useKanbanBoardState(board: BoardApi) {
 
   const isSearchActive = searchQuery.trim().length > 0;
   const isDeferredSearchActive = deferredSearchQuery.trim().length > 0;
-  const { searchRows, isSearchLoading } = useBoardSearch(deferredSearchQuery);
+  const { searchRows, isSearchTruncated, isSearchLoading } =
+    useBoardSearch(deferredSearchQuery);
   const highlightSourceRows = isDeferredSearchActive ? searchRows : rows;
 
   const taskDueHighlights = useMemo(() => {
@@ -110,7 +112,7 @@ export function useKanbanBoardState(board: BoardApi) {
   }, [highlightSourceRows, dueSoonDays]);
 
   const activeRows = isDeferredSearchActive ? searchRows : rows;
-  const activeViewMode = isSearchActive ? "list" : viewMode;
+  const activeViewMode: ViewMode = isSearchActive ? "list" : viewMode;
   const matchedTaskCount = useMemo(
     () => (isDeferredSearchActive ? countTasks(searchRows) : 0),
     [isDeferredSearchActive, searchRows],
@@ -214,6 +216,7 @@ export function useKanbanBoardState(board: BoardApi) {
         id: 0,
         column_id: colId,
         content: DRAFT_TASK_CONTENT,
+        start_date: null,
         due_date: null,
         position: 0,
         completed: false,
@@ -294,7 +297,7 @@ export function useKanbanBoardState(board: BoardApi) {
           }
         }
       }
-      // 「さらに読み込む」前の行にあるタスクはボード上に無いため、サーバーから直接取得する
+      // 中身を未取得の行にあるタスクはボード上に無いため、サーバーから直接取得する
       void (async () => {
         try {
           const full = await fetchTask(taskId);
@@ -307,8 +310,9 @@ export function useKanbanBoardState(board: BoardApi) {
   }, [registerOpenTaskHandler, handleEditTask, reportError]);
 
   const boardStats = useMemo(() => {
-    let totalColumns = 0;
-    let totalTasks = 0;
+    // 中身を未取得の行は、行の目次にある件数で数える
+    let totalColumns = unloadedCounts.columns;
+    let totalTasks = unloadedCounts.tasks;
 
     for (const row of rows) {
       totalColumns += row.columns.length;
@@ -322,7 +326,7 @@ export function useKanbanBoardState(board: BoardApi) {
       columns: totalColumns,
       tasks: totalTasks,
     };
-  }, [rows]);
+  }, [rows, unloadedCounts]);
 
   const handleCloseTaskModal = useCallback(() => {
     setEditingTask(null);
@@ -375,6 +379,7 @@ export function useKanbanBoardState(board: BoardApi) {
     isSearchActive,
     isDeferredSearchActive,
     isSearchLoading,
+    isSearchTruncated,
     activeRows,
     activeViewMode,
     matchedTaskCount,

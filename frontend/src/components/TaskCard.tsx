@@ -12,19 +12,21 @@ import {
 } from "lucide-react";
 import type { Task } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
-import * as api from "../api/boardApi";
-import { useOperationError } from "../providers/useOperationError";
+import * as api from "../api";
+import { useOperationError } from "../context/useOperationError";
 import {
   formatDueDate,
   getDueStatusLabel,
   type DueHighlightResult,
 } from "../utils/dueDate";
 import {
+  getNextSubtaskDueDate,
   getTaskChecklistCount,
   getTaskCommentCount,
   getTaskSubtaskCount,
   taskNeedsDetailLoad,
 } from "../utils/taskSummary";
+import { SubtaskDueBadge } from "./SubtaskDueBadge";
 import { useLazyTaskDetails } from "../hooks/useLazyTaskDetails";
 
 /** `TaskCard` コンポーネントの props。 */
@@ -32,6 +34,8 @@ interface Props {
   task: Task;
   columnId: number;
   dueHighlight: DueHighlightResult;
+  /** サブタスク期限の「期限が近い」判定日数 */
+  dueSoonDays: number;
   onDeleteTask: (colId: number, taskId: number) => void;
   onCopyTask: (colId: number, taskId: number) => void;
   onTaskUpdated: (task: Task) => void;
@@ -46,6 +50,7 @@ interface Props {
  * @param task - 表示するタスクデータ
  * @param columnId - タスクが属するカラム ID
  * @param dueHighlight - 期限強調状態
+ * @param dueSoonDays - サブタスク期限の「期限が近い」判定日数
  * @param onDeleteTask - タスク削除コールバック
  * @param onCopyTask - タスクコピーコールバック
  * @param onTaskUpdated - タスク全体の置き換えコールバック
@@ -57,6 +62,7 @@ export const TaskCard = memo(function TaskCard({
   task,
   columnId,
   dueHighlight,
+  dueSoonDays,
   onDeleteTask,
   onCopyTask,
   onTaskUpdated,
@@ -79,6 +85,7 @@ export const TaskCard = memo(function TaskCard({
   const commentCount = getTaskCommentCount(task);
   const subtaskCount = getTaskSubtaskCount(task);
   const checklistCount = getTaskChecklistCount(task);
+  const nextSubtaskDueDate = getNextSubtaskDueDate(task);
   const dueLabel = getDueStatusLabel(dueHighlight);
   const dueClass =
     dueHighlight.status === "none"
@@ -157,6 +164,38 @@ export const TaskCard = memo(function TaskCard({
   };
 
   /**
+   * サブタスクの完了状態を切り替えて API に保存する。
+   * チェックリストと同じく個別 API で即時保存し、親タスクの revision を取り直す。
+   * レスポンスはチェックリストを含まないため、サブタスクの項目だけをマージする。
+   * @param subtask - 対象サブタスク(id と completed が必要)
+   * @returns 更新処理完了時に解決される Promise
+   */
+  const toggleSubtaskCompleted = async (subtask: {
+    id: number;
+    completed: boolean;
+  }) => {
+    try {
+      const updated = await api.updateSubtask(subtask.id, {
+        completed: !subtask.completed,
+      });
+      onTaskPatched(task.id, (prev) => ({
+        ...prev,
+        subtasks: prev.subtasks.map((s) =>
+          s.id === subtask.id ? { ...s, ...updated } : s,
+        ),
+        // ガントチャートがサマリーの日程を表示に使うため、こちらも合わせる
+        subtask_schedule: prev.subtask_schedule?.map((s) =>
+          s.id === subtask.id ? { ...s, completed: updated.completed } : s,
+        ),
+      }));
+    } catch (err) {
+      reportError("サブタスクの完了状態の更新に失敗しました", err);
+      return;
+    }
+    await refreshTaskRevision();
+  };
+
+  /**
    * 個別 API で子要素を変更したあと、サーバーの最新 revision だけを取得して親の state へ反映する。
    * タスク全体は置き換えず revision のみマージする。取得中に進んだ連続トグルの結果を巻き戻さないため。
    * 取得応答が前後しても revision が古い値へ戻らないよう、大きい方を採る。
@@ -221,6 +260,17 @@ export const TaskCard = memo(function TaskCard({
           </div>
         )}
 
+        {nextSubtaskDueDate && (
+          <div className="task-subtask-due">
+            <SubtaskDueBadge
+              dueDate={nextSubtaskDueDate}
+              dueSoonDays={dueSoonDays}
+              completed={task.completed}
+              prefix="サブタスク "
+            />
+          </div>
+        )}
+
         {commentCount > 0 && (
           <div className="task-comment-summary text-muted">
             <MessageSquare size={13} />
@@ -271,9 +321,35 @@ export const TaskCard = memo(function TaskCard({
                 <div className="subtask-header">
                   <div className="subtask-title-row">
                     <CornerDownRight size={14} className="text-muted" />
-                    <span className="subtask-title">{subtask.content}</span>
+                    <button
+                      type="button"
+                      className="checklist-toggle"
+                      onClick={() => void toggleSubtaskCompleted(subtask)}
+                      aria-label={`サブタスク「${subtask.content}」を${subtask.completed ? "未完了" : "完了"}にする`}
+                    >
+                      {subtask.completed ? (
+                        <CircleCheck size={14} className="accent" />
+                      ) : (
+                        <Circle size={14} className="text-muted" />
+                      )}
+                    </button>
+                    <span
+                      className={`subtask-title${subtask.completed ? " subtask-title-completed" : ""}`}
+                    >
+                      {subtask.content}
+                    </span>
                   </div>
                 </div>
+
+                {subtask.due_date && (
+                  <div className="subtask-card-due">
+                    <SubtaskDueBadge
+                      dueDate={subtask.due_date}
+                      dueSoonDays={dueSoonDays}
+                      completed={task.completed || subtask.completed}
+                    />
+                  </div>
+                )}
 
                 {subtask.checklists.length > 0 && (
                   <div className="task-checklists task-checklists-nested">

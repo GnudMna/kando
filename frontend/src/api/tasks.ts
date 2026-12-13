@@ -9,7 +9,7 @@ export type { TaskSnapshotPayload } from "@kando/types";
  * @param content - タスク内容
  * @param position - 表示順
  * @param due_date - 期限日(`YYYY-MM-DD`、省略時は未設定)
- * @param snapshot - 同一リクエストで保存する完了状態・チェックリスト・サブタスク・コメント(省略時は本文と期限のみ)
+ * @param snapshot - 同一リクエストで保存する開始日・完了状態・チェックリスト・サブタスク・コメント(省略時は本文と期限のみ)
  * @returns 作成したタスク。position の衝突で振り直しが起きた場合は `rebalanced` を含む
  */
 export const createTask = (
@@ -31,14 +31,19 @@ export const createTask = (
   );
 
 /**
- * タスクの内容・期限・完了状態を部分更新する。
+ * タスクの内容・開始日・期限・完了状態を部分更新する。
  * @param id - タスク ID
  * @param patch - 更新フィールド
  * @returns 更新後のタスク
  */
 export const updateTask = (
   id: number,
-  patch: { content?: string; due_date?: string | null; completed?: boolean },
+  patch: {
+    content?: string;
+    start_date?: string | null;
+    due_date?: string | null;
+    completed?: boolean;
+  },
 ): Promise<Task> =>
   apiClient.request<Task>(
     `${API_URL}/tasks/${id}`,

@@ -1,15 +1,10 @@
 @echo off
 REM ========================================================================
 REM Script Name : cd-project-root.bat
-REM Description : プロジェクトのルートディレクトリに移動するバッチファイル
-REM Usage       : cd-project-root.bat
+REM Description : Change the current directory to the project root
+REM               (sets PROJECT_ROOT; call it after setlocal in the caller)
+REM Usage       : call "%SCRIPT_DIR%..\common\cd-project-root.bat"
 REM ========================================================================
 
-REM スクリプトのディレクトリを取得
-set SCRIPT_DIR=%~dp0
-
-REM プロジェクトのルートディレクトリを計算
-for %%I in ("%SCRIPT_DIR%..\..") do set PROJECT_ROOT=%%~fI
-
-REM プロジェクトのルートディレクトリに移動
+for %%I in ("%~dp0..\..") do set PROJECT_ROOT=%%~fI
 cd /d "%PROJECT_ROOT%"

@@ -6,14 +6,16 @@ import type {
   LocalChecklistItem,
   TempId,
 } from "../types";
-import * as api from "../api/boardApi";
+import * as api from "../api";
 import { fetchTask } from "../api/tasks";
-import { normalizeDueDateValue } from "../utils/dueDate";
+import { ApiError } from "../api/client";
+import { isStartAfterDue, normalizeDueDateValue } from "../utils/dueDate";
 import { POSITION_GAP } from "../utils/constants";
 import { tempId, isTemp } from "../utils/localId";
+import { reapplyTaskEdits } from "../utils/taskMerge";
 import { taskNeedsDetailLoad } from "../utils/taskSummary";
 import { useMemoMutations, useMemosQuery } from "./useMemos";
-import { useOperationError } from "../providers/useOperationError";
+import { useOperationError } from "../context/useOperationError";
 
 interface UseTaskEditFormOptions {
   task: Task;
@@ -32,6 +34,33 @@ interface UseTaskEditFormOptions {
 }
 
 /**
+ * タスク本体の開始日・期限日を `YYYY-MM-DD` に正規化する。引数を直接書き換える。
+ * @param task - 正規化するタスク
+ */
+function normalizeTaskDates(task: LocalTask): void {
+  task.start_date = normalizeDueDateValue(task.start_date ?? null);
+  task.due_date = normalizeDueDateValue(task.due_date);
+}
+
+/**
+ * 開始日が期限日より後になっているタスク・サブタスクを探し、保存前に知らせる文言を返す。
+ * @param task - 編集中のタスク
+ * @returns エラー文言。問題が無ければ `null`
+ */
+function findDateRangeError(task: LocalTask): string | null {
+  if (isStartAfterDue(task.start_date, task.due_date)) {
+    return "開始日が期限より後になっています。日付を見直してください。";
+  }
+  const subtask = task.subtasks.find((s) =>
+    isStartAfterDue(s.start_date, s.due_date),
+  );
+  if (subtask) {
+    return `サブタスク「${subtask.content}」の開始日が期限より後になっています。日付を見直してください。`;
+  }
+  return null;
+}
+
+/**
  * TaskEditModal のローカル編集状態と保存ロジックを管理する。
  * @param options - 編集対象タスクとコールバック
  * @returns フォーム state と操作ハンドラー
@@ -44,9 +73,15 @@ export function useTaskEditForm({
 }: UseTaskEditFormOptions) {
   const [localTask, setLocalTask] = useState<LocalTask>(() => {
     const cloned = structuredClone(task) as LocalTask;
-    cloned.due_date = normalizeDueDateValue(cloned.due_date);
+    normalizeTaskDates(cloned);
     return cloned;
   });
+  const localTaskRef = useRef(localTask);
+  useEffect(() => {
+    localTaskRef.current = localTask;
+  }, [localTask]);
+  // 未保存判定の基準。初期表示と詳細読み込み完了時点の内容を JSON で保持する
+  const [baseline, setBaseline] = useState(() => JSON.stringify(localTask));
   const [editingSubtaskId, setEditingSubtaskId] = useState<
     number | TempId | null
   >(null);
@@ -67,6 +102,8 @@ export function useTaskEditForm({
   const [newChecklistContent, setNewChecklistContent] = useState("");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [hasConflict, setHasConflict] = useState(false);
+  const [isReloading, setIsReloading] = useState(false);
   const [loadedTaskId, setLoadedTaskId] = useState<number | null>(() =>
     taskNeedsDetailLoad(task) ? null : task.id,
   );
@@ -91,9 +128,16 @@ export function useTaskEditForm({
     null,
   );
   const linkedMemoIds = linkedOverride ?? initialLinkedMemoIds;
-  const setLinkedMemoIds = (
-    updater: (prev: Set<number>) => Set<number>,
-  ) => setLinkedOverride((prev) => updater(prev ?? initialLinkedMemoIds));
+  const setLinkedMemoIds = (updater: (prev: Set<number>) => Set<number>) =>
+    setLinkedOverride((prev) => updater(prev ?? initialLinkedMemoIds));
+  const linkedMemosChanged =
+    linkedOverride !== null &&
+    (linkedOverride.size !== initialLinkedMemoIds.size ||
+      [...linkedOverride].some((id) => !initialLinkedMemoIds.has(id)));
+  /** 保存していない編集内容があるか。 */
+  const isDirty =
+    !isLoadingDetails &&
+    (JSON.stringify(localTask) !== baseline || linkedMemosChanged);
   const [showMemoPicker, setShowMemoPicker] = useState(false);
 
   useEffect(() => {
@@ -104,8 +148,9 @@ export function useTaskEditForm({
       .then((fullTask) => {
         if (cancelled) return;
         const cloned = structuredClone(fullTask) as LocalTask;
-        cloned.due_date = normalizeDueDateValue(cloned.due_date);
+        normalizeTaskDates(cloned);
         setLocalTask(cloned);
+        setBaseline(JSON.stringify(cloned));
         setLoadedTaskId(task.id);
       })
       .catch(() => {
@@ -128,13 +173,20 @@ export function useTaskEditForm({
       );
       return;
     }
+    const dateRangeError = findDateRangeError(localTask);
+    if (dateRangeError) {
+      setSaveError(dateRangeError);
+      return;
+    }
     setSaveError(null);
+    setHasConflict(false);
     setIsSaving(true);
     try {
       const final: LocalTask = structuredClone(localTask) as LocalTask;
-      final.due_date = normalizeDueDateValue(final.due_date);
+      normalizeTaskDates(final);
       const payload: api.TaskSnapshotPayload = {
         content: final.content,
+        start_date: final.start_date,
         due_date: final.due_date,
         completed: final.completed,
         checklists: final.checklists.map((checklist) => ({
@@ -145,6 +197,9 @@ export function useTaskEditForm({
         subtasks: final.subtasks.map((subtask) => ({
           id: isTemp(subtask.id) ? undefined : subtask.id,
           content: subtask.content,
+          start_date: normalizeDueDateValue(subtask.start_date ?? null),
+          due_date: normalizeDueDateValue(subtask.due_date ?? null),
+          completed: subtask.completed ?? false,
           checklists: subtask.checklists.map((checklist) => ({
             id: isTemp(checklist.id) ? undefined : checklist.id,
             content: checklist.content,
@@ -174,19 +229,59 @@ export function useTaskEditForm({
         savedTask = await api.saveTaskSnapshot(task.id, payload);
         // タスクは保存済みのため、紐付け失敗は保存失敗にせず通知のみ行う
         const failed = await syncTaskLinks(savedTask.id, { link, unlink });
-        if (failed) reportError("関連メモの紐付けに失敗しました", failed.reason);
+        if (failed)
+          reportError("関連メモの紐付けに失敗しました", failed.reason);
       }
       onTaskUpdated(savedTask);
       onClose("saved");
     } catch (err) {
-      const message = err instanceof Error ? err.message : "";
-      setSaveError(
-        message.includes("他の変更が先に保存されています")
-          ? message
-          : "保存中にエラーが発生しました。再試行してください。",
-      );
+      if (err instanceof ApiError && err.status === 409) {
+        setSaveError(err.message);
+        // 新規作成(onCreate)の 409 は最新の内容が無いため再適用の対象外
+        setHasConflict(!onCreate);
+      } else if (err instanceof ApiError && err.status === 400) {
+        setSaveError(`入力内容に問題があります: ${err.message}`);
+      } else if (err instanceof ApiError && err.status === 413) {
+        setSaveError(
+          "コメントやサブタスクの量が多すぎて保存できません。不要なコメントやサブタスクを削除してから保存してください。",
+        );
+      } else {
+        setSaveError("保存中にエラーが発生しました。再試行してください。");
+      }
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  /**
+   * 競合(409)後に最新のタスクを読み込み、編集内容を再適用する。
+   * 他の人が変えていない部分は最新に更新され、自分が変えた部分は残る。
+   * 再適用後は最新の `revision` を持つため、そのまま保存し直せる。
+   */
+  const reloadAndReapply = async () => {
+    setSaveError(null);
+    setIsReloading(true);
+    try {
+      const latest = structuredClone(await fetchTask(task.id)) as LocalTask;
+      normalizeTaskDates(latest);
+      // 読み込み中も入力できるため、呼び出し時点ではなく現在の編集内容へ適用する
+      const { task: merged, revived } = reapplyTaskEdits(
+        JSON.parse(baseline) as LocalTask,
+        localTaskRef.current,
+        latest,
+      );
+      setLocalTask(merged);
+      setBaseline(JSON.stringify(latest));
+      setHasConflict(false);
+      setSaveError(
+        revived > 0
+          ? `最新の内容を読み込み、編集を再適用しました。他の人が削除した項目への編集 ${revived} 件は、新しい項目として残しています。内容を確認して保存してください。`
+          : "最新の内容を読み込み、あなたの編集を再適用しました。内容を確認して保存してください。",
+      );
+    } catch {
+      setSaveError("最新の内容の読み込みに失敗しました。再試行してください。");
+    } finally {
+      setIsReloading(false);
     }
   };
 
@@ -196,11 +291,61 @@ export function useTaskEditForm({
       id: tempId(),
       task_id: task.id,
       content: newSubtaskContent,
+      start_date: null,
+      due_date: null,
+      completed: false,
       checklists: [],
     };
     setLocalTask((prev) => ({ ...prev, subtasks: [...prev.subtasks, newSub] }));
     setNewSubtaskContent("");
     setAddingSubtask(false);
+  };
+
+  /**
+   * サブタスクの開始日をローカル状態で変更する。保存はモーダルの一括保存で行う。
+   * @param subtaskId - 対象サブタスク ID
+   * @param startDate - 新しい開始日。空文字・`null` は開始日の解除
+   */
+  const setSubtaskStartDate = (
+    subtaskId: number | TempId,
+    startDate: string | null,
+  ) => {
+    setLocalTask((prev) => ({
+      ...prev,
+      subtasks: prev.subtasks.map((s) =>
+        s.id === subtaskId ? { ...s, start_date: startDate || null } : s,
+      ),
+    }));
+  };
+
+  /**
+   * サブタスクの期限をローカル状態で変更する。保存はモーダルの一括保存で行う。
+   * @param subtaskId - 対象サブタスク ID
+   * @param dueDate - 新しい期限日。空文字・`null` は期限解除
+   */
+  const setSubtaskDueDate = (
+    subtaskId: number | TempId,
+    dueDate: string | null,
+  ) => {
+    setLocalTask((prev) => ({
+      ...prev,
+      subtasks: prev.subtasks.map((s) =>
+        s.id === subtaskId ? { ...s, due_date: dueDate || null } : s,
+      ),
+    }));
+  };
+
+  /**
+   * サブタスクの完了状態をローカル状態で切り替える。保存はモーダルの一括保存で行う。
+   * @param subtaskId - 対象サブタスク ID
+   */
+  const toggleSubtaskCompleted = (subtaskId: number | TempId) => {
+    setLocalTask((prev) => ({
+      ...prev,
+      subtasks: prev.subtasks.map((s) =>
+        s.id === subtaskId ? { ...s, completed: !s.completed } : s,
+      ),
+    }));
   };
 
   const saveSubtaskEdit = (subtaskId: number | TempId) => {
@@ -367,7 +512,11 @@ export function useTaskEditForm({
     setNewChecklistContent,
     saveError,
     isSaving,
+    hasConflict,
+    isReloading,
+    reloadAndReapply,
     isLoadingDetails,
+    isDirty,
     allMemos,
     linkedMemoIds,
     setLinkedMemoIds,
@@ -377,6 +526,9 @@ export function useTaskEditForm({
     saveAndClose,
     addSubtask,
     saveSubtaskEdit,
+    setSubtaskStartDate,
+    setSubtaskDueDate,
+    toggleSubtaskCompleted,
     removeSubtask,
     addChecklistItem,
     moveChecklistItem,

@@ -10,10 +10,11 @@ setlocal EnableDelayedExpansion
 set SCRIPT_DIR=%~dp0
 call "%SCRIPT_DIR%..\common\cd-project-root.bat"
 
+set DB_RUNNING=
 for /f %%I in ('docker compose ps --status running --services db ^| findstr /r "^db$"') do set DB_RUNNING=%%I
 if not "%DB_RUNNING%"=="db" (
     echo The db service is not running. Start it with: docker compose up -d db
-    pause
+    call "%SCRIPT_DIR%..\common\pause-if-interactive.bat"
     exit /b 1
 )
 
@@ -29,9 +30,9 @@ docker compose exec -T db pg_dump -U %POSTGRES_USER% -d %POSTGRES_DB% > "!BACKUP
 if errorlevel 1 (
     echo Backup failed.
     if exist "!BACKUP_FILE!" del /q "!BACKUP_FILE!"
-    pause
+    call "%SCRIPT_DIR%..\common\pause-if-interactive.bat"
     exit /b 1
 )
 
 echo Backup completed: !BACKUP_FILE!
-pause
+call "%SCRIPT_DIR%..\common\pause-if-interactive.bat"

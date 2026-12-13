@@ -1,4 +1,4 @@
-import type { Row } from "@kando/types";
+import type { Row, RowMembers } from "@kando/types";
 import { API_URL, apiClient } from "./client.js";
 
 /**
@@ -46,3 +46,38 @@ export const updateRow = (id: number, title: string): Promise<Row> =>
  */
 export const deleteRow = (id: number): Promise<void> =>
   apiClient.request<void>(`${API_URL}/rows/${id}`, { method: "DELETE" });
+
+/**
+ * 行の所有者と共有メンバーを取得する。
+ * @param id - 行 ID
+ * @returns 所有者とメンバー
+ */
+export const fetchRowMembers = (id: number): Promise<RowMembers> =>
+  apiClient.request<RowMembers>(`${API_URL}/rows/${id}/members`);
+
+/**
+ * ユーザー名を指定して行の共有メンバーを追加する (所有者のみ)。
+ * @param id - 行 ID
+ * @param username - 追加するユーザー名
+ * @returns 追加後の所有者とメンバー
+ */
+export const addRowMember = (
+  id: number,
+  username: string,
+): Promise<RowMembers> =>
+  apiClient.request<RowMembers>(
+    `${API_URL}/rows/${id}/members`,
+    apiClient.json("POST", { username }),
+  );
+
+/**
+ * 行の共有メンバーを外す。所有者は誰でも、メンバーは自分だけを外せる。
+ * @param id - 行 ID
+ * @param userId - 外すユーザーの ID
+ */
+export const removeRowMember = (id: number, userId: number): Promise<void> =>
+  apiClient
+    .request<unknown>(`${API_URL}/rows/${id}/members/${userId}`, {
+      method: "DELETE",
+    })
+    .then(() => undefined);

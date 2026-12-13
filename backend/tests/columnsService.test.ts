@@ -1,22 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../repositories/columnsRepository.js", () => ({
+vi.mock("../src/repositories/columnsRepository.js", () => ({
   createColumn: vi.fn(),
   updateColumnTitle: vi.fn(),
   moveColumn: vi.fn(),
   deleteColumn: vi.fn(),
 }));
 
-vi.mock("../db.js", () => ({
+vi.mock("../src/db.js", () => ({
   pool: {
     query: vi.fn(),
     connect: vi.fn(),
   },
 }));
 
-import * as repository from "../repositories/columnsRepository.js";
-import * as service from "../services/columnsService.js";
-import { pool } from "../db.js";
+import * as repository from "../src/repositories/columnsRepository.js";
+import * as service from "../src/services/columnsService.js";
+import { pool } from "../src/db.js";
 
 type Column = {
   id: number;
@@ -71,6 +71,41 @@ describe("columnsService", () => {
 
     expect(result).toBeNull();
     expect(client.release).toHaveBeenCalled();
+  });
+
+  it("createColumn・updateColumnTitle はタイトルの前後の空白を除く", async () => {
+    const client = {
+      query: vi.fn().mockResolvedValue({ rows: [] }),
+      release: vi.fn(),
+    };
+    vi.mocked(pool.connect).mockResolvedValue(client as never);
+    vi.mocked(repository.createColumn).mockResolvedValue({
+      column: { id: 10, title: "列", position: 1000, row_id: 1 },
+      rebalanced: [],
+    });
+    vi.mocked(repository.updateColumnTitle).mockResolvedValue({
+      id: 10,
+      title: "列",
+      position: 1000,
+      row_id: 1,
+    });
+
+    await service.createColumn(" 列 ", 1000, 1, 99);
+    await service.updateColumnTitle(10, "  列", 99);
+
+    expect(repository.createColumn).toHaveBeenCalledWith(
+      client,
+      "列",
+      1000,
+      1,
+      99,
+    );
+    expect(repository.updateColumnTitle).toHaveBeenCalledWith(
+      pool,
+      10,
+      "列",
+      99,
+    );
   });
 
   it("updateColumnTitle は repository を呼び出して更新結果を返す", async () => {

@@ -1,17 +1,17 @@
 import express from "express";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import columnsRouter from "../routes/columns.js";
-import { errorHandler } from "../middleware/errorHandler.js";
+import columnsRouter from "../src/routes/columns.js";
+import { errorHandler } from "../src/middleware/errorHandler.js";
 
-vi.mock("../services/columnsService.js", () => ({
+vi.mock("../src/services/columnsService.js", () => ({
   createColumn: vi.fn(),
   updateColumnTitle: vi.fn(),
   moveColumn: vi.fn(),
   deleteColumn: vi.fn(),
 }));
 
-import * as mockedService from "../services/columnsService.js";
+import * as mockedService from "../src/services/columnsService.js";
 
 type Column = {
   id: number;

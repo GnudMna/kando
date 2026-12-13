@@ -1,11 +1,11 @@
 import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import tasksRouter from "../routes/tasks.js";
-import { errorHandler } from "../middleware/errorHandler.js";
-import { pool } from "../db.js";
+import tasksRouter from "../src/routes/tasks.js";
+import { errorHandler } from "../src/middleware/errorHandler.js";
+import { pool } from "../src/db.js";
 
-vi.mock("../db.js", () => ({
+vi.mock("../src/db.js", () => ({
   pool: {
     query: vi.fn(),
     connect: vi.fn(),
@@ -193,6 +193,8 @@ describe("tasks snapshot router", () => {
           {
             id: 11,
             content: "更新サブタスク",
+            due_date: "2026-11-30",
+            completed: true,
             checklists: [
               {
                 id: 31,
@@ -256,6 +258,17 @@ describe("tasks snapshot router", () => {
         },
       ],
     });
+
+    const subtaskUpdate = client.query.mock.calls.find(([sql]) =>
+      String(sql).startsWith("UPDATE subtasks SET content = updates.content"),
+    );
+    expect(subtaskUpdate?.[1]).toEqual([
+      [11],
+      ["更新サブタスク"],
+      [null],
+      ["2026-11-30"],
+      [true],
+    ]);
 
     expect(client.query).toHaveBeenCalledWith("BEGIN");
     expect(client.query).toHaveBeenCalledWith("COMMIT");

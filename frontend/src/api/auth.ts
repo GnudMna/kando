@@ -1,4 +1,4 @@
-import { API_URL, apiClient } from "./client.js";
+import { API_URL, ApiError, apiClient } from "./client.js";
 
 /** `checkStatus` API のレスポンス型。 */
 export interface AuthStatusResult {
@@ -58,5 +58,5 @@ export const logout = (): Promise<void> =>
     method: "POST",
     credentials: "include",
   }).then((res) => {
-    if (!res.ok) throw new Error("ログアウトに失敗しました");
+    if (!res.ok) throw new ApiError("ログアウトに失敗しました", res.status);
   });

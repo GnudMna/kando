@@ -1,8 +1,8 @@
 import express from "express";
 import request from "supertest";
 import { describe, expect, it, vi } from "vitest";
-import { errorHandler } from "../middleware/errorHandler.js";
-import { NotFoundError } from "../errors.js";
+import { errorHandler } from "../src/middleware/errorHandler.js";
+import { NotFoundError } from "../src/errors.js";
 
 /**
  * errorHandler テスト用の Express アプリを生成する。
@@ -21,6 +21,12 @@ function createApp(jsonLimit = "1kb") {
   app.get("/boom", () => {
     throw new Error("boom");
   });
+  app.get("/date-range", () => {
+    throw Object.assign(new Error("violates check constraint"), {
+      code: "23514",
+      constraint: "tasks_start_date_before_due_date",
+    });
+  });
   app.use(errorHandler);
   return app;
 }
@@ -31,6 +37,15 @@ describe("errorHandler", () => {
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: "not found" });
+  });
+
+  it("開始日が期限日より後になる CHECK 制約違反は 400 を返す", async () => {
+    const res = await request(createApp()).get("/date-range");
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({
+      error: "'start_date' must be on or before 'due_date'",
+    });
   });
 
   it("不正な JSON は 400 を返し、スタックを出力しない", async () => {

@@ -1,0 +1,11 @@
+packages:
+  - backend
+  - frontend
+  - packages/types
+
+# ビルドスクリプトの実行を許可する依存 (npm の allowScripts 相当)
+allowBuilds:
+  esbuild: true
+
+# engines.node を満たさない Node.js では install / run を失敗させる
+engineStrict: true

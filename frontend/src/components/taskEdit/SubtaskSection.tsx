@@ -1,3 +1,4 @@
+import { MAX_SUBTASK_CONTENT_LENGTH } from "@kando/types/validation";
 import { Plus } from "lucide-react";
 import type { LocalSubtask, TempId } from "../../types";
 import type { MutableRefObject } from "react";
@@ -12,6 +13,21 @@ interface SubtaskSectionProps {
   onSaveSubtaskEdit: (subtaskId: number | TempId) => void;
   onCancelSubtaskEdit: () => void;
   onRemoveSubtask: (subtaskId: number | TempId) => void;
+  onSubtaskStartDateChange: (
+    subtaskId: number | TempId,
+    startDate: string | null,
+  ) => void;
+  onSubtaskDueDateChange: (
+    subtaskId: number | TempId,
+    dueDate: string | null,
+  ) => void;
+  onToggleSubtaskCompleted: (subtaskId: number | TempId) => void;
+  /** 親タスクの期限日。サブタスクの期限がこれより後なら注意を出す */
+  parentDueDate: string | null;
+  /** 親タスクが完了済みなら期限を強調しない */
+  parentCompleted: boolean;
+  /** 「期限が近い」と判定する日数 */
+  dueSoonDays: number;
   addingSubtask: boolean;
   newSubtaskContent: string;
   onNewSubtaskContentChange: (value: string) => void;
@@ -66,6 +82,12 @@ export function SubtaskSection({
   onSaveSubtaskEdit,
   onCancelSubtaskEdit,
   onRemoveSubtask,
+  onSubtaskStartDateChange,
+  onSubtaskDueDateChange,
+  onToggleSubtaskCompleted,
+  parentDueDate,
+  parentCompleted,
+  dueSoonDays,
   addingSubtask,
   newSubtaskContent,
   onNewSubtaskContentChange,
@@ -99,6 +121,12 @@ export function SubtaskSection({
           onSaveEdit={onSaveSubtaskEdit}
           onCancelEdit={onCancelSubtaskEdit}
           onRemove={onRemoveSubtask}
+          onStartDateChange={onSubtaskStartDateChange}
+          onDueDateChange={onSubtaskDueDateChange}
+          onToggleCompleted={onToggleSubtaskCompleted}
+          parentDueDate={parentDueDate}
+          parentCompleted={parentCompleted}
+          dueSoonDays={dueSoonDays}
           addingChecklist={addingChecklist}
           newChecklistContent={newChecklistContent}
           onNewChecklistContentChange={onNewChecklistContentChange}
@@ -121,11 +149,15 @@ export function SubtaskSection({
             placeholder="サブタスク名..."
             className="task-content-input"
             style={{ fontSize: "0.85rem" }}
+            maxLength={MAX_SUBTASK_CONTENT_LENGTH}
             value={newSubtaskContent}
             onChange={(e) => onNewSubtaskContentChange(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Enter") onAddSubtask();
-              if (e.key === "Escape") onCancelAddingSubtask();
+              if (e.key === "Escape") {
+                e.preventDefault();
+                onCancelAddingSubtask();
+              }
             }}
           />
           <div className="form-actions">

@@ -1,17 +1,17 @@
 import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import rowsRouter from "../routes/rows.js";
-import columnsRouter from "../routes/columns.js";
-import tasksRouter from "../routes/tasks.js";
-import subtasksRouter from "../routes/subtasks.js";
-import checklistItemsRouter from "../routes/checklistItems.js";
-import taskCommentsRouter from "../routes/taskComments.js";
-import { errorHandler } from "../middleware/errorHandler.js";
-import { pool } from "../db.js";
+import rowsRouter from "../src/routes/rows.js";
+import columnsRouter from "../src/routes/columns.js";
+import tasksRouter from "../src/routes/tasks.js";
+import subtasksRouter from "../src/routes/subtasks.js";
+import checklistItemsRouter from "../src/routes/checklistItems.js";
+import taskCommentsRouter from "../src/routes/taskComments.js";
+import { errorHandler } from "../src/middleware/errorHandler.js";
+import { pool } from "../src/db.js";
 import { setupTransactionClient } from "./helpers/transactionClient.js";
 
-vi.mock("../db.js", () => ({
+vi.mock("../src/db.js", () => ({
   pool: {
     query: vi.fn(),
     connect: vi.fn(),
@@ -104,6 +104,19 @@ describe("DELETE API response consistency", () => {
         }
         return { rowCount: found ? 1 : 0, rows: [] };
       });
+      return;
+    }
+    if (testCase.path.startsWith("/api/rows/")) {
+      // 行の削除は、通知先にするメンバーを先に取得してから削除する
+      if (!found) {
+        mockedPool.query.mockResolvedValueOnce({ rowCount: 0, rows: [] });
+        return;
+      }
+      mockedPool.query
+        .mockResolvedValueOnce({ rows: [{ is_owner: true }] })
+        .mockResolvedValueOnce({ rows: [{ id: 99, username: "alice" }] })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rowCount: 1, rows: [] });
       return;
     }
     mockedPool.query.mockResolvedValueOnce({

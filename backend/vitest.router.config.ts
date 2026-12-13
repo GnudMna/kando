@@ -1,3 +1,4 @@
+import { defaultServerConditions } from "vite";
 import { defineConfig } from "vitest/config";
 
 /**
@@ -7,6 +8,10 @@ import { defineConfig } from "vitest/config";
  */
 function createRouterVitestConfig() {
   return defineConfig({
+    // @kando/types は development 条件で src を直接読む (dist のビルドを不要にする)
+    ssr: {
+      resolve: { conditions: [...defaultServerConditions, "development"] },
+    },
     test: {
       globals: true,
       environment: "node",

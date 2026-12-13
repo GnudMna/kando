@@ -6,7 +6,7 @@ import { useAuth } from "../hooks/useAuth";
 import { createQueryWrapper } from "./testUtils";
 
 vi.mock("../hooks/useAuth");
-vi.mock("../components/KanbanBoard", () => ({
+vi.mock("../components/kanban/KanbanBoard", () => ({
   KanbanBoard: () => <div data-testid="kanban-board">KanbanBoard</div>,
 }));
 vi.mock("../components/MemoPanel", () => ({
@@ -24,6 +24,7 @@ describe("App", () => {
   const register = vi.fn();
   const logout = vi.fn();
   const clearError = vi.fn();
+  const retry = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
@@ -41,10 +42,34 @@ describe("App", () => {
       logout,
       error: null,
       clearError,
+      retry,
     });
 
     const { container } = renderApp();
     expect(container).toBeEmptyDOMElement();
+  });
+
+  it("サーバーに接続できないときは接続エラーと再試行ボタンを表示する", async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      status: "unavailable",
+      login,
+      register,
+      logout,
+      error: null,
+      clearError,
+      retry,
+    });
+
+    renderApp();
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "サーバーに接続できません",
+    );
+    expect(
+      screen.queryByRole("button", { name: "ログイン" }),
+    ).not.toBeInTheDocument();
+
+    await userEvent.click(screen.getByRole("button", { name: "再試行" }));
+    expect(retry).toHaveBeenCalled();
   });
 
   it("未登録時は登録画面を表示する", () => {
@@ -55,6 +80,7 @@ describe("App", () => {
       logout,
       error: null,
       clearError,
+      retry,
     });
 
     renderApp();
@@ -71,6 +97,7 @@ describe("App", () => {
       logout,
       error: null,
       clearError,
+      retry,
     });
 
     renderApp();
@@ -90,6 +117,7 @@ describe("App", () => {
       logout,
       error: null,
       clearError,
+      retry,
     });
 
     renderApp();
@@ -109,6 +137,7 @@ describe("App", () => {
       logout,
       error: null,
       clearError,
+      retry,
     });
 
     renderApp();
@@ -119,5 +148,63 @@ describe("App", () => {
     );
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(window.localStorage.getItem("kando-theme")).toBe("light");
+  });
+
+  it("テーマ未保存なら OS のカラースキーム設定に従う", () => {
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: query === "(prefers-color-scheme: light)",
+          media: query,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        }) as MediaQueryList,
+    );
+    vi.mocked(useAuth).mockReturnValue({
+      status: "authenticated",
+      login,
+      register,
+      logout,
+      error: null,
+      clearError,
+      retry,
+    });
+
+    renderApp();
+    expect(document.documentElement.dataset.theme).toBe("light");
+    expect(window.localStorage.getItem("kando-theme")).toBeNull();
+  });
+
+  it("保存済みのテーマは OS 設定より優先する", () => {
+    window.localStorage.setItem("kando-theme", "dark");
+    vi.spyOn(window, "matchMedia").mockImplementation(
+      (query: string) =>
+        ({
+          matches: true,
+          media: query,
+          onchange: null,
+          addListener: vi.fn(),
+          removeListener: vi.fn(),
+          addEventListener: vi.fn(),
+          removeEventListener: vi.fn(),
+          dispatchEvent: vi.fn(),
+        }) as MediaQueryList,
+    );
+    vi.mocked(useAuth).mockReturnValue({
+      status: "authenticated",
+      login,
+      register,
+      logout,
+      error: null,
+      clearError,
+      retry,
+    });
+
+    renderApp();
+    expect(document.documentElement.dataset.theme).toBe("dark");
   });
 });

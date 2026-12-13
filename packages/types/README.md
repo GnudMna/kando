@@ -12,11 +12,11 @@ Kando のバックエンド・フロントエンド共有型パッケージで�
 
 ## エクスポート
 
-| サブパス                  | 内容                                      | 主な利用者                                                                 |
-| ------------------------- | ----------------------------------------- | -------------------------------------------------------------------------- |
-| `@kando/types`            | ドメイン型 + validation の再エクスポート  | frontend, backend                                                          |
-| `@kando/types/validation` | Zod スキーマ（`createTaskBodySchema` 等） | backend（`middleware/validate`、`routes/auth`）, frontend（`LoginScreen`） |
-| `@kando/types/openapi`    | OpenAPI ドキュメント生成関数              | backend（`scripts/generate-openapi.ts`）                                   |
+| サブパス                  | 内容                                      | 主な利用者                                                                                                     |
+| ------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `@kando/types`            | ドメイン型 + validation の再エクスポート  | frontend, backend                                                                                              |
+| `@kando/types/validation` | Zod スキーマ（`createTaskBodySchema` 等） | backend（`middleware/validate`、`routes/auth`）, frontend（`LoginScreen`、`AccountDialog`、`UserAdminDialog`） |
+| `@kando/types/openapi`    | OpenAPI ドキュメント生成関数              | backend（`scripts/generate-openapi.ts`）                                                                       |
 
 ## ディレクトリ構成
 
@@ -24,33 +24,39 @@ Kando のバックエンド・フロントエンド共有型パッケージで�
 packages/types/
 └── src/
     ├── index.ts          # ドメイン型定義
-    ├── validation/       # Zod スキーマ（fields, queryFields, schemas, format, boardQueryOpenApi）
+    ├── validation/       # Zod スキーマ（fields, queryFields, schemas, limits, format, boardQueryOpenApi）
     └── openapi/          # OpenAPI 生成（document, paths, components, setup）とスナップショットテスト
 ```
 
 ## ビルド
 
 ```bash
-npm --workspace @kando/types run build
+pnpm --filter @kando/types run build
 ```
 
-`backend` の `dev` / `build` / `test` と `frontend` の `build` は、実行前にこのビルドを自動で行います。
+`dist/` を読むのは本番ビルド (`backend` / `frontend` の `build`、Docker) だけで、それらは実行前にこのビルドを自動で行います。
+
+開発中は `package.json` の `exports` にある `development` 条件で `src/` を直接読むため、共有型を変えてもビルドは不要です。dev サーバー・テストはそのまま変更を拾います。
+
+- Vite / Vitest: `resolve.conditions` (frontend)、`ssr.resolve.conditions` (backend の Vitest)
+- tsx: `--conditions=development`
 
 ## OpenAPI 仕様の更新手順
 
 1. `src/validation/` または `src/openapi/` のスキーマ・パス定義を変更
-2. `npm --workspace @kando/types run test` でスナップショットテストを確認
-3. `npm --workspace backend run openapi:generate` で `backend/openapi/openapi.json` を再生成（生成物は Git 管理外。`backend` の `build` / `dev` でも自動生成される）
+2. `pnpm --filter @kando/types run test` でスナップショットの差分を確認し、意図どおりなら `pnpm --filter @kando/types run test -u` で更新 (`src/openapi/__snapshots__/`)
+3. `pnpm --filter ./backend run openapi:generate` で `backend/openapi/openapi.json` を再生成（生成物は Git 管理外。`backend` の `build` / `dev` でも自動生成される）
 4. `GET /api/openapi.json` および Swagger UI に反映される
 
 ## テスト
 
 ```bash
-npm --workspace @kando/types run test
-npm --workspace @kando/types run test:coverage
+pnpm --filter @kando/types run test
+pnpm --filter @kando/types run test:coverage
 ```
 
 ## 関連ドキュメント
 
-- [backend/README.md](../../backend/README.md) — API エンドポイント一覧・OpenAPI 配信
+- [docs/dev/api.md](../../docs/dev/api.md) — API リファレンス・OpenAPI 配信
+- [backend/README.md](../../backend/README.md) — バックエンド
 - [README.md](../../README.md) — プロジェクト全体

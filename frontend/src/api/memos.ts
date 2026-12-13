@@ -33,13 +33,13 @@ export const createMemo = (title: string, content: string): Promise<Memo> =>
 /**
  * メモのタイトル・内容を部分更新する。
  * @param id - メモ ID
- * @param patch - 更新フィールド
+ * @param patch - 更新フィールドと、読み込み時点の `revision`(現在値と違うと 409)
  * @param options - `keepalive: true` でページ離脱後もリクエストを継続させる(ボディ 64KB まで)
  * @returns 更新後のメモ
  */
 export const updateMemo = (
   id: number,
-  patch: { title?: string; content?: string },
+  patch: { title?: string; content?: string; revision: number },
   options?: { keepalive?: boolean },
 ): Promise<Memo> =>
   apiClient.request<Memo>(`${API_URL}/memos/${id}`, {
@@ -76,3 +76,15 @@ export const unlinkMemoTask = (memoId: number, taskId: number): Promise<Memo> =>
   apiClient.request<Memo>(`${API_URL}/memos/${memoId}/tasks/${taskId}`, {
     method: "DELETE",
   });
+
+/**
+ * メモの共有設定を変える (作成者のみ)。`revision` は進まない。
+ * @param id - メモ ID
+ * @param shared - 共有するか
+ * @returns 更新後のメモ
+ */
+export const setMemoShared = (id: number, shared: boolean): Promise<Memo> =>
+  apiClient.request<Memo>(
+    `${API_URL}/memos/${id}/shared`,
+    apiClient.json("PUT", { shared }),
+  );

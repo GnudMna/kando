@@ -7,9 +7,9 @@ import { useBoardFetch } from "./useBoardFetch";
  * かんばんボードの状態管理カスタムフック。
  *
  * rows の CRUD およびタスク・カラム移動のロジックを提供する。
- * マウント時に自動でボードデータを取得する。
+ * マウント時に全行の目次と先頭の行を取得し、ほかの行は `loadVisibleRows` で表示範囲だけ取得する。
  *
- * @returns ボード state。`rows`, `isLoading`, `hasMore` 等と操作ハンドラー。`addRow`, `moveTask` 等
+ * @returns ボード state。`rows`, `isLoading`, `unloadedRowIds` 等と操作ハンドラー。`addRow`, `moveTask` 等
  */
 export function useBoard() {
   const fetch = useBoardFetch();
@@ -26,11 +26,11 @@ export function useBoard() {
   return {
     rows: fetch.rows,
     isLoading: fetch.isLoading,
-    isLoadingMore: fetch.isLoadingMore,
-    hasMore: fetch.hasMore,
+    unloadedRowIds: fetch.unloadedRowIds,
+    unloadedCounts: fetch.unloadedCounts,
+    loadVisibleRows: fetch.loadVisibleRows,
     operationError: fetch.operationError,
     clearError: fetch.clearError,
-    loadMoreRows: fetch.loadMoreRows,
     ...rowActions,
     ...columnActions,
     ...taskActions,

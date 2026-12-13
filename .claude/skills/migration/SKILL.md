@@ -14,19 +14,20 @@ argument-hint: "<kebab-case の名前 (例: add-task-due-date)>"
 2. ファイルを作る
 
    ```bash
-   npm --workspace backend run migrate:create -- $ARGUMENTS
+   pnpm --filter ./backend run migrate:create $ARGUMENTS
    ```
 
    名前は英小文字の kebab-case。`<UTC タイムスタンプ>_<名前>.sql` ができる
+
 3. `-- Up Migration` と `-- Down Migration` の両方を書く
    - Down は Up を逆順に打ち消す
    - NOT NULL 化や制約の追加の前に、違反する既存データの扱い (削除・既定値の埋め込み) を書き、その理由をコメントに残す
    - 既存データを消す・書き換える処理は、内容をユーザーに確認してから入れる
 4. スキーマに合わせて利用側を更新する
-   - `backend/repositories/` の SQL
+   - `backend/src/repositories/` の SQL
    - `packages/types/src/` の型と Zod スキーマ (API の入出力が変わる場合)
    - テストの fixture やモック (`backend/tests/`)
-5. `docs/dev/architecture.md` のディレクトリ構成にある `migrations/` の説明へ今回の内容を足す。利用者に影響するなら `CHANGELOG.md` の `[Unreleased]` にも追記する
+5. `backend/README.md` の「マイグレーション履歴」の表に今回のファイルと内容を 1 行足す。利用者に影響するなら `CHANGELOG.md` の `[Unreleased]` にも追記する
 6. 確認する
-   - DB が起動していれば `npm --workspace backend run migrate:dev` で適用し、`npm --workspace backend run migrate:down` で戻せることも確かめてから再適用する。DB がなければ未確認であることを報告する
+   - DB が起動していれば `pnpm --filter ./backend run migrate:dev` で適用し、`pnpm --filter ./backend run migrate:down` で戻せることも確かめてから再適用する。DB がなければ未確認であることを報告する
    - `/check backend` (共有型を変えたら `/check types`) を実行する

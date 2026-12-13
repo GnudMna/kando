@@ -1,5 +1,23 @@
+import { CLIENT_ID } from "./clientId.js";
+import { beginLocalWrite } from "./localWrites.js";
+
 /** バックエンド API のベース URL(`VITE_API_URL` で上書き可能)。 */
 export const API_URL = import.meta.env.VITE_API_URL ?? "/api";
+
+/** API が非 2xx を返したときに投げるエラー。HTTP ステータスで分岐できるようにする。 */
+export class ApiError extends Error {
+  /**
+   * @param message - サーバーが返したエラーメッセージ
+   * @param status - HTTP ステータスコード
+   */
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "ApiError";
+  }
+}
 
 /**
  * バックエンド API クライアント。
@@ -22,10 +40,47 @@ class ApiClient {
    * @returns パース済み JSON レスポンス
    */
   async request<T>(url: string, options?: RequestInit): Promise<T> {
+    return (await this.requestWithHeaders<T>(url, options)).data;
+  }
+
+  /** `request` と同じ処理で、レスポンスヘッダーも合わせて返す。
+   * @param url - リクエスト URL
+   * @param options - `fetch` オプション
+   * @returns パース済み JSON レスポンスとレスポンスヘッダー
+   */
+  async requestWithHeaders<T>(
+    url: string,
+    options?: RequestInit,
+  ): Promise<{ data: T; headers: Headers }> {
+    const method = (options?.method ?? "GET").toUpperCase();
+    const isWrite = method !== "GET" && method !== "HEAD";
+    // 更新の進行中は、ほかのブラウザの変更による取り直しを待たせる (localWrites.ts)
+    const endWrite = isWrite ? beginLocalWrite() : undefined;
+    try {
+      return await this.send<T>(url, options, isWrite);
+    } finally {
+      endWrite?.();
+    }
+  }
+
+  /** `requestWithHeaders` の送信と応答の解釈。
+   * @param url - リクエスト URL
+   * @param options - `fetch` オプション
+   * @param isWrite - 更新系のリクエストか
+   * @returns パース済み JSON レスポンスとレスポンスヘッダー
+   */
+  private async send<T>(
+    url: string,
+    options: RequestInit | undefined,
+    isWrite: boolean,
+  ): Promise<{ data: T; headers: Headers }> {
     const res = await fetch(url, {
       ...options,
       credentials: "include",
       headers: {
+        // 更新系だけに付け、サーバーからの変更通知で自分のタブの変更を見分ける。
+        // 読み取りに付けると、別オリジン構成で GET にも preflight が要るようになる
+        ...(isWrite ? { "X-Client-Id": CLIENT_ID } : {}),
         ...((options?.headers as Record<string, string>) ?? {}),
       },
     });
@@ -34,13 +89,13 @@ class ApiClient {
         this.onUnauthorized();
       }
       const body = await res.json().catch(() => ({}));
-      throw new Error(body?.error ?? `HTTP ${res.status}`);
+      throw new ApiError(body?.error ?? `HTTP ${res.status}`, res.status);
     }
     // 204 No Content など本文なしのレスポンスは JSON パースしない
     if (res.status === 204 || res.status === 205) {
-      return undefined as T;
+      return { data: undefined as T, headers: res.headers };
     }
-    return res.json() as Promise<T>;
+    return { data: (await res.json()) as T, headers: res.headers };
   }
 
   /** JSON ボディ付きリクエスト用の `RequestInit` を生成する。
@@ -68,7 +123,7 @@ class ApiClient {
     });
     const body = await res.json().catch(() => ({}));
     if (!res.ok) {
-      throw new Error(body?.error ?? `HTTP ${res.status}`);
+      throw new ApiError(body?.error ?? `HTTP ${res.status}`, res.status);
     }
     return body as T;
   }

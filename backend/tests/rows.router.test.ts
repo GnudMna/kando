@@ -1,11 +1,16 @@
 import express from "express";
 import request from "supertest";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import rowsRouter from "../routes/rows.js";
-import { errorHandler } from "../middleware/errorHandler.js";
-import { pool } from "../db.js";
+import rowsRouter from "../src/routes/rows.js";
+import { errorHandler } from "../src/middleware/errorHandler.js";
+import { pool } from "../src/db.js";
+import {
+  issuedStatements,
+  setupTransactionClient,
+  transactionControls,
+} from "./helpers/transactionClient.js";
 
-vi.mock("../db.js", () => ({
+vi.mock("../src/db.js", () => ({
   pool: {
     query: vi.fn(),
     connect: vi.fn(),
@@ -32,6 +37,10 @@ const mockedPool = pool as unknown as MockedPool;
 function createApp() {
   const app = express();
   app.use(express.json());
+  app.use((req, _res, next) => {
+    req.userId = 99;
+    next();
+  });
   app.use("/api/rows", rowsRouter);
   app.use(errorHandler);
   return app;
@@ -157,5 +166,111 @@ describe("rows router", () => {
     expect(res.body).toEqual({ error: "column insert failed" });
     expect(client.query).toHaveBeenCalledWith("ROLLBACK");
     expect(client.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("PUT /api/rows/:id は共有メンバーなら 403 を返す", async () => {
+    mockedPool.query
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rows: [{ is_owner: false }] });
+
+    const res = await request(createApp())
+      .put("/api/rows/1")
+      .send({ title: "変更" });
+
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: "この操作は行の所有者だけが行えます" });
+  });
+
+  it("GET /api/rows/:id/members は所有者とメンバーを返す", async () => {
+    mockedPool.query
+      .mockResolvedValueOnce({ rows: [{ is_owner: false }] })
+      .mockResolvedValueOnce({ rows: [{ id: 1, username: "owner" }] })
+      .mockResolvedValueOnce({ rows: [{ id: 99, username: "alice" }] });
+
+    const res = await request(createApp()).get("/api/rows/1/members");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({
+      owner: { id: 1, username: "owner" },
+      members: [{ id: 99, username: "alice" }],
+    });
+    const [roleSql, roleParams] = mockedPool.query.mock.calls[0] as [
+      string,
+      unknown[],
+    ];
+    expect(roleSql).toContain("FROM row_access WHERE user_id = $2");
+    expect(roleParams).toEqual([1, 99]);
+  });
+
+  it("GET /api/rows/:id/members はアクセスできない行を 404 で返す", async () => {
+    mockedPool.query.mockResolvedValueOnce({ rows: [] });
+
+    const res = await request(createApp()).get("/api/rows/1/members");
+
+    expect(res.status).toBe(404);
+  });
+
+  it("POST /api/rows/:id/members はユーザー名を必須にする", async () => {
+    const res = await request(createApp())
+      .post("/api/rows/1/members")
+      .send({ username: "  " });
+
+    expect(res.status).toBe(400);
+    expect(mockedPool.connect).not.toHaveBeenCalled();
+  });
+
+  it("POST /api/rows/:id/members は所有者ならメンバーを追加する", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("AS is_owner")) return { rows: [{ is_owner: true }] };
+      if (sql.includes("WHERE username = $1")) {
+        return { rows: [{ id: 5, username: "bob" }] };
+      }
+      if (sql.includes("JOIN users u ON u.id = r.user_id")) {
+        return { rows: [{ id: 99, username: "alice" }] };
+      }
+      if (sql.includes("FROM row_members rm")) {
+        return { rows: [{ id: 5, username: "bob" }] };
+      }
+    });
+
+    const res = await request(createApp())
+      .post("/api/rows/1/members")
+      .send({ username: "bob" });
+
+    expect(res.status).toBe(200);
+    expect(res.body.members).toEqual([{ id: 5, username: "bob" }]);
+    const statements = issuedStatements(client);
+    // 所有者の確認では行をロックする
+    expect(statements[0][0]).toContain("FOR UPDATE OF r");
+    const insert = statements.find(([sql]) =>
+      sql.includes("INSERT INTO row_members"),
+    );
+    expect(insert?.[1]).toEqual([1, 5]);
+    expect(transactionControls(client)).toEqual(["BEGIN", "COMMIT"]);
+  });
+
+  it("DELETE /api/rows/:id/members/:userId はメンバーが自分を外せる", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("AS is_owner")) return { rows: [{ is_owner: false }] };
+      if (sql.includes("DELETE FROM row_members")) {
+        return { rowCount: 1, rows: [] };
+      }
+    });
+
+    const res = await request(createApp()).delete("/api/rows/1/members/99");
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ success: true });
+    expect(transactionControls(client)).toEqual(["BEGIN", "COMMIT"]);
+  });
+
+  it("DELETE /api/rows/:id/members/:userId はメンバーがほかの人を外すと 403", async () => {
+    setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("AS is_owner")) return { rows: [{ is_owner: false }] };
+    });
+
+    const res = await request(createApp()).delete("/api/rows/1/members/5");
+
+    expect(res.status).toBe(403);
   });
 });

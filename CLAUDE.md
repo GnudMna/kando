@@ -1,16 +1,16 @@
 # kando
 
-カンバン形式のタスク管理アプリ。構成は `backend/` (API)・`frontend/` (UI)・`packages/types/` (共有型)・`e2e/` (Playwright) の npm workspaces。開発規約は [docs/dev/contributing.md](docs/dev/contributing.md)、構成は [docs/dev/architecture.md](docs/dev/architecture.md)、テストは [docs/dev/testing.md](docs/dev/testing.md) を参照する。
+カンバン形式のタスク管理アプリ。構成は `backend/` (API)・`frontend/` (UI)・`packages/types/` (共有型)・`e2e/` (Playwright) の pnpm workspaces。開発規約は [docs/dev/contributing.md](docs/dev/contributing.md)、構成は [docs/dev/architecture.md](docs/dev/architecture.md)、テストは [docs/dev/testing.md](docs/dev/testing.md) を参照する。
 
 ## コマンド
 
-| 目的 | コマンド |
-| :--- | :--- |
-| lint / 型チェック | `npm run lint` / `npm run typecheck` |
-| 品質チェック一式 | `npm run test` (Windows では `npm run test:win`)。lint・型チェック・単体・ルーターテスト・カバレッジ。E2E は含まない |
-| 個別のテスト | `npm --workspace <backend\|frontend\|@kando/types> run test`。backend のルーターテストは `run test:router` |
-| 整形 | `npm run format` (Claude Code の編集後は hook が対象ファイルだけ Prettier で整形する) |
-| E2E | `npm run test:e2e`。PostgreSQL の起動が前提 |
+| 目的              | コマンド                                                                                                                            |
+| :---------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
+| lint / 型チェック | `pnpm run lint` / `pnpm run typecheck`                                                                                              |
+| 品質チェック一式  | `pnpm run test`。整形チェック・lint・型チェック・単体・ルーターテスト・カバレッジ。E2E は含まない                                   |
+| 個別のテスト      | `pnpm --filter <backend\|frontend\|@kando/types> run test`。backend のルーターテストは `run test:router`                            |
+| 整形              | `pnpm run format` で整形、`pnpm run format:check` でずれを検出 (Claude Code の編集後は hook が対象ファイルだけ Prettier で整形する) |
+| E2E               | `pnpm run test:e2e`。PostgreSQL の起動が前提。専用 DB `kanban_db_e2e` を毎回作り直す                                                |
 
 作業の確認は `/check`、マイグレーションの追加は `/migration` を使う (`.claude/skills/`)。
 
@@ -22,12 +22,14 @@
 
 ## 間違えやすい点
 
-- `@kando/types` は、型チェックでは `src/` を直接参照するが、実行時 (テスト・dev サーバー・ビルド) は `dist/` を読む。共有型を変えたら `npm --workspace @kando/types run build` を通してから frontend のテストや dev サーバーを動かす (backend の `test` は `pretest`、`dev` / `build` はスクリプト内でビルドする)
-- OpenAPI 仕様は `@kando/types` から生成する。パスやスキーマを変えたら `packages/types/src/openapi/__snapshots__/` のスナップショットが変わるので、差分を確認したうえで `npm --workspace @kando/types run test -- -u` で更新する。`backend/openapi/openapi.json` は生成物で Git 管理外
-- DB スキーマは既存のマイグレーションを書き換えず、新しいファイルを追加する。追加したら `docs/dev/architecture.md` の `migrations/` の説明も更新する
+- `@kando/types` の `exports` には `development` 条件があり、型チェック・テスト・dev サーバーは `src/` を直接読む (Vite / Vitest は `resolve.conditions`・`ssr.resolve.conditions`、tsx は `--conditions=development`)。共有型を変えてもビルドは要らない。本番ビルドと Docker だけが `dist/` を読むので、`pnpm --filter @kando/types run build` はそこでだけ使う。新しい実行経路 (スクリプトなど) を足すときは `development` 条件を渡す
+- OpenAPI 仕様は `@kando/types` から生成する。パスやスキーマを変えたら `packages/types/src/openapi/__snapshots__/` のスナップショットが変わるので、差分を確認したうえで `pnpm --filter @kando/types run test -u` で更新する。`backend/openapi/openapi.json` は生成物で Git 管理外
+- DB スキーマは既存のマイグレーションを書き換えず、新しいファイルを追加する。追加したら `backend/README.md` のマイグレーション履歴に 1 行足す
 - フロントエンドで外部のスクリプト・スタイル・フォントを追加するときは `frontend/nginx.conf` の CSP も更新する
-- 環境変数を追加・変更するときは `.env.example` と `backend/README.md` の表をそろえる
-- 利用者に影響する変更は `CHANGELOG.md` の `[Unreleased]` に同じコミットで追記する (書き方は同ファイル冒頭)
+- `scripts/windows/*.bat` (DB バックアップ・復元) と `scripts/common/*.bat` は ASCII のみで書く (日本語を入れない)。cmd は UTF-8 の bat を `chcp 65001` でも誤読し、コメントや echo の一部をコマンドとして実行する。改行は CRLF (`.gitattributes` で保証)
+- 環境変数を追加・変更するときは `.env.example` と `backend/README.md` の表をそろえる。Compose で渡す変数なら `docs/user/getting-started.md` の表も更新する
+- API のエンドポイントや挙動を変えたら `docs/dev/api.md` を更新する。画面の操作が変わったら利用者向けの `docs/user/usage.md` も更新する
+- 利用者に影響する変更は `CHANGELOG.md` の `[Unreleased]` に同じコミットで追記する (書き方は [docs/dev/contributing.md の CHANGELOG](docs/dev/contributing.md#changelog))
 - `.env` は読まない・変更しない (`.claude/settings.json` で拒否している)。値の確認が要るときは `.env.example` を見る
 
 ## Git

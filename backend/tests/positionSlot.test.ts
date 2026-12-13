@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { appendPosition, assignPosition } from "../positionSlot.js";
+import { appendPosition, assignPosition } from "../src/utils/positionSlot.js";
 
 describe("assignPosition", () => {
   it("空いている希望位置はそのまま使う", () => {

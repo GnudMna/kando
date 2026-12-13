@@ -1,4 +1,5 @@
 import type { Task } from "../types";
+import { normalizeDueDateValue } from "./dueDate";
 
 /**
  * タスクが `detail=summary` で取得されたかを判定する。
@@ -57,4 +58,25 @@ export function getTaskSubtaskCount(task: Task): number {
  */
 export function getTaskChecklistCount(task: Task): number {
   return task.checklist_count ?? task.checklists.length;
+}
+
+/**
+ * 未完了サブタスクのうち最も早い期限日を返す。
+ * サブタスクを読み込み済みならそこから求め、サマリー取得時はサーバーが集計した値を使う。
+ * @param task - 対象タスク
+ * @returns `YYYY-MM-DD` 形式の期限日。期限付きの未完了サブタスクが無い場合は `null`
+ */
+export function getNextSubtaskDueDate(task: Task): string | null {
+  if (task.subtasks.length === 0) {
+    return normalizeDueDateValue(task.subtask_due_date ?? null);
+  }
+  let earliest: string | null = null;
+  for (const subtask of task.subtasks) {
+    if (subtask.completed) continue;
+    const dueDate = normalizeDueDateValue(subtask.due_date ?? null);
+    if (dueDate !== null && (earliest === null || dueDate < earliest)) {
+      earliest = dueDate;
+    }
+  }
+  return earliest;
 }

@@ -12,6 +12,15 @@ export const boardQueryOpenApiSchema = z.object({
     .regex(/^\d+$/)
     .optional()
     .openapi({ param: { name: "row_id", in: "query" }, example: "1" }),
+  row_ids: z
+    .string()
+    .regex(/^\d+(,\d+)*$/)
+    .optional()
+    .openapi({
+      param: { name: "row_ids", in: "query" },
+      example: "1,2,3",
+      description: `取得する行の ID(カンマ区切り、最大 ${MAX_BOARD_LIMIT} 件)。存在しない・他人の行は結果に含まれない`,
+    }),
   limit: z
     .string()
     .regex(/^\d+$/)

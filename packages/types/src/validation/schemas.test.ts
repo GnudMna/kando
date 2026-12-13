@@ -2,12 +2,14 @@ import { describe, expect, it } from "vitest";
 import {
   boardQuerySchema,
   createChecklistItemBodySchema,
+  createSubtaskBodySchema,
   createTaskBodySchema,
   formatZodError,
   loginBodySchema,
   PASSWORD_MIN_LENGTH_MESSAGE,
   registerBodySchema,
   taskSnapshotBodySchema,
+  updateSubtaskBodySchema,
   updateTaskBodySchema,
 } from "./index.js";
 
@@ -109,6 +111,7 @@ describe("boardQuerySchema", () => {
     if (result.success) {
       expect(result.data).toEqual({
         row_id: null,
+        row_ids: null,
         limit: null,
         offset: null,
         detail: "summary",
@@ -120,6 +123,7 @@ describe("boardQuerySchema", () => {
   it("有効なクエリをパースする", () => {
     const result = boardQuerySchema.safeParse({
       row_id: "2",
+      row_ids: "3, 4,3",
       limit: "20",
       offset: "0",
       detail: "full",
@@ -129,6 +133,7 @@ describe("boardQuerySchema", () => {
     if (result.success) {
       expect(result.data).toEqual({
         row_id: 2,
+        row_ids: [3, 4],
         limit: 20,
         offset: 0,
         detail: "full",
@@ -143,6 +148,30 @@ describe("boardQuerySchema", () => {
     if (!result.success) {
       expect(formatZodError(result.error)).toBe(
         "'limit' must be an integer between 1 and 100",
+      );
+    }
+  });
+
+  it.each([["1,abc"], ["1,,2"], ["0"], ["2147483648"]])(
+    "不正な row_ids (%s) を拒否する",
+    (rowIds) => {
+      const result = boardQuerySchema.safeParse({ row_ids: rowIds });
+      expect(result.success).toBe(false);
+      if (!result.success) {
+        expect(formatZodError(result.error)).toBe(
+          "'row_ids' must be a comma-separated list of integers between 1 and 2147483647",
+        );
+      }
+    },
+  );
+
+  it("row_ids の個数の上限を超えると拒否する", () => {
+    const ids = Array.from({ length: 101 }, (_, i) => i + 1).join(",");
+    const result = boardQuerySchema.safeParse({ row_ids: ids });
+    expect(result.success).toBe(false);
+    if (!result.success) {
+      expect(formatZodError(result.error)).toBe(
+        "'row_ids' must contain at most 100 ids",
       );
     }
   });
@@ -181,7 +210,9 @@ describe("createTaskBodySchema", () => {
     });
     expect(result.success).toBe(false);
     if (!result.success) {
-      expect(formatZodError(result.error)).toBe("'due_date' must not be empty");
+      expect(formatZodError(result.error)).toBe(
+        "'due_date' must be in YYYY-MM-DD format",
+      );
     }
   });
 
@@ -193,7 +224,7 @@ describe("createTaskBodySchema", () => {
     expect(result.success).toBe(false);
     if (!result.success) {
       expect(formatZodError(result.error)).toBe(
-        "'due_date' must be 10 characters or fewer",
+        "'due_date' must be in YYYY-MM-DD format",
       );
     }
   });
@@ -209,6 +240,91 @@ describe("updateTaskBodySchema", () => {
   it("completed を更新できる", () => {
     expect(updateTaskBodySchema.safeParse({ completed: true }).success).toBe(
       true,
+    );
+  });
+});
+
+describe("開始日", () => {
+  const AFTER_DUE = "'start_date' must be on or before 'due_date'";
+
+  /**
+   * パース失敗時のエラーメッセージを返す。
+   * @param result - safeParse の結果
+   * @returns エラーメッセージ。成功時は `null`
+   */
+  const errorOf = (result: {
+    success: boolean;
+    error?: Parameters<typeof formatZodError>[0];
+  }): string | null =>
+    result.success || !result.error ? null : formatZodError(result.error);
+
+  it("開始日と期限日が同じ日なら受け入れる", () => {
+    expect(
+      updateTaskBodySchema.safeParse({
+        start_date: "2026-06-01",
+        due_date: "2026-06-01",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("開始日だけの更新と null での解除を受け入れる", () => {
+    expect(
+      updateTaskBodySchema.safeParse({ start_date: "2026-06-01" }).success,
+    ).toBe(true);
+    expect(
+      updateSubtaskBodySchema.safeParse({ start_date: null }).success,
+    ).toBe(true);
+  });
+
+  it("不正な形式の開始日を拒否する", () => {
+    expect(
+      errorOf(updateTaskBodySchema.safeParse({ start_date: "2026/06/01" })),
+    ).toBe("'start_date' must be in YYYY-MM-DD format");
+  });
+
+  it("タスク・サブタスクの作成と更新で、期限日より後の開始日を拒否する", () => {
+    const dates = { start_date: "2026-06-02", due_date: "2026-06-01" };
+    expect(errorOf(updateTaskBodySchema.safeParse(dates))).toBe(AFTER_DUE);
+    expect(errorOf(updateSubtaskBodySchema.safeParse(dates))).toBe(AFTER_DUE);
+    expect(
+      errorOf(
+        createSubtaskBodySchema.safeParse({
+          task_id: 1,
+          content: "サブ",
+          ...dates,
+        }),
+      ),
+    ).toBe(AFTER_DUE);
+    expect(
+      errorOf(
+        createTaskBodySchema.safeParse({
+          column_id: 1,
+          content: "タスク",
+          position: 1000,
+          ...dates,
+        }),
+      ),
+    ).toBe(AFTER_DUE);
+  });
+
+  it("スナップショット内のサブタスクの逆転した期間を位置付きで拒否する", () => {
+    const result = taskSnapshotBodySchema.safeParse({
+      content: "タスク",
+      due_date: null,
+      checklists: [],
+      subtasks: [
+        {
+          content: "サブ",
+          start_date: "2026-06-02",
+          due_date: "2026-06-01",
+          checklists: [],
+        },
+      ],
+      comments: [],
+      revision: 1,
+    });
+    expect(errorOf(result)).toBe(
+      "'subtasks[0].start_date' must be on or before 'subtasks[0].due_date'",
     );
   });
 });
@@ -290,5 +406,93 @@ describe("taskSnapshotBodySchema", () => {
         "Duplicate 'subtasks[0].checklists.id': 5",
       );
     }
+  });
+});
+
+describe("サブタスクの期限", () => {
+  /**
+   * パース失敗時のエラーメッセージを返す。
+   * @param result - safeParse の結果
+   * @returns エラーメッセージ。成功時は `null`
+   */
+  const errorOf = (
+    result: ReturnType<typeof updateSubtaskBodySchema.safeParse>,
+  ): string | null => (result.success ? null : formatZodError(result.error));
+
+  it("作成時に期限を指定できる", () => {
+    const result = createSubtaskBodySchema.safeParse({
+      task_id: 1,
+      content: "サブタスク",
+      due_date: "2026-12-31",
+    });
+    expect(result.success).toBe(true);
+  });
+
+  it("作成時の期限は省略できる", () => {
+    expect(
+      createSubtaskBodySchema.safeParse({ task_id: 1, content: "サブタスク" })
+        .success,
+    ).toBe(true);
+  });
+
+  it("期限だけの更新と null での解除を受け入れる", () => {
+    expect(
+      updateSubtaskBodySchema.safeParse({ due_date: "2026-01-15" }).success,
+    ).toBe(true);
+    expect(updateSubtaskBodySchema.safeParse({ due_date: null }).success).toBe(
+      true,
+    );
+  });
+
+  it("更新項目が無ければ拒否する", () => {
+    expect(errorOf(updateSubtaskBodySchema.safeParse({}))).toBe(
+      "At least one of 'content', 'start_date', 'due_date', or 'completed' is required",
+    );
+  });
+
+  it.each(["2026/01/15", "2026-1-5", "2026-02-30", "", "2026-01-15T00:00:00Z"])(
+    "不正な期限 %j を拒否する",
+    (dueDate) => {
+      expect(
+        errorOf(updateSubtaskBodySchema.safeParse({ due_date: dueDate })),
+      ).toBe("'due_date' must be in YYYY-MM-DD format");
+    },
+  );
+
+  it("完了状態だけの更新を受け入れ、boolean 以外は拒否する", () => {
+    expect(updateSubtaskBodySchema.safeParse({ completed: true }).success).toBe(
+      true,
+    );
+    expect(
+      errorOf(updateSubtaskBodySchema.safeParse({ completed: "yes" })),
+    ).toBe("'completed' must be a boolean");
+  });
+
+  it("文字列以外の期限を拒否する", () => {
+    expect(
+      errorOf(updateSubtaskBodySchema.safeParse({ due_date: 20260115 })),
+    ).toBe("'due_date' must be a string or null");
+  });
+
+  it("スナップショットのサブタスクに期限を指定できる", () => {
+    const base = {
+      content: "タスク",
+      due_date: null,
+      checklists: [],
+      comments: [],
+      revision: 1,
+    };
+    expect(
+      taskSnapshotBodySchema.safeParse({
+        ...base,
+        subtasks: [{ content: "サブ", due_date: "2026-03-01", checklists: [] }],
+      }).success,
+    ).toBe(true);
+    expect(
+      taskSnapshotBodySchema.safeParse({
+        ...base,
+        subtasks: [{ content: "サブ", due_date: "3/1", checklists: [] }],
+      }).success,
+    ).toBe(false);
   });
 });

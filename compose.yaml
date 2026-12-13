@@ -10,7 +10,11 @@ services:
     volumes:
       - ./pgdata:/var/lib/postgresql/data/pgdata
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-kando_user} -d ${POSTGRES_DB:-kanban_db}"]
+      test:
+        [
+          "CMD-SHELL",
+          "pg_isready -U ${POSTGRES_USER:-kando_user} -d ${POSTGRES_DB:-kanban_db}",
+        ]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -30,7 +34,7 @@ services:
       POSTGRES_USER: ${POSTGRES_USER:-kando_user}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kando_password}
       POSTGRES_DB: ${POSTGRES_DB:-kanban_db}
-      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET to a unique value. The development placeholder is rejected.}
+      AUTH_SECRET: ${AUTH_SECRET:?Set AUTH_SECRET to a unique value of at least 32 bytes (e.g. openssl rand -hex 32). The development placeholder is rejected.}
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
       # 公開ポートは平文 HTTP。TLS の前段を置いたら true にする
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
@@ -40,7 +44,8 @@ services:
       db:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "wget -qO- http://localhost:3001/api/health || exit 1"]
+      test:
+        ["CMD-SHELL", "wget -qO- http://localhost:3001/api/health || exit 1"]
       interval: 30s
       timeout: 10s
       retries: 3

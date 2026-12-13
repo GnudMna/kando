@@ -1,13 +1,18 @@
-import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent } from "@testing-library/react";
-import { ListView } from "../components/ListView";
+import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { ListView } from "../components/list/ListView";
+import * as api from "../api";
+import type { Row, Task } from "../types";
 import {
   baseTask,
+  createQueryWrapper,
   sampleBoardRows,
   taskWithChecklists,
   taskWithSubtasks,
 } from "./testUtils";
 import type { DueHighlightResult } from "../utils/dueDate";
+
+vi.mock("../api");
 
 describe("ListView", () => {
   const onRowHeaderRender = vi.fn((row: { title: string }) => (
@@ -15,108 +20,186 @@ describe("ListView", () => {
   ));
   const onTaskClick = vi.fn();
   const onDeleteTask = vi.fn();
+  const onCopyTask = vi.fn();
   const onAddTask = vi.fn();
+  const onTaskUpdated = vi.fn();
+  const onTaskPatched = vi.fn();
 
   beforeEach(() => {
     vi.clearAllMocks();
+    // 詳細未読み込みのタスクは表示時に IntersectionObserver で遅延取得を始める
+    vi.stubGlobal(
+      "IntersectionObserver",
+      class {
+        observe = vi.fn();
+        disconnect = vi.fn();
+        unobserve = vi.fn();
+        takeRecords = vi.fn(() => []);
+      },
+    );
   });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  /** 1 行目の先頭カラムにタスクを置いた行データを作る。 */
+  const rowsWith = (...tasks: Task[]): Row[] => {
+    const rows = structuredClone(sampleBoardRows);
+    rows[0].columns[0].tasks = tasks;
+    return rows;
+  };
 
   const renderListView = (
     overrides?: Partial<React.ComponentProps<typeof ListView>>,
   ) => {
-    const rows = structuredClone(sampleBoardRows);
-    rows[0].columns[0].tasks = [baseTask];
     const taskDueHighlights = new Map<number, DueHighlightResult>([
       [baseTask.id, { status: "none", daysUntilDue: null }],
     ]);
 
     return render(
       <ListView
-        rows={rows}
+        rows={rowsWith(baseTask)}
         taskDueHighlights={taskDueHighlights}
+        dueSoonDays={3}
         onRowHeaderRender={onRowHeaderRender}
         onTaskClick={onTaskClick}
         onDeleteTask={onDeleteTask}
+        onCopyTask={onCopyTask}
         onAddTask={onAddTask}
+        onTaskUpdated={onTaskUpdated}
+        onTaskPatched={onTaskPatched}
         {...overrides}
       />,
+      { wrapper: createQueryWrapper() },
     );
   };
 
-  it("タスクとステータス列を表示する", () => {
+  it("タスクをカラムごとのセクションに表示する", () => {
     renderListView();
-    expect(screen.getByText("テストタスク")).toBeInTheDocument();
-    expect(screen.getByText("カラム1")).toBeInTheDocument();
     expect(screen.getByText("行1")).toBeInTheDocument();
+    const section = screen.getByRole("region", { name: "カラム1" });
+    expect(section).toHaveTextContent("テストタスク");
+    expect(screen.getByRole("region", { name: "カラム2" })).toBeInTheDocument();
   });
 
-  it("タスク行クリックで onTaskClick を呼ぶ", () => {
+  it("タスク名クリックで onTaskClick を呼ぶ", () => {
     renderListView();
     fireEvent.click(screen.getByText("テストタスク"));
+    expect(onTaskClick).toHaveBeenCalledTimes(1);
     expect(onTaskClick).toHaveBeenCalledWith(baseTask, 10);
   });
 
-  it("削除ボタンで onDeleteTask を呼ぶ", () => {
+  it("削除は確認ダイアログで承認してから onDeleteTask を呼ぶ", () => {
     renderListView();
     fireEvent.click(screen.getByTitle("削除"));
+    expect(onDeleteTask).not.toHaveBeenCalled();
+    expect(onTaskClick).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
     expect(onDeleteTask).toHaveBeenCalledWith(10, baseTask.id);
   });
 
-  it("タスク追加ボタンで onAddTask を呼ぶ", () => {
+  it("コピーボタンで onCopyTask を呼ぶ", () => {
     renderListView();
-    fireEvent.click(screen.getAllByRole("button", { name: /タスクを追加/ })[0]);
-    expect(onAddTask).toHaveBeenCalledWith(10, 1);
+    fireEvent.click(
+      screen.getByRole("button", { name: "タスク「テストタスク」をコピー" }),
+    );
+    expect(onCopyTask).toHaveBeenCalledWith(10, baseTask.id);
+    expect(onTaskClick).not.toHaveBeenCalled();
   });
 
-  it("タスクがない行は空状態を表示する", () => {
-    const emptyRows = structuredClone(sampleBoardRows);
-    emptyRows[1].columns[0].tasks = [];
-
-    renderListView({
-      rows: emptyRows,
-      taskDueHighlights: new Map(),
-    });
-
-    expect(screen.getByText("タスクがありません")).toBeInTheDocument();
+  it("セクションの追加ボタンでそのカラムに onAddTask を呼ぶ", () => {
+    renderListView();
+    fireEvent.click(
+      screen.getByRole("button", { name: "「カラム2」にタスクを追加" }),
+    );
+    expect(onAddTask).toHaveBeenCalledWith(11, 1);
   });
 
-  it("サブタスクとチェックリストを表示する", () => {
-    const rows = structuredClone(sampleBoardRows);
-    rows[0].columns[0].tasks = [taskWithSubtasks];
+  it("カラムがない行は空状態を表示する", () => {
+    const rows = rowsWith(baseTask);
+    rows[1].columns = [];
+    renderListView({ rows });
+    expect(screen.getByText("カラムがありません")).toBeInTheDocument();
+  });
 
-    renderListView({
-      rows,
-      taskDueHighlights: new Map([
-        [taskWithSubtasks.id, { status: "none", daysUntilDue: null }],
-      ]),
+  it("完了ボタンで API を呼び onTaskPatched を実行する", async () => {
+    vi.mocked(api.updateTask).mockResolvedValue({
+      ...baseTask,
+      completed: true,
+      revision: 2,
     });
+    renderListView();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "タスク「テストタスク」を完了にする",
+      }),
+    );
+
+    await waitFor(() => {
+      expect(api.updateTask).toHaveBeenCalledWith(baseTask.id, {
+        completed: true,
+      });
+      expect(onTaskPatched).toHaveBeenCalledWith(
+        baseTask.id,
+        expect.any(Function),
+      );
+    });
+    expect(onTaskClick).not.toHaveBeenCalled();
+  });
+
+  it("サブタスクとチェックリストの進捗を表示し、展開すると内訳を表示する", () => {
+    const task: Task = {
+      ...taskWithSubtasks,
+      checklists: taskWithChecklists.checklists,
+    };
+    renderListView({ rows: rowsWith(task) });
+
+    expect(screen.getByText(/サブタスク 0\/1/)).toBeInTheDocument();
+    // タスク直下 2 件 + サブタスク配下 1 件のうち完了は 1 件
+    expect(screen.getByText(/チェック 1\/3/)).toBeInTheDocument();
+    expect(screen.queryByText("サブタスク1")).not.toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "タスク「テストタスク」の内訳を開く",
+      }),
+    );
 
     expect(screen.getByText("サブタスク1")).toBeInTheDocument();
-    expect(screen.getByText(/サブチェック/)).toBeInTheDocument();
+    expect(screen.getByText("サブチェック")).toBeInTheDocument();
+    expect(screen.getByText("チェック項目A")).toBeInTheDocument();
+    expect(screen.getByText("チェック項目B")).toBeInTheDocument();
+    expect(onTaskClick).not.toHaveBeenCalled();
   });
 
-  it("タスク直下のチェックリストを表示する", () => {
-    const rows = structuredClone(sampleBoardRows);
-    rows[0].columns[0].tasks = [taskWithChecklists];
+  it("詳細未読み込みのタスクは件数だけを表示する", () => {
+    const summaryTask: Task = {
+      ...baseTask,
+      subtask_count: 2,
+      checklist_count: 4,
+      comment_count: 3,
+    };
+    renderListView({ rows: rowsWith(summaryTask) });
 
-    renderListView({
-      rows,
-      taskDueHighlights: new Map([
-        [taskWithChecklists.id, { status: "none", daysUntilDue: null }],
-      ]),
-    });
+    expect(screen.getByText("サブタスク 2")).toBeInTheDocument();
+    expect(screen.getByText("チェック 4")).toBeInTheDocument();
+    expect(screen.getByTitle("コメント")).toHaveTextContent("3");
+  });
 
-    expect(screen.getByText(/チェック項目A/)).toBeInTheDocument();
-    expect(screen.getByText(/チェック項目B/)).toBeInTheDocument();
+  it("子要素がないタスクには展開ボタンを出さない", () => {
+    renderListView();
+    expect(
+      screen.queryByRole("button", { name: /内訳を開く/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("期限切れラベルを表示する", () => {
     const overdueTask = { ...baseTask, due_date: "2026-05-21" };
-    const rows = structuredClone(sampleBoardRows);
-    rows[0].columns[0].tasks = [overdueTask];
-
     renderListView({
-      rows,
+      rows: rowsWith(overdueTask),
       taskDueHighlights: new Map([
         [overdueTask.id, { status: "overdue", daysUntilDue: -2 }],
       ]),

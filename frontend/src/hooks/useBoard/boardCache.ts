@@ -2,20 +2,50 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { SetStateAction } from "react";
 import type { PositionUpdate } from "@kando/types";
 import type { Row } from "../../types";
+import type { BoardSearchResult } from "../../api/board";
 import { queryKeys } from "../../api/queryKeys";
+
+/**
+ * 中身を取り直す必要がある行の状態。
+ * - `unloaded`: 目次だけで中身を取得していない (表示は読み込み中の枠)
+ * - `stale`: 取得済みだが、ほかのブラウザで変更された可能性がある (表示は手元の内容のまま)
+ */
+export type RowLoadState = "unloaded" | "stale";
+
+/** 行の目次にある件数。未取得の行の集計に使う。 */
+export type RowCounts = { column_count: number; task_count: number };
 
 /** React Query キャッシュに保持するボードデータ。 */
 export type BoardCache = {
+  /** 全行 (目次の並び順)。未取得の行はカラムが空 */
   rows: Row[];
-  hasMore: boolean;
-  /** サーバーから取得済みの行数。次ページの offset に使う(行追加・削除では変えない) */
-  offset: number;
-  /** ローカルで追加し、まだ `offset` に数えていない行の id */
-  localRowIds: number[];
+  /** 行 ID → 取り直しが必要な状態。載っていない行は最新とみなす */
+  pending: Record<number, RowLoadState>;
+  /** 行 ID → 目次の件数 */
+  counts: Record<number, RowCounts>;
 };
 
 /**
- * ローカルで作成した行をキャッシュ末尾へ追加する。`offset` は変えない。
+ * 状態を除いた `pending` を返す。
+ * @param pending - 元の状態
+ * @param rowIds - 除く行 ID
+ * @returns 新しい状態。除くものが無ければ同一参照
+ */
+export function withoutPending(
+  pending: Record<number, RowLoadState>,
+  rowIds: Iterable<number>,
+): Record<number, RowLoadState> {
+  let next: Record<number, RowLoadState> | null = null;
+  for (const id of rowIds) {
+    if (!(id in pending)) continue;
+    next ??= { ...pending };
+    delete next[id];
+  }
+  return next ?? pending;
+}
+
+/**
+ * ローカルで作成した行をキャッシュ末尾へ追加する。中身は作成時の応答で最新のため取り直さない。
  * @param queryClient - React Query クライアント
  * @param row - 追加する行
  */
@@ -24,30 +54,25 @@ export function addLocalBoardRow(queryClient: QueryClient, row: Row): void {
     old
       ? {
           ...old,
-          rows: [...old.rows, row],
-          localRowIds: [...old.localRowIds, row.id],
+          rows: [...old.rows.filter((r) => r.id !== row.id), row],
+          pending: withoutPending(old.pending, [row.id]),
         }
       : old,
   );
 }
 
 /**
- * 行をキャッシュから削除する。サーバー取得済みの行なら `offset` を 1 減らす。
+ * 行をキャッシュから削除する。
  * @param queryClient - React Query クライアント
  * @param rowId - 削除する行 ID
  */
 export function removeBoardRow(queryClient: QueryClient, rowId: number): void {
   queryClient.setQueryData<BoardCache>(queryKeys.board.list(), (old) => {
     if (!old) return old;
-    const isLocal = old.localRowIds.includes(rowId);
-    const existed = old.rows.some((r) => r.id === rowId);
     return {
       ...old,
       rows: old.rows.filter((r) => r.id !== rowId),
-      localRowIds: isLocal
-        ? old.localRowIds.filter((id) => id !== rowId)
-        : old.localRowIds,
-      offset: existed && !isLocal ? old.offset - 1 : old.offset,
+      pending: withoutPending(old.pending, [rowId]),
     };
   });
 }
@@ -68,7 +93,7 @@ export function updateBoardRows(
 }
 
 /**
- * 検索結果キャッシュ(全クエリ分)の行配列を更新する。
+ * 検索結果キャッシュ(全クエリ分)の行配列を更新する。`truncated` は変えない。
  * 検索中の編集・削除を結果表示へ反映し、古い revision での再保存(409)を防ぐ。
  * @param queryClient - React Query クライアント
  * @param updater - 行配列を変換する関数
@@ -77,9 +102,9 @@ export function updateSearchRows(
   queryClient: QueryClient,
   updater: (rows: Row[]) => Row[],
 ): void {
-  queryClient.setQueriesData<Row[]>(
+  queryClient.setQueriesData<BoardSearchResult>(
     { queryKey: queryKeys.board.searchAll() },
-    (old) => (old ? updater(old) : old),
+    (old) => (old ? { ...old, rows: updater(old.rows) } : old),
   );
 }
 
@@ -147,37 +172,4 @@ export function createBoardRowsSetter(
       typeof action === "function" ? action(rows) : action,
     );
   };
-}
-
-/**
- * 追加ページをボードキャッシュにマージする。
- * @param queryClient - React Query クライアント
- * @param moreRows - 追加する行配列
- * @param pageSize - 1ページあたりの行数(`hasMore` 判定に使用)
- */
-export function appendBoardRows(
-  queryClient: QueryClient,
-  moreRows: Row[],
-  pageSize: number,
-): void {
-  queryClient.setQueryData<BoardCache>(queryKeys.board.list(), (old) => {
-    if (!old) {
-      return {
-        rows: moreRows,
-        hasMore: moreRows.length === pageSize,
-        offset: moreRows.length,
-        localRowIds: [],
-      };
-    }
-    // ローカルで追加済みの行がサーバーから再び返る場合があるため id で除外する。
-    // 返ってきた行は offset に数えるので、ローカル行の管理対象から外す
-    const knownIds = new Set(old.rows.map((r) => r.id));
-    const fetchedIds = new Set(moreRows.map((r) => r.id));
-    return {
-      rows: [...old.rows, ...moreRows.filter((r) => !knownIds.has(r.id))],
-      hasMore: moreRows.length === pageSize,
-      offset: old.offset + moreRows.length,
-      localRowIds: old.localRowIds.filter((id) => !fetchedIds.has(id)),
-    };
-  });
 }

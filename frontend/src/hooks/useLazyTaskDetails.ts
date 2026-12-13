@@ -2,7 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { fetchTask } from "../api/tasks";
 import { queryKeys } from "../api/queryKeys";
-import { useOperationError } from "../providers/useOperationError";
+import { useOperationError } from "../context/useOperationError";
 import type { Task } from "../types";
 import { taskNeedsDetailLoad } from "../utils/taskSummary";
 

@@ -5,7 +5,7 @@ import { useMemosQuery, useMemoMutations } from "../hooks/useMemos";
 import { createMemo, deleteMemo, fetchMemos, updateMemo } from "../api/memos";
 import { queryKeys } from "../api/queryKeys";
 import { createQueryWrapper } from "./testUtils";
-import { createQueryClient } from "../providers/queryClient";
+import { createQueryClient } from "../api/queryClient";
 import type { Memo, MemoSummary } from "@kando/types";
 
 vi.mock("../api/memos");
@@ -16,6 +16,9 @@ const sampleMemos: Memo[] = [
     user_id: 1,
     title: "メモA",
     content: "内容A",
+    revision: 1,
+    shared: false,
+    owner_username: "alice",
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
     tasks: [],
@@ -53,6 +56,9 @@ describe("useMemoMutations", () => {
       user_id: 1,
       title: "新規",
       content: "本文",
+      revision: 1,
+      shared: false,
+      owner_username: "alice",
       created_at: "2026-01-02T00:00:00.000Z",
       updated_at: "2026-01-02T00:00:00.000Z",
       tasks: [],
@@ -81,7 +87,7 @@ describe("useMemoMutations", () => {
     const { content: _content, ...createdSummary } = created;
     expect(
       queryClient.getQueryData<MemoSummary[]>(queryKeys.memos.list()),
-    ).toEqual([...sampleMemos, createdSummary]);
+    ).toEqual([createdSummary, ...sampleMemos]);
     expect(queryClient.getQueryData(queryKeys.memos.detail(2))).toEqual(
       created,
     );
@@ -106,13 +112,48 @@ describe("useMemoMutations", () => {
     await act(async () => {
       await mutations.current.update.mutateAsync({
         id: 1,
-        patch: { title: "更新後" },
+        patch: { title: "更新後", revision: 1 },
       });
     });
 
     expect(
       queryClient.getQueryData<Memo[]>(queryKeys.memos.list())?.[0].title,
     ).toBe("更新後");
+  });
+
+  it("更新成功時に更新したメモを一覧の先頭へ移す", async () => {
+    const other: Memo = { ...sampleMemos[0], id: 2, title: "メモB" };
+    vi.mocked(fetchMemos).mockResolvedValue([
+      structuredClone(other),
+      structuredClone(sampleMemos[0]),
+    ]);
+    const updated: Memo = { ...sampleMemos[0], title: "更新後" };
+    vi.mocked(updateMemo).mockResolvedValue(updated);
+
+    const wrapper = createQueryWrapper(queryClient);
+    renderHook(() => useMemosQuery(), { wrapper });
+    const { result: mutations } = renderHook(() => useMemoMutations(), {
+      wrapper,
+    });
+
+    await waitFor(() =>
+      expect(
+        queryClient.getQueryData<Memo[]>(queryKeys.memos.list()),
+      ).toBeDefined(),
+    );
+
+    await act(async () => {
+      await mutations.current.update.mutateAsync({
+        id: 1,
+        patch: { title: "更新後", revision: 1 },
+      });
+    });
+
+    expect(
+      queryClient
+        .getQueryData<Memo[]>(queryKeys.memos.list())
+        ?.map((m) => m.id),
+    ).toEqual([1, 2]);
   });
 
   it("削除成功時にキャッシュからメモを除去する", async () => {

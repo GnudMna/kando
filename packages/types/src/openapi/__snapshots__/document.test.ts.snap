@@ -2,7 +2,10 @@
 
 exports[`generateOpenApiDocument > スキーマ名一覧がスナップショットと一致する 1`] = `
 [
+  "AddRowMemberBody",
+  "AdminUser",
   "AuthStatusResponse",
+  "ChangePasswordBody",
   "ChecklistItem",
   "Column",
   "ColumnWithRebalance",
@@ -13,6 +16,8 @@ exports[`generateOpenApiDocument > スキーマ名一覧がスナップショッ
   "CreateSubtaskBody",
   "CreateTaskBody",
   "CreateTaskCommentBody",
+  "CreateUserBody",
+  "CurrentUser",
   "DbChecklistItem",
   "DbSubtask",
   "DbTaskComment",
@@ -29,7 +34,10 @@ exports[`generateOpenApiDocument > スキーマ名一覧がスナップショッ
   "OkResponse",
   "PositionUpdate",
   "RegisterBody",
+  "ResetPasswordBody",
   "Row",
+  "RowMembers",
+  "RowSummary",
   "Subtask",
   "SuccessResponse",
   "Task",
@@ -39,9 +47,12 @@ exports[`generateOpenApiDocument > スキーマ名一覧がスナップショッ
   "UpdateChecklistItemBody",
   "UpdateColumnTitleBody",
   "UpdateMemoBody",
+  "UpdateMemoSharedBody",
   "UpdateRowTitleBody",
   "UpdateSubtaskBody",
   "UpdateTaskBody",
   "UpdateTaskCommentBody",
+  "UpdateUserAdminBody",
+  "UserRef",
 ]
 `;

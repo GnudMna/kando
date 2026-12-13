@@ -1,9 +1,15 @@
-import { useId } from "react";
+import { useEffect, useId } from "react";
 import { createPortal } from "react-dom";
 
 /** `ConfirmDialog` コンポーネントの props。 */
 interface Props {
   message: string;
+  /** 見出し。省略時は「削除の確認」 */
+  title?: string;
+  /** 確定ボタンの文言。省略時は「削除する」 */
+  confirmLabel?: string;
+  /** キャンセルボタンの文言。省略時は「キャンセル」 */
+  cancelLabel?: string;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -12,14 +18,35 @@ interface Props {
  * 削除確認ダイアログコンポーネント。
  * React Portal を使って document.body 直下にレンダリングする。
  * オーバーレイクリックでキャンセルできる。
+ * Escape キーでキャンセルできる。
  * @param message - 確認メッセージ
+ * @param title - 見出し
+ * @param confirmLabel - 確定ボタンの文言
+ * @param cancelLabel - キャンセルボタンの文言
  * @param onConfirm - 削除確定時のコールバック
  * @param onCancel - キャンセル時のコールバック
  * @returns 確認ダイアログの JSX 要素
  */
-export function ConfirmDialog({ message, onConfirm, onCancel }: Props) {
+export function ConfirmDialog({
+  message,
+  title = "削除の確認",
+  confirmLabel = "削除する",
+  cancelLabel = "キャンセル",
+  onConfirm,
+  onCancel,
+}: Props) {
   const titleId = useId();
   const descriptionId = useId();
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape" || e.isComposing) return;
+      e.preventDefault();
+      onCancel();
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [onCancel]);
 
   return createPortal(
     <div
@@ -37,7 +64,7 @@ export function ConfirmDialog({ message, onConfirm, onCancel }: Props) {
       >
         <div className="modal-body confirm-dialog-body">
           <h2 id={titleId} className="confirm-dialog-title">
-            削除の確認
+            {title}
           </h2>
           <p id={descriptionId} className="confirm-dialog-message">
             {message}
@@ -45,10 +72,10 @@ export function ConfirmDialog({ message, onConfirm, onCancel }: Props) {
         </div>
         <div className="modal-footer">
           <button type="button" className="btn" onClick={onCancel}>
-            キャンセル
+            {cancelLabel}
           </button>
           <button type="button" className="btn btn-danger" onClick={onConfirm}>
-            削除する
+            {confirmLabel}
           </button>
         </div>
       </div>

@@ -2,7 +2,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, waitFor } from "@testing-library/react";
 import { TaskCard } from "../components/TaskCard";
-import * as api from "../api/boardApi";
+import * as api from "../api";
 import type { Task } from "../types";
 import {
   baseTask,
@@ -12,7 +12,7 @@ import {
   taskWithSubtasks,
 } from "./testUtils";
 
-vi.mock("../api/boardApi");
+vi.mock("../api");
 
 describe("TaskCard", () => {
   const renderTaskCard = (
@@ -305,5 +305,119 @@ describe("TaskCard", () => {
     expect(updater(taskWithSubtasks).subtasks[0].checklists).toEqual([
       updatedItem,
     ]);
+  });
+
+  it("サブタスクの期限と、そのうち最も早い期限を期限切れとして表示すること", () => {
+    const { container } = render(
+      <TaskCard
+        {...createTaskCardProps({
+          task: {
+            ...taskWithSubtasks,
+            subtasks: [
+              { ...taskWithSubtasks.subtasks[0], due_date: "2000-01-02" },
+              {
+                ...taskWithSubtasks.subtasks[0],
+                id: 202,
+                content: "サブタスク2",
+                due_date: "2000-01-01",
+                checklists: [],
+              },
+            ],
+          },
+        })}
+      />,
+      { wrapper: createQueryWrapper() },
+    );
+
+    expect(screen.getByText("サブタスク 2000/01/01")).toBeInTheDocument();
+    expect(screen.getByText("2000/01/02")).toBeInTheDocument();
+    expect(
+      container.querySelectorAll(".subtask-due-date.task-due-date-overdue"),
+    ).toHaveLength(3);
+  });
+
+  it("タスクが完了済みならサブタスクの期限を強調しないこと", () => {
+    const { container } = render(
+      <TaskCard
+        {...createTaskCardProps({
+          task: {
+            ...taskWithSubtasks,
+            completed: true,
+            subtasks: [
+              { ...taskWithSubtasks.subtasks[0], due_date: "2000-01-01" },
+            ],
+          },
+        })}
+      />,
+      { wrapper: createQueryWrapper() },
+    );
+
+    expect(screen.getByText("サブタスク 2000/01/01")).toBeInTheDocument();
+    expect(
+      container.querySelector(".task-due-date-overdue"),
+    ).not.toBeInTheDocument();
+  });
+
+  it("サブタスクの完了ボタンで API を呼び、結果をマージして revision を取り直すこと", async () => {
+    const updated = {
+      id: 201,
+      task_id: 1,
+      content: "サブタスク1",
+      start_date: null,
+      due_date: null,
+      completed: true,
+    };
+    vi.mocked(api.updateSubtask).mockResolvedValue(updated);
+    const props = renderTaskCard({ task: taskWithSubtasks });
+
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "サブタスク「サブタスク1」を完了にする",
+      }),
+    );
+
+    await waitFor(() => {
+      expect(api.updateSubtask).toHaveBeenCalledWith(201, { completed: true });
+      expect(api.fetchTask).toHaveBeenCalledWith(taskWithSubtasks.id);
+    });
+    const updater = vi.mocked(props.onTaskPatched).mock.calls[0][1];
+    const patched = updater(taskWithSubtasks).subtasks[0];
+    expect(patched.completed).toBe(true);
+    // レスポンスに無いチェックリストは保持する
+    expect(patched.checklists).toEqual(taskWithSubtasks.subtasks[0].checklists);
+  });
+
+  it("完了済みサブタスクは取り消し線で表示し、期限を強調しないこと", () => {
+    const { container } = render(
+      <TaskCard
+        {...createTaskCardProps({
+          task: {
+            ...taskWithSubtasks,
+            subtasks: [
+              {
+                ...taskWithSubtasks.subtasks[0],
+                completed: true,
+                start_date: null,
+                due_date: "2000-01-01",
+              },
+            ],
+          },
+        })}
+      />,
+      { wrapper: createQueryWrapper() },
+    );
+
+    expect(screen.getByText("サブタスク1")).toHaveClass(
+      "subtask-title-completed",
+    );
+    expect(
+      screen.getByRole("button", {
+        name: "サブタスク「サブタスク1」を未完了にする",
+      }),
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/^サブタスク 2000/)).not.toBeInTheDocument();
+    expect(
+      container.querySelector(".task-due-date-overdue"),
+    ).not.toBeInTheDocument();
   });
 });

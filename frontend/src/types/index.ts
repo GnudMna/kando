@@ -15,6 +15,9 @@ import type {
 /** かんばんボードのドメインモデル型(`@kando/types` から再エクスポート)。 */
 export type { ChecklistItem, TaskComment, Subtask, Task, Column, Row };
 
+/** ボードの表示モード。 */
+export type ViewMode = "kanban" | "list" | "gantt";
+
 /**
  * DB 保存前の一時 ID を表すブランデッド型。
  * 通常の string と区別することで、一時 ID を実 DB ID として誤用するのを防ぐ。

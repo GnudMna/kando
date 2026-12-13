@@ -5,7 +5,7 @@ vi.hoisted(() => {
     process.env.DATABASE_URL ?? "postgres://test:test@localhost:5432/test_db";
 });
 
-import { pool, waitForDbWithRetry } from "../db.js";
+import { pool, waitForDbWithRetry } from "../src/db.js";
 
 describe("waitForDbWithRetry", () => {
   let querySpy: ReturnType<typeof vi.spyOn>;

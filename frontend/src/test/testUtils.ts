@@ -3,7 +3,7 @@ import { vi } from "vitest";
 import type { Mock } from "vitest";
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createQueryClient } from "../providers/queryClient";
+import { createQueryClient } from "../api/queryClient";
 import { AppNavigationProvider } from "../providers/AppNavigationProvider";
 import { OperationErrorProvider } from "../providers/OperationErrorProvider";
 import type { Row, Task } from "../types";
@@ -12,6 +12,7 @@ import type { Row, Task } from "../types";
 export type FetchResponse = {
   ok: boolean;
   status?: number;
+  headers?: Headers;
   json: () => Promise<unknown>;
 };
 
@@ -42,6 +43,7 @@ export const respondWithJson = <T>(
   fetchMock.mockResolvedValueOnce({
     ok: status >= 200 && status < 300,
     status,
+    headers: new Headers(),
     json: async () => body,
   });
 };
@@ -73,6 +75,7 @@ export interface TaskCardProps {
     status: "none" | "overdue" | "soon";
     daysUntilDue: number | null;
   };
+  dueSoonDays: number;
   onDeleteTask: (colId: number, taskId: number) => void;
   onCopyTask: (colId: number, taskId: number) => void;
   onTaskUpdated: (task: Task) => void;
@@ -85,6 +88,7 @@ export const baseTask: Task = {
   id: 1,
   column_id: 10,
   content: "テストタスク",
+  start_date: null,
   due_date: null,
   position: 1000,
   completed: false,
@@ -125,6 +129,9 @@ export const taskWithSubtasks: Task = {
       id: 201,
       task_id: 1,
       content: "サブタスク1",
+      start_date: null,
+      due_date: null,
+      completed: false,
       checklists: [
         {
           id: 301,
@@ -150,6 +157,7 @@ export const createTaskCardProps = (
   task: baseTask,
   columnId: 10,
   dueHighlight: { status: "none", daysUntilDue: null },
+  dueSoonDays: 3,
   onDeleteTask: vi.fn(),
   onCopyTask: vi.fn(),
   onTaskUpdated: vi.fn(),
@@ -168,11 +176,12 @@ export const createMockUseBoardReturn = (
 ) => ({
   rows: structuredClone(sampleBoardRows),
   isLoading: false,
-  isLoadingMore: false,
-  hasMore: false,
+  unloadedRowIds: new Set<number>(),
+  unloadedCounts: { columns: 0, tasks: 0 },
+  loadVisibleRows: vi.fn(),
+  lastAddedRowId: null,
   operationError: null,
   clearError: vi.fn(),
-  loadMoreRows: vi.fn().mockResolvedValue(undefined),
   addRow: vi.fn().mockResolvedValue(undefined),
   renameRow: vi.fn().mockResolvedValue(undefined),
   removeRow: vi.fn().mockResolvedValue(undefined),
@@ -195,6 +204,9 @@ export const sampleBoardRows: Row[] = [
     id: 1,
     title: "行1",
     position: 1000,
+    user_id: 1,
+    owner_username: "alice",
+    member_count: 0,
     columns: [
       {
         id: 10,
@@ -210,6 +222,9 @@ export const sampleBoardRows: Row[] = [
     id: 2,
     title: "行2",
     position: 2000,
+    user_id: 1,
+    owner_username: "alice",
+    member_count: 0,
     columns: [
       { id: 20, row_id: 2, title: "カラム3", position: 1000, tasks: [] },
     ],

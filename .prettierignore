@@ -1,0 +1,4 @@
+# 生成物・ロックファイル (.gitignore の内容は Prettier が自動で除外する)
+pnpm-lock.yaml
+packages/types/src/openapi/__snapshots__/
+e2e/.auth/

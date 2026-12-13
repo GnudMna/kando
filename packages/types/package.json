@@ -1,6 +1,6 @@
 {
   "name": "@kando/types",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "license": "MIT",
   "private": true,
   "type": "module",
@@ -8,16 +8,19 @@
   "exports": {
     ".": {
       "types": "./src/index.ts",
+      "development": "./src/index.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
     "./validation": {
       "types": "./src/validation/index.ts",
+      "development": "./src/validation/index.ts",
       "import": "./dist/validation/index.js",
       "default": "./dist/validation/index.js"
     },
     "./openapi": {
       "types": "./src/openapi/index.ts",
+      "development": "./src/openapi/index.ts",
       "import": "./dist/openapi/index.js",
       "default": "./dist/openapi/index.js"
     },
@@ -42,12 +45,12 @@
   "devDependencies": {
     "@asteasolutions/zod-to-openapi": "^9.1.0",
     "@eslint/js": "^10.0.1",
-    "@vitest/coverage-v8": "^5.1.0",
-    "eslint": "^10.15.0",
-    "globals": "^17.14.0",
-    "prettier": "^3.10.1",
-    "typescript": "^6.0.2",
-    "typescript-eslint": "^8.72.2",
-    "vitest": "^5.1.0"
+    "@vitest/coverage-v8": "^5.1.2",
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "prettier": "^3.10.2",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.75.0",
+    "vitest": "^5.1.2"
   }
 }

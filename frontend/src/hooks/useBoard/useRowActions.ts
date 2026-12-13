@@ -1,10 +1,11 @@
 import { useMutation } from "@tanstack/react-query";
-import { useCallback } from "react";
+import { useCallback, useState } from "react";
 import {
   createRowWithDefaultColumns,
   deleteRow,
   updateRow,
 } from "../../api/rows";
+import { queryKeys } from "../../api/queryKeys";
 import { POSITION_GAP } from "../../utils/constants";
 import { addLocalBoardRow, removeBoardRow } from "./boardCache";
 import type { BoardActionContext } from "./types";
@@ -18,12 +19,15 @@ import { useBoardMutationContext } from "./useBoardMutationContext";
 export function useRowActions({ rowsRef }: BoardActionContext) {
   const { queryClient, setBoardRows, onMutationError } =
     useBoardMutationContext();
+  // このタブで追加した行。表示をその行までスクロールするために使う (ほかのブラウザで増えた行ではスクロールしない)
+  const [lastAddedRowId, setLastAddedRowId] = useState<number | null>(null);
 
   const addRowMutation = useMutation({
     mutationFn: ({ title, position }: { title: string; position: number }) =>
       createRowWithDefaultColumns(title, position),
     onSuccess: (newRow) => {
       addLocalBoardRow(queryClient, newRow);
+      setLastAddedRowId(newRow.id);
     },
     onError: onMutationError("行の追加に失敗しました"),
   });
@@ -45,6 +49,8 @@ export function useRowActions({ rowsRef }: BoardActionContext) {
     mutationFn: (rowId: number) => deleteRow(rowId),
     onSuccess: (_result, rowId) => {
       removeBoardRow(queryClient, rowId);
+      // 行内のタスクも削除されるため、メモの「関連タスク」を再取得させる
+      void queryClient.invalidateQueries({ queryKey: queryKeys.memos.all });
     },
     onError: onMutationError("行の削除に失敗しました"),
   });
@@ -87,5 +93,5 @@ export function useRowActions({ rowsRef }: BoardActionContext) {
     [removeRowMutation],
   );
 
-  return { addRow, renameRow, removeRow };
+  return { addRow, renameRow, removeRow, lastAddedRowId };
 }

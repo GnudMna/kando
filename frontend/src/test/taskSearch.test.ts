@@ -13,6 +13,7 @@ const baseTask: Task = {
   id: 1,
   column_id: 10,
   content: "Prepare API docs",
+  start_date: null,
   due_date: null,
   position: 1000,
   completed: false,
@@ -22,6 +23,9 @@ const baseTask: Task = {
       id: 101,
       task_id: 1,
       content: "Review with team",
+      start_date: null,
+      due_date: null,
+      completed: false,
       checklists: [
         {
           id: 201,
@@ -60,6 +64,7 @@ const secondTask: Task = {
   id: 2,
   column_id: 11,
   content: "Fix login bug",
+  start_date: null,
   due_date: "2026-04-30",
   position: 1000,
   completed: false,
@@ -75,6 +80,9 @@ const rows: Row[] = [
     id: 1,
     title: "Project A",
     position: 1000,
+    user_id: 1,
+    owner_username: "alice",
+    member_count: 0,
     columns: [
       {
         id: 10,
@@ -96,6 +104,9 @@ const rows: Row[] = [
     id: 2,
     title: "Project B",
     position: 2000,
+    user_id: 1,
+    owner_username: "alice",
+    member_count: 0,
     columns: [
       {
         id: 20,
@@ -107,6 +118,7 @@ const rows: Row[] = [
             id: 3,
             column_id: 20,
             content: "Write onboarding guide",
+            start_date: null,
             due_date: null,
             position: 1000,
             completed: false,

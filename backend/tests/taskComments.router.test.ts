@@ -1,9 +1,9 @@
 import express from "express";
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import taskCommentsRouter from "../routes/taskComments.js";
-import { errorHandler } from "../middleware/errorHandler.js";
-import { pool } from "../db.js";
+import taskCommentsRouter from "../src/routes/taskComments.js";
+import { errorHandler } from "../src/middleware/errorHandler.js";
+import { pool } from "../src/db.js";
 import {
   BUMP_REVISION_SQL,
   issuedStatements,
@@ -11,7 +11,7 @@ import {
   transactionControls,
 } from "./helpers/transactionClient.js";
 
-vi.mock("../db.js", () => ({
+vi.mock("../src/db.js", () => ({
   pool: {
     query: vi.fn(),
     connect: vi.fn(),
@@ -94,7 +94,9 @@ describe("task-comments router", () => {
 
     const statements = issuedStatements(client);
     expect(statements[0][0]).toContain("FOR UPDATE");
-    expect(statements[0][0]).toContain("r.user_id = $2");
+    expect(statements[0][0]).toContain(
+      "r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)",
+    );
     expect(statements[0][1]).toEqual([10, 99]);
     expect(statements[1]).toEqual([
       "SELECT COALESCE(MAX(position), 0) + 1000 AS next_position FROM task_comments WHERE task_id = $1",
@@ -105,6 +107,41 @@ describe("task-comments router", () => {
     expect(statements[3]).toEqual([BUMP_REVISION_SQL, [10]]);
     expect(transactionControls(client)).toEqual(["BEGIN", "COMMIT"]);
     expect(client.release).toHaveBeenCalledTimes(1);
+  });
+
+  it("POST /api/task-comments は本文の前後の空白を除いて保存する", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FOR UPDATE")) return { rows: [{ id: 10 }] };
+      if (sql.includes("MAX(position)")) {
+        return { rows: [{ next_position: 1000 }] };
+      }
+      if (sql.includes("INSERT INTO task_comments")) {
+        return { rows: [{ id: 1, task_id: 10, content: "本文" }] };
+      }
+    });
+
+    const res = await request(createApp())
+      .post("/api/task-comments")
+      .send({ task_id: 10, content: "  本文\n" });
+
+    expect(res.status).toBe(200);
+    expect(issuedStatements(client)[2][1]).toEqual([10, "本文", 1000]);
+  });
+
+  it("PUT /api/task-comments/:id は本文の前後の空白を除いて更新する", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FOR UPDATE OF t")) return { rows: [{ id: 10 }] };
+      if (sql.includes("UPDATE task_comments SET")) {
+        return { rows: [{ id: 3, task_id: 10, content: "本文" }] };
+      }
+    });
+
+    const res = await request(createApp())
+      .put("/api/task-comments/3")
+      .send({ content: "  本文  " });
+
+    expect(res.status).toBe(200);
+    expect(issuedStatements(client)[1][1]).toEqual(["本文", 3, 99]);
   });
 
   it("PUT /api/task-comments/:id は更新対象が存在しない場合 404 で revision を進めない", async () => {
@@ -221,7 +258,9 @@ describe("task-comments router", () => {
     expect(statements[1][0]).toContain(
       "DELETE FROM task_comments WHERE id = $1",
     );
-    expect(statements[1][0]).toContain("r.user_id = $2");
+    expect(statements[1][0]).toContain(
+      "r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)",
+    );
     expect(statements[1][1]).toEqual([3, 99]);
     expect(statements[2]).toEqual([BUMP_REVISION_SQL, [10]]);
     expect(transactionControls(client)).toEqual(["BEGIN", "COMMIT"]);

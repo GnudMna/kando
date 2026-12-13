@@ -1,6 +1,13 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
-import { Plus, Trash2, X, FileText } from "lucide-react";
-import { updateMemo, type MemoSummary } from "../api/memos";
+import { Plus, Trash2, X, FileText, Users } from "lucide-react";
+import { fetchMemo, updateMemo, type MemoSummary } from "../api/memos";
+import { ApiError } from "../api/client";
+import { queryKeys } from "../api/queryKeys";
+import { useQueryClient } from "@tanstack/react-query";
+import {
+  MAX_MEMO_CONTENT_LENGTH,
+  MAX_MEMO_TITLE_LENGTH,
+} from "@kando/types/validation";
 import {
   useMemoDetailQuery,
   useMemoMutations,
@@ -8,7 +15,9 @@ import {
 } from "../hooks/useMemos";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { useDraggable } from "../hooks/useDraggable";
-import { useAppNavigation } from "../providers/useAppNavigation";
+import { useAppNavigation } from "../context/useAppNavigation";
+import { useCurrentUser } from "../context/useCurrentUser";
+import { isOwnedBy } from "../utils/ownership";
 
 const memoDateFormatter = new Intl.DateTimeFormat("ja-JP", {
   month: "short",
@@ -54,15 +63,64 @@ function resolveInitialTarget(
   return memos[0];
 }
 
+/** `MemoShareControl` コンポーネントの props。 */
+interface MemoShareControlProps {
+  memo: MemoSummary;
+  isOwner: boolean;
+  pending: boolean;
+  onChange: (shared: boolean) => void;
+}
+
+/**
+ * メモの共有設定。作成者には切り替えを、共有されたメモでは作成者名を表示する。
+ * @param props - `MemoShareControlProps`(同ファイル interface を参照)
+ * @returns 共有設定の JSX 要素
+ */
+function MemoShareControl({
+  memo,
+  isOwner,
+  pending,
+  onChange,
+}: MemoShareControlProps) {
+  if (!isOwner) {
+    return (
+      <p className="memo-share-note">
+        <Users size={12} aria-hidden="true" />
+        {memo.owner_username}{" "}
+        さんが共有したメモです。編集できますが、削除と関連タスクの変更は作成者だけが行えます。
+      </p>
+    );
+  }
+  return (
+    <label className="memo-share-toggle">
+      <input
+        type="checkbox"
+        checked={memo.shared}
+        disabled={pending}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      <span>
+        共有する
+        <span className="memo-share-hint">
+          関連タスクの行のメンバーも閲覧・編集できます
+        </span>
+      </span>
+    </label>
+  );
+}
+
 /**
  * メモ帳パネル。
- * メモの一覧・作成・編集・削除・自動保存を提供する。
+ * メモの一覧・作成・編集・削除・自動保存と共有設定を提供する。
+ * ほかのユーザーから共有されたメモは編集できるが、削除と共有設定の変更は作成者だけが行える。
  * @param onClose - パネルを閉じるコールバック
  * @returns メモ帳パネルの JSX 要素
  */
 export function MemoPanel({ onClose }: MemoPanelProps) {
   const { data: memos = [], isLoading, error: queryError } = useMemosQuery();
-  const { create, update, remove } = useMemoMutations();
+  const queryClient = useQueryClient();
+  const { create, update, remove, setShared } = useMemoMutations();
+  const me = useCurrentUser();
   const { activeMemoId, openTask, registerSelectMemoHandler } =
     useAppNavigation();
   const updateMutationRef = useRef(update);
@@ -80,9 +138,7 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
     [memos, activeMemoId],
   );
 
-  const [selectedOverride, setSelectedOverride] = useState<number | null>(
-    null,
-  );
+  const [selectedOverride, setSelectedOverride] = useState<number | null>(null);
   const [userDraft, setUserDraft] = useState<MemoDraft | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MemoSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -104,12 +160,22 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
 
   const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const savedRef = useRef<{ title: string; content: string } | null>(null);
+  // 編集内容の土台にしたメモごとの revision。保存成功で更新し、競合しても古いまま残して上書きを防ぐ
+  const revisionRef = useRef(new Map<number, number>());
   const selectedIdRef = useRef<number | null>(null);
   const draftRef = useRef({ title: "", content: "" });
   // 保存リクエストを直列化するためのチェーン(古いリクエストが後着して上書きするのを防ぐ)
   const saveChainRef = useRef<Promise<void>>(Promise.resolve());
   const pendingSavesRef = useRef(0);
+  // メモごとの未完了の保存数。離脱時の送信で、先に通る保存分だけ revision を進めるために使う
+  const pendingByMemoRef = useRef(new Map<number, number>());
   const saveErrorRef = useRef(saveError);
+  // pagehide で送信した内容。bfcache から復元されたとき、サーバーの内容と照合して revision を合わせる
+  const leaveSentRef = useRef<{
+    memoId: number;
+    title: string;
+    content: string;
+  } | null>(null);
 
   const selectedMemo = selectedSummary;
   const memosRef = useRef(memos);
@@ -140,9 +206,36 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
   }, [editTitle, editContent]);
 
   useEffect(() => {
-    if (selectedId === null || !ready || savedRef.current !== null) return;
-    savedRef.current = { title: editTitle, content: editContent };
-  }, [selectedId, ready, editTitle, editContent]);
+    if (selectedId === null || !selectedDetail) return;
+    // 初回、または未編集のまま詳細が更新されたときだけ、保存済み状態と revision を詳細に合わせる。
+    // 編集中(draft あり)は土台の revision を保ち、先に入った他の変更を上書きさせない
+    const known = revisionRef.current.get(selectedId);
+    // 自分の保存より前の内容が遅れて届いた場合に戻さないよう、revision が進んだときだけ反映する
+    if (known !== undefined && selectedDetail.revision > known) {
+      // 入力をすべて保存し終えたあとに他のブラウザで更新された場合は、入力内容を捨てて最新を表示する
+      const saved = savedRef.current;
+      const settled =
+        draft !== null &&
+        saved !== null &&
+        draft.title === saved.title &&
+        draft.content === saved.content &&
+        (pendingByMemoRef.current.get(selectedId) ?? 0) === 0;
+      if (settled) {
+        setUserDraft(null);
+        return;
+      }
+    }
+    if (
+      savedRef.current === null ||
+      (draft === null && known !== selectedDetail.revision)
+    ) {
+      savedRef.current = {
+        title: selectedDetail.title,
+        content: selectedDetail.content,
+      };
+      revisionRef.current.set(selectedId, selectedDetail.revision);
+    }
+  }, [selectedId, selectedDetail, draft]);
 
   /** 別メモへ選択を切り替える。保存済み状態は本文の取得完了後に確定する。 */
   const switchTo = useCallback((id: number | null) => {
@@ -162,13 +255,22 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
   const persist = useCallback(
     (memoId: number, title: string, content: string): Promise<void> => {
       pendingSavesRef.current += 1;
+      pendingByMemoRef.current.set(
+        memoId,
+        (pendingByMemoRef.current.get(memoId) ?? 0) + 1,
+      );
       setSaving(true);
       const run = async () => {
         try {
-          await updateMutationRef.current.mutateAsync({
+          const revision = revisionRef.current.get(memoId);
+          if (revision === undefined) {
+            throw new Error("メモの読み込みが完了していません");
+          }
+          const saved = await updateMutationRef.current.mutateAsync({
             id: memoId,
-            patch: { title, content },
+            patch: { title, content, revision },
           });
+          revisionRef.current.set(memoId, saved.revision);
           // 保存中に別メモへ切り替わっていた場合、現在のメモの保存済み状態を壊さない
           if (selectedIdRef.current === memoId) {
             savedRef.current = { title, content };
@@ -178,13 +280,29 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
           const label =
             memosRef.current.find((m) => m.id === memoId)?.title.trim() ||
             "無題のメモ";
+          const conflict = err instanceof ApiError && err.status === 409;
+          if (conflict) {
+            // 最新の内容を取り直す。入力中の内容と revision はそのまま残し、上書き保存はしない
+            void queryClient.invalidateQueries({
+              queryKey: queryKeys.memos.detail(memoId),
+            });
+            void queryClient.invalidateQueries({
+              queryKey: queryKeys.memos.list(),
+            });
+          }
           const reason = err instanceof Error ? err.message : "不明なエラー";
           setSaveError({
             memoId,
-            message: `「${label}」の保存に失敗しました(${reason})。内容は保存されていません`,
+            message: conflict
+              ? `「${label}」は他の場所で先に更新されたため保存していません。別のメモを選んでから開き直すと最新の内容を読み込みます(この入力は破棄されます)`
+              : `「${label}」の保存に失敗しました(${reason})。内容は保存されていません`,
           });
         } finally {
           pendingSavesRef.current -= 1;
+          pendingByMemoRef.current.set(
+            memoId,
+            (pendingByMemoRef.current.get(memoId) ?? 1) - 1,
+          );
           if (pendingSavesRef.current === 0) setSaving(false);
         }
       };
@@ -192,7 +310,7 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
       saveChainRef.current = next;
       return next;
     },
-    [],
+    [queryClient],
   );
 
   const handleSelect = useCallback(
@@ -309,8 +427,8 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
   }, [flushPendingSave]);
 
   useEffect(() => {
-    // タブを閉じる/リロードする際、デバウンス待ちや保存失敗中の入力を keepalive で送り直す
-    const handlePageLeave = (e: BeforeUnloadEvent | PageTransitionEvent) => {
+    // 未保存の入力があるかと、keepalive(上限 64KB)で送れる大きさかを判定する
+    const readLeaveState = () => {
       const memoId = selectedIdRef.current;
       const { title, content } = draftRef.current;
       const saved = savedRef.current;
@@ -318,33 +436,84 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
         memoId !== null &&
         saved !== null &&
         (saved.title !== title || saved.content !== content);
-      // keepalive は 64KB 上限のため、超える場合は送信できない
+      // 送信中・待機中の保存が成功すると revision がその数だけ進むため、先回りして加える。
+      // 加えないと、先の保存が通ったあとに届いた送信が 409 になり、最後の編集が失われる。
+      // 先の保存が失敗した場合や、送信が追い越した場合は 409 になりうる(上書きはしない)
+      const baseRevision =
+        memoId !== null ? revisionRef.current.get(memoId) : undefined;
+      const revision =
+        memoId !== null && baseRevision !== undefined
+          ? baseRevision + (pendingByMemoRef.current.get(memoId) ?? 0)
+          : undefined;
       const keepaliveSendable =
         dirty &&
-        textEncoder.encode(JSON.stringify({ title, content })).length <=
-          KEEPALIVE_MAX_BYTES;
-      if (dirty && keepaliveSendable) {
-        void updateMemo(memoId, { title, content }, { keepalive: true }).catch(
-          () => {},
-        );
-      }
-      // 保存失敗が通知済み、または keepalive で送れない大きさの場合は、
-      // 離脱前にブラウザの確認ダイアログで警告する
-      if (
-        e.type === "beforeunload" &&
-        dirty &&
-        (saveErrorRef.current || !keepaliveSendable)
-      ) {
+        revision !== undefined &&
+        textEncoder.encode(JSON.stringify({ title, content, revision }))
+          .length <= KEEPALIVE_MAX_BYTES;
+      return { memoId, title, content, revision, dirty, keepaliveSendable };
+    };
+    // 保存失敗が通知済み、または keepalive で送れない大きさの場合は、
+    // 離脱前にブラウザの確認ダイアログで警告する
+    const handleBeforeUnload = (e: BeforeUnloadEvent) => {
+      const { dirty, keepaliveSendable } = readLeaveState();
+      if (dirty && (saveErrorRef.current || !keepaliveSendable)) {
         e.preventDefault();
       }
     };
-    window.addEventListener("beforeunload", handlePageLeave);
-    window.addEventListener("pagehide", handlePageLeave);
-    return () => {
-      window.removeEventListener("beforeunload", handlePageLeave);
-      window.removeEventListener("pagehide", handlePageLeave);
+    // 離脱が確定した pagehide で、デバウンス待ちや保存失敗中の入力を keepalive で一度だけ送り直す。
+    // beforeunload は確認ダイアログでキャンセルされうるため、送信には使わない
+    const handlePageHide = () => {
+      const { memoId, title, content, revision, dirty, keepaliveSendable } =
+        readLeaveState();
+      if (
+        memoId !== null &&
+        revision !== undefined &&
+        dirty &&
+        keepaliveSendable
+      ) {
+        leaveSentRef.current = { memoId, title, content };
+        void updateMemo(
+          memoId,
+          { title, content, revision },
+          { keepalive: true },
+        ).catch(() => {});
+      }
     };
-  }, []);
+    // bfcache から復元されたとき、pagehide の送信でサーバー側の revision が進んでいても
+    // 手元の revisionRef は古いままなので、詳細を取り直して合わせる。
+    // サーバーの内容が pagehide で送った内容と一致するときだけ合わせる(他の場所の更新は 409 で検知させる)。
+    // 復元後の入力は savedRef との差分として、通常どおり次の保存で送られる
+    const handlePageShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      const sent = leaveSentRef.current;
+      leaveSentRef.current = null;
+      if (sent === null) return;
+      void fetchMemo(sent.memoId)
+        .then((memo) => {
+          queryClient.setQueryData(queryKeys.memos.detail(sent.memoId), memo);
+          if (memo.title !== sent.title || memo.content !== sent.content) {
+            return;
+          }
+          revisionRef.current.set(sent.memoId, memo.revision);
+          if (selectedIdRef.current === sent.memoId) {
+            savedRef.current = { title: sent.title, content: sent.content };
+          }
+        })
+        .catch(() => {
+          setError(
+            "ページの復元後にメモの最新の内容を取得できませんでした。保存できない場合は、ページを再読み込みしてください",
+          );
+        });
+    };
+    window.addEventListener("beforeunload", handleBeforeUnload);
+    window.addEventListener("pagehide", handlePageHide);
+    window.addEventListener("pageshow", handlePageShow);
+    return () => {
+      window.removeEventListener("beforeunload", handleBeforeUnload);
+      window.removeEventListener("pagehide", handlePageHide);
+      window.removeEventListener("pageshow", handlePageShow);
+    };
+  }, [queryClient]);
 
   useEffect(() => {
     memosRef.current = memos;
@@ -435,7 +604,11 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
               className={`memo-list-item${selectedId === memo.id ? " memo-list-item--active" : ""}`}
               role="listitem"
               onClick={() => handleSelect(memo)}
-              onKeyDown={(e) => e.key === "Enter" && handleSelect(memo)}
+              onKeyDown={(e) => {
+                if (e.target === e.currentTarget && e.key === "Enter") {
+                  handleSelect(memo);
+                }
+              }}
               tabIndex={0}
               aria-current={selectedId === memo.id ? "true" : undefined}
             >
@@ -444,6 +617,22 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
               </div>
               <div className="memo-list-item-meta">
                 {formatDate(memo.updated_at)}
+                {!isOwnedBy(memo.user_id, me) ? (
+                  <span
+                    className="memo-shared-badge"
+                    title={`${memo.owner_username} さんから共有`}
+                  >
+                    <Users size={10} aria-hidden="true" />
+                    {memo.owner_username}
+                  </span>
+                ) : (
+                  memo.shared && (
+                    <span className="memo-shared-badge" title="共有中">
+                      <Users size={10} aria-hidden="true" />
+                      共有中
+                    </span>
+                  )
+                )}
                 {memo.tasks.length > 0 && (
                   <span
                     className="memo-task-badge"
@@ -453,18 +642,20 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
                   </span>
                 )}
               </div>
-              <button
-                type="button"
-                className="memo-delete-btn"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  setDeleteTarget(memo);
-                }}
-                aria-label={`「${memo.title || "メモ"}」を削除`}
-                title="削除"
-              >
-                <Trash2 size={12} />
-              </button>
+              {isOwnedBy(memo.user_id, me) && (
+                <button
+                  type="button"
+                  className="memo-delete-btn"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setDeleteTarget(memo);
+                  }}
+                  aria-label={`「${memo.title || "メモ"}」を削除`}
+                  title="削除"
+                >
+                  <Trash2 size={12} />
+                </button>
+              )}
             </div>
           ))}
         </div>
@@ -483,7 +674,7 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
                 onChange={(e) => handleTitleChange(e.target.value)}
                 placeholder="タイトル"
                 aria-label="メモタイトル"
-                maxLength={255}
+                maxLength={MAX_MEMO_TITLE_LENGTH}
                 disabled={!ready}
               />
               <textarea
@@ -492,8 +683,30 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
                 onChange={(e) => handleContentChange(e.target.value)}
                 placeholder="メモを入力…"
                 aria-label="メモ内容"
+                maxLength={MAX_MEMO_CONTENT_LENGTH}
                 disabled={!ready}
               />
+              {selectedMemo && (
+                <MemoShareControl
+                  memo={selectedMemo}
+                  isOwner={isOwnedBy(selectedMemo.user_id, me)}
+                  pending={setShared.isPending}
+                  onChange={(shared) => {
+                    setError(null);
+                    setShared.mutate(
+                      { id: selectedMemo.id, shared },
+                      {
+                        onError: (err) =>
+                          setError(
+                            err instanceof Error
+                              ? err.message
+                              : "共有設定の変更に失敗しました",
+                          ),
+                      },
+                    );
+                  }}
+                />
+              )}
               {selectedMemo && selectedMemo.tasks.length > 0 && (
                 <div className="memo-linked-tasks">
                   <div className="memo-linked-tasks-label">関連タスク</div>

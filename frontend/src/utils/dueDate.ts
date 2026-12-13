@@ -86,12 +86,27 @@ export function normalizeDueDateValue(value: string | null): string | null {
   return toDateOnlyString(parts);
 }
 
+/** 期限間近の日数設定を保存する localStorage キー。 */
+export const DUE_SOON_DAYS_STORAGE_KEY = "kando-due-soon-days";
+export const DEFAULT_DUE_SOON_DAYS = 3;
+export const MAX_DUE_SOON_DAYS = 30;
+
+/**
+ * 期限間近の設定値を UI で扱う範囲へ正規化する。
+ * @param value - 入力値
+ * @returns 0 以上 MAX 以下の整数日
+ */
+export function normalizeDueSoonDays(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_DUE_SOON_DAYS;
+  return Math.max(0, Math.min(MAX_DUE_SOON_DAYS, Math.floor(value)));
+}
+
 /**
  * 設定値を 0 以上の整数日へ丸める。
  * @param value - 設定された日数
  * @returns 0 以上の整数日
  */
-function normalizeDueSoonDays(value: number): number {
+function clampDueSoonDays(value: number): number {
   if (!Number.isFinite(value)) return 0;
   return Math.max(0, Math.floor(value));
 }
@@ -134,7 +149,7 @@ export function getDueHighlight(
     return { status: "overdue", daysUntilDue };
   }
 
-  if (daysUntilDue <= normalizeDueSoonDays(dueSoonDays)) {
+  if (daysUntilDue <= clampDueSoonDays(dueSoonDays)) {
     return { status: "soon", daysUntilDue };
   }
 
@@ -189,4 +204,36 @@ export function formatDueDate(value: string): string {
   if (utcMs === null) return value;
 
   return dueDateFormatter.format(utcMs);
+}
+
+/**
+ * 開始日が期限日より後かを判定する。どちらかが未設定なら `false`。
+ * @param startDate - 開始日
+ * @param dueDate - 期限日
+ * @returns 開始日が期限日より後なら `true`
+ */
+export function isStartAfterDue(
+  startDate: string | null | undefined,
+  dueDate: string | null | undefined,
+): boolean {
+  const start = normalizeDueDateValue(startDate ?? null);
+  const due = normalizeDueDateValue(dueDate ?? null);
+  if (start === null || due === null) return false;
+  return start > due;
+}
+
+/**
+ * サブタスクの期限が親タスクの期限より後かを判定する。どちらかが未設定なら `false`。
+ * @param subtaskDueDate - サブタスクの期限日
+ * @param parentDueDate - 親タスクの期限日
+ * @returns 親タスクの期限より後なら `true`
+ */
+export function isDueDateAfterParent(
+  subtaskDueDate: string | null | undefined,
+  parentDueDate: string | null | undefined,
+): boolean {
+  const sub = normalizeDueDateValue(subtaskDueDate ?? null);
+  const parent = normalizeDueDateValue(parentDueDate ?? null);
+  if (sub === null || parent === null) return false;
+  return sub > parent;
 }

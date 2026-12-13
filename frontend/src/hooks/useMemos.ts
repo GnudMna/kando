@@ -5,6 +5,7 @@ import {
   fetchMemo,
   fetchMemos,
   linkMemoTask,
+  setMemoShared,
   unlinkMemoTask,
   updateMemo,
 } from "../api/memos";
@@ -48,8 +49,8 @@ function toSummary(memo: Memo): MemoSummary {
 }
 
 /**
- * メモの作成・更新・削除ミューテーション。
- * @returns `create` / `update` / `remove` ミューテーションとキャッシュ操作関数
+ * メモの作成・更新・削除・共有設定のミューテーション。
+ * @returns `create` / `update` / `remove` / `setShared` ミューテーションとキャッシュ操作関数
  */
 export function useMemoMutations() {
   const queryClient = useQueryClient();
@@ -57,9 +58,7 @@ export function useMemoMutations() {
   const invalidate = () =>
     queryClient.invalidateQueries({ queryKey: queryKeys.memos.list() });
 
-  const setMemosCache = (
-    updater: (memos: MemoSummary[]) => MemoSummary[],
-  ) => {
+  const setMemosCache = (updater: (memos: MemoSummary[]) => MemoSummary[]) => {
     queryClient.setQueryData<MemoSummary[]>(queryKeys.memos.list(), (old) =>
       updater(old ?? []),
     );
@@ -70,7 +69,8 @@ export function useMemoMutations() {
       createMemo(title, content),
     onSuccess: (memo) => {
       queryClient.setQueryData(queryKeys.memos.detail(memo.id), memo);
-      setMemosCache((memos) => [...memos, toSummary(memo)]);
+      // サーバーは更新日時の新しい順で返すため、再取得後と同じ先頭に置く
+      setMemosCache((memos) => [toSummary(memo), ...memos]);
     },
   });
 
@@ -80,13 +80,15 @@ export function useMemoMutations() {
       patch,
     }: {
       id: number;
-      patch: { title?: string; content?: string };
+      patch: { title?: string; content?: string; revision: number };
     }) => updateMemo(id, patch),
     onSuccess: (memo) => {
       queryClient.setQueryData(queryKeys.memos.detail(memo.id), memo);
-      setMemosCache((memos) =>
-        memos.map((m) => (m.id === memo.id ? toSummary(memo) : m)),
-      );
+      // 更新日時が新しくなるため、再取得後と同じ先頭へ移す
+      setMemosCache((memos) => [
+        toSummary(memo),
+        ...memos.filter((m) => m.id !== memo.id),
+      ]);
     },
   });
 
@@ -95,6 +97,22 @@ export function useMemoMutations() {
     onSuccess: (_result, id) => {
       queryClient.removeQueries({ queryKey: queryKeys.memos.detail(id) });
       setMemosCache((memos) => memos.filter((m) => m.id !== id));
+    },
+  });
+
+  const setShared = useMutation({
+    mutationFn: ({ id, shared }: { id: number; shared: boolean }) =>
+      setMemoShared(id, shared),
+    onSuccess: (memo) => {
+      // 共有設定は本文と revision を変えないため、表示中の下書きと競合しない
+      queryClient.setQueryData<Memo>(queryKeys.memos.detail(memo.id), (old) =>
+        old ? { ...old, shared: memo.shared } : memo,
+      );
+      setMemosCache((memos) =>
+        memos.map((m) =>
+          m.id === memo.id ? { ...m, shared: memo.shared } : m,
+        ),
+      );
     },
   });
 
@@ -120,5 +138,13 @@ export function useMemoMutations() {
     );
   };
 
-  return { create, update, remove, invalidate, setMemosCache, syncTaskLinks };
+  return {
+    create,
+    update,
+    remove,
+    setShared,
+    invalidate,
+    setMemosCache,
+    syncTaskLinks,
+  };
 }

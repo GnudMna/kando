@@ -1,6 +1,4 @@
-import type { ReactNode, RefObject } from "react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { useWindowVirtualizer } from "@tanstack/react-virtual";
+import { Fragment, type ReactNode, type RefObject } from "react";
 import {
   DragDropContext,
   Droppable,
@@ -10,15 +8,28 @@ import {
 } from "@hello-pangea/dnd";
 import type { DropResult, Sensor } from "@hello-pangea/dnd";
 import { useKanbanTouchSensor } from "../../hooks/useKanbanTouchSensor";
+import { useReportAllRows, useVirtualRows } from "../../hooks/useVirtualRows";
 import type { Row, Task } from "../../types";
 import type { DueHighlightResult } from "../../utils/dueDate";
 import { isE2eTestMode } from "../../utils/e2e";
 import { BoardColumn } from "./BoardColumn";
 import { BoardRowHeader } from "./BoardRowHeader";
+import { RowPlaceholder } from "./RowPlaceholder";
 import type { InlineEditState } from "./types";
+
+/** かんばんの行の高さの見積もり (px) */
+const KANBAN_ROW_ESTIMATE = 360;
+
+const NO_UNLOADED_ROWS: ReadonlySet<number> = new Set();
 
 interface KanbanRowsViewProps {
   rows: Row[];
+  /** 中身を取得していない行の ID。読み込み中の枠で表示する */
+  unloadedRowIds?: ReadonlySet<number>;
+  /** 表示範囲の行 ID を受け取る。中身の取得に使う */
+  onVisibleRowsChange?: (rowIds: number[]) => void;
+  /** この値が変わったら、その行までスクロールする */
+  scrollToRowId?: number | null;
   dragSurfaceRef: RefObject<HTMLDivElement | null>;
   onDragEnd: (result: DropResult) => Promise<void>;
   editingRow: InlineEditState | null;
@@ -170,6 +181,9 @@ function KanbanRowBlock({
  */
 export function KanbanRowsView({
   rows,
+  unloadedRowIds = NO_UNLOADED_ROWS,
+  onVisibleRowsChange,
+  scrollToRowId = null,
   dragSurfaceRef,
   onDragEnd,
   editingRow,
@@ -234,61 +248,79 @@ export function KanbanRowsView({
     </DragDropContext>
   );
 
+  const renderRow = (row: Row) =>
+    unloadedRowIds.has(row.id) ? (
+      <RowPlaceholder row={row} minHeight={KANBAN_ROW_ESTIMATE} />
+    ) : (
+      <KanbanRowBlock row={row} {...rowBlockProps} />
+    );
+
   if (isE2eTestMode) {
-    return dragContext(
-      <div className="kanban-rows">
-        {rows.map((row) => (
-          <KanbanRowBlock key={row.id} row={row} {...rowBlockProps} />
-        ))}
-      </div>,
+    return (
+      <AllKanbanRows
+        rows={rows}
+        renderRow={renderRow}
+        onVisibleRowsChange={onVisibleRowsChange}
+        dragContext={dragContext}
+      />
     );
   }
 
   return (
     <VirtualizedKanbanRows
       rows={rows}
-      rowBlockProps={rowBlockProps}
+      renderRow={renderRow}
+      onVisibleRowsChange={onVisibleRowsChange}
+      scrollToRowId={scrollToRowId}
       dragSurfaceRef={dragSurfaceRef}
       onDragEnd={onDragEnd}
     />
   );
 }
 
+/** 仮想化せずに全行を描画する (E2E 用)。 */
+function AllKanbanRows({
+  rows,
+  renderRow,
+  onVisibleRowsChange,
+  dragContext,
+}: {
+  rows: Row[];
+  renderRow: (row: Row) => ReactNode;
+  onVisibleRowsChange?: (rowIds: number[]) => void;
+  dragContext: (content: ReactNode) => ReactNode;
+}) {
+  useReportAllRows(rows, onVisibleRowsChange);
+  return dragContext(
+    <div className="kanban-rows">
+      {rows.map((row) => (
+        <Fragment key={row.id}>{renderRow(row)}</Fragment>
+      ))}
+    </div>,
+  );
+}
+
 function VirtualizedKanbanRows({
   rows,
-  rowBlockProps,
+  renderRow,
+  onVisibleRowsChange,
+  scrollToRowId,
   dragSurfaceRef,
   onDragEnd,
 }: {
   rows: Row[];
-  rowBlockProps: Omit<KanbanRowBlockProps, "row">;
+  renderRow: (row: Row) => ReactNode;
+  onVisibleRowsChange?: (rowIds: number[]) => void;
+  scrollToRowId: number | null;
   dragSurfaceRef: RefObject<HTMLDivElement | null>;
   onDragEnd: (result: DropResult) => Promise<void>;
 }) {
-  const listRef = useRef<HTMLDivElement>(null);
-  const [scrollMargin, setScrollMargin] = useState(0);
-
-  useLayoutEffect(() => {
-    if (listRef.current) {
-      setScrollMargin(listRef.current.offsetTop);
-    }
-  }, [rows.length]);
-
-  const virtualizer = useWindowVirtualizer({
-    count: rows.length,
-    estimateSize: () => 360,
-    overscan: 2,
-    scrollMargin,
-    measureElement: (element) => element.getBoundingClientRect().height,
+  const { listRef, virtualizer, scrollMargin } = useVirtualRows({
+    rows,
+    estimateSize: KANBAN_ROW_ESTIMATE,
+    onVisibleRowsChange,
+    scrollToRowId,
   });
-
-  const prevRowCountRef = useRef(rows.length);
-  useEffect(() => {
-    if (rows.length > prevRowCountRef.current) {
-      virtualizer.scrollToIndex(rows.length - 1, { align: "start" });
-    }
-    prevRowCountRef.current = rows.length;
-  }, [rows.length, virtualizer]);
 
   return (
     <DragDropContext
@@ -322,7 +354,7 @@ function VirtualizedKanbanRows({
                 transform: `translateY(${virtualRow.start - scrollMargin}px)`,
               }}
             >
-              <KanbanRowBlock row={row} {...rowBlockProps} />
+              {renderRow(row)}
             </div>
           );
         })}

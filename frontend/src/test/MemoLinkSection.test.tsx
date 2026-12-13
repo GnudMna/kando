@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoLinkSection } from "../components/taskEdit/MemoLinkSection";
-import type { Memo } from "../api/boardApi";
+import type { Memo } from "../api";
 import { createQueryWrapper } from "./testUtils";
 
 const sampleMemos: Memo[] = [
@@ -10,6 +10,9 @@ const sampleMemos: Memo[] = [
     user_id: 1,
     title: "メモA",
     content: "内容A",
+    revision: 1,
+    shared: false,
+    owner_username: "alice",
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
     tasks: [],
@@ -19,6 +22,9 @@ const sampleMemos: Memo[] = [
     user_id: 1,
     title: "メモB",
     content: "内容B",
+    revision: 1,
+    shared: false,
+    owner_username: "alice",
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
     tasks: [],

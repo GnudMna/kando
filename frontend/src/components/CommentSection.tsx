@@ -1,3 +1,4 @@
+import { MAX_COMMENT_CONTENT_LENGTH } from "@kando/types/validation";
 import { useState, useRef, useMemo, type ReactNode } from "react";
 import { Trash2, Plus, GripVertical } from "lucide-react";
 import type { LocalTaskComment, TempId } from "../types";
@@ -335,6 +336,7 @@ export function CommentSection({
                     className="task-content-input"
                     style={{ resize: "vertical" }}
                     rows={3}
+                    maxLength={MAX_COMMENT_CONTENT_LENGTH}
                     autoFocus
                     value={editingCommentContent}
                     onChange={(e) => setEditingCommentContent(e.target.value)}
@@ -343,6 +345,7 @@ export function CommentSection({
                         saveCommentEdit(comment.id);
                       }
                       if (e.key === "Escape") {
+                        e.preventDefault();
                         cancelCommentEdit();
                       }
                     }}
@@ -402,6 +405,7 @@ export function CommentSection({
           <textarea
             autoFocus
             rows={3}
+            maxLength={MAX_COMMENT_CONTENT_LENGTH}
             placeholder="コメントを入力..."
             className="task-content-input"
             style={{ resize: "vertical" }}
@@ -412,6 +416,7 @@ export function CommentSection({
                 addComment();
               }
               if (e.key === "Escape") {
+                e.preventDefault();
                 setAddingComment(false);
                 setNewCommentContent("");
               }

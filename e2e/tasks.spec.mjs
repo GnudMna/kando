@@ -64,12 +64,18 @@ test.describe("タスク編集", () => {
       .getByRole("button", { name: "追加", exact: true })
       .click();
 
-    await expect(page.getByRole("dialog", { name: "タスクを編集" }).getByText(checklistItem)).toBeVisible();
+    await expect(
+      page
+        .getByRole("dialog", { name: "タスクを編集" })
+        .getByText(checklistItem),
+    ).toBeVisible();
     await saveTaskModal(page);
 
     await openTaskEditModal(page, taskContent, rowTitle);
     await expect(
-      page.getByRole("dialog", { name: "タスクを編集" }).getByText(checklistItem),
+      page
+        .getByRole("dialog", { name: "タスクを編集" })
+        .getByText(checklistItem),
     ).toBeVisible();
   });
 });

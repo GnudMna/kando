@@ -1,16 +1,31 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  act,
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+} from "@testing-library/react";
 import { MemoPanel } from "../components/MemoPanel";
 import {
   createMemo,
   deleteMemo,
   fetchMemo,
   fetchMemos,
+  setMemoShared,
   updateMemo,
 } from "../api/memos";
+import { CurrentUserContext } from "../context/currentUserContext";
 import type { Memo } from "../api/memos";
-import { useAppNavigation } from "../providers/useAppNavigation";
+import {
+  MAX_MEMO_CONTENT_LENGTH,
+  MAX_MEMO_TITLE_LENGTH,
+} from "@kando/types/validation";
+import { useAppNavigation } from "../context/useAppNavigation";
+import { ApiError } from "../api/client";
 import { createQueryWrapper } from "./testUtils";
+import { createQueryClient } from "../api/queryClient";
+import { queryKeys } from "../api/queryKeys";
 
 vi.mock("../api/memos");
 vi.mock("../hooks/useDraggable", () => ({
@@ -28,6 +43,9 @@ const sampleMemos: Memo[] = [
     user_id: 1,
     title: "メモA",
     content: "内容A",
+    revision: 1,
+    shared: false,
+    owner_username: "alice",
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
     tasks: [],
@@ -37,6 +55,9 @@ const sampleMemos: Memo[] = [
     user_id: 1,
     title: "メモB",
     content: "内容B",
+    revision: 1,
+    shared: false,
+    owner_username: "alice",
     created_at: "2026-01-02T00:00:00.000Z",
     updated_at: "2026-01-02T00:00:00.000Z",
     tasks: [{ id: 10, content: "関連タスク" }],
@@ -112,6 +133,9 @@ describe("MemoPanel", () => {
       user_id: 1,
       title: "新しいメモ",
       content: "",
+      revision: 1,
+      shared: false,
+      owner_username: "alice",
       created_at: "2026-01-03T00:00:00.000Z",
       updated_at: "2026-01-03T00:00:00.000Z",
       tasks: [],
@@ -154,6 +178,21 @@ describe("MemoPanel", () => {
 
     expect(deleteMemo).not.toHaveBeenCalled();
     expect(screen.getByText("メモA")).toBeInTheDocument();
+  });
+
+  it("削除ボタンで Enter を押してもメモを選択しない", async () => {
+    renderMemoPanel();
+    await waitFor(() => screen.getByText("メモB"));
+    const item = screen.getByText("メモB").closest('[role="listitem"]')!;
+    expect(item).not.toHaveAttribute("aria-current");
+
+    fireEvent.keyDown(screen.getByRole("button", { name: "「メモB」を削除" }), {
+      key: "Enter",
+    });
+    expect(item).not.toHaveAttribute("aria-current");
+
+    fireEvent.keyDown(item, { key: "Enter" });
+    expect(item).toHaveAttribute("aria-current", "true");
   });
 
   it("メモ帳を閉じる", async () => {
@@ -203,6 +242,20 @@ describe("MemoPanel", () => {
     fireEvent.change(titleInput, { target: { value: "編集後" } });
 
     expect(titleInput).toHaveValue("編集後");
+  });
+
+  it("タイトルと本文の入力欄にサーバーと同じ文字数上限が付いている", async () => {
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    expect(screen.getByLabelText("メモタイトル")).toHaveAttribute(
+      "maxlength",
+      String(MAX_MEMO_TITLE_LENGTH),
+    );
+    expect(screen.getByLabelText("メモ内容")).toHaveAttribute(
+      "maxlength",
+      String(MAX_MEMO_CONTENT_LENGTH),
+    );
   });
 
   it("自動保存に失敗したらエラーを表示し、成功したら消える", async () => {
@@ -266,13 +319,14 @@ describe("MemoPanel", () => {
     await new Promise((r) => setTimeout(r, 1000));
     expect(updateMemo).toHaveBeenCalledTimes(1);
 
-    resolveFirst({ ...sampleMemos[0], content: "1回目" });
+    resolveFirst({ ...sampleMemos[0], content: "1回目", revision: 2 });
     await waitFor(() => expect(updateMemo).toHaveBeenCalledTimes(2), {
       timeout: 3000,
     });
     expect(vi.mocked(updateMemo).mock.calls[1][1]).toEqual({
       title: "メモA",
       content: "2回目",
+      revision: 2,
     });
   });
 
@@ -285,12 +339,160 @@ describe("MemoPanel", () => {
     fireEvent.change(screen.getByLabelText("メモ内容"), {
       target: { value: "離脱前の入力" },
     });
-    window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    const beforeUnload = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(beforeUnload);
+    window.dispatchEvent(new Event("pagehide"));
 
+    expect(updateMemo).toHaveBeenCalledTimes(1);
     expect(updateMemo).toHaveBeenCalledWith(
       1,
-      { title: "メモA", content: "離脱前の入力" },
+      { title: "メモA", content: "離脱前の入力", revision: 1 },
       { keepalive: true },
+    );
+    expect(beforeUnload.defaultPrevented).toBe(false);
+  });
+
+  it("キャッシュから復元されたら詳細を取り直し、離脱時に進んだ revision に合わせる", async () => {
+    vi.mocked(updateMemo).mockResolvedValue(sampleMemos[0]);
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "離脱前の入力" },
+    });
+    window.dispatchEvent(new Event("pagehide"));
+    // 離脱時の送信が通り、サーバー側の revision が進んだ状態
+    vi.mocked(fetchMemo).mockResolvedValue({
+      ...sampleMemos[0],
+      content: "離脱前の入力",
+      revision: 2,
+    });
+    vi.mocked(updateMemo).mockClear();
+    const restore = new Event("pageshow");
+    Object.defineProperty(restore, "persisted", { value: true });
+    window.dispatchEvent(restore);
+    await waitFor(() => expect(fetchMemo).toHaveBeenCalledTimes(2));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "復元後の入力" },
+    });
+    await waitFor(() => expect(updateMemo).toHaveBeenCalledTimes(1), {
+      timeout: 3000,
+    });
+    expect(updateMemo).toHaveBeenCalledWith(1, {
+      title: "メモA",
+      content: "復元後の入力",
+      revision: 2,
+    });
+  });
+
+  it("復元の取り直し完了前に入力しても、離脱時に進んだ revision に合わせる", async () => {
+    vi.mocked(updateMemo).mockResolvedValue(sampleMemos[0]);
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "離脱前の入力" },
+    });
+    window.dispatchEvent(new Event("pagehide"));
+    vi.mocked(fetchMemo).mockResolvedValue({
+      ...sampleMemos[0],
+      content: "離脱前の入力",
+      revision: 2,
+    });
+    vi.mocked(updateMemo).mockClear();
+    const restore = new Event("pageshow");
+    Object.defineProperty(restore, "persisted", { value: true });
+    window.dispatchEvent(restore);
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "復元直後の入力" },
+    });
+    await waitFor(() => expect(updateMemo).toHaveBeenCalledTimes(1), {
+      timeout: 3000,
+    });
+    expect(updateMemo).toHaveBeenCalledWith(1, {
+      title: "メモA",
+      content: "復元直後の入力",
+      revision: 2,
+    });
+  });
+
+  it("復元時にサーバーの内容が送信した内容と違えば revision を合わせず 409 の警告になる", async () => {
+    vi.mocked(updateMemo).mockResolvedValueOnce(sampleMemos[0]);
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "離脱前の入力" },
+    });
+    window.dispatchEvent(new Event("pagehide"));
+    vi.mocked(fetchMemo).mockResolvedValue({
+      ...sampleMemos[0],
+      content: "他の場所の内容",
+      revision: 3,
+    });
+    vi.mocked(updateMemo).mockClear();
+    vi.mocked(updateMemo).mockRejectedValue(
+      new ApiError("他の変更が先に保存されています", 409),
+    );
+    const restore = new Event("pageshow");
+    Object.defineProperty(restore, "persisted", { value: true });
+    window.dispatchEvent(restore);
+    await waitFor(() => expect(fetchMemo).toHaveBeenCalledTimes(2));
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "復元後の入力" },
+    });
+    await waitFor(
+      () =>
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "他の場所で先に更新された",
+        ),
+      { timeout: 3000 },
+    );
+    expect(vi.mocked(updateMemo).mock.calls[0][1]).toMatchObject({
+      revision: 1,
+    });
+  });
+
+  it("persisted が false の pageshow では取り直さない", async () => {
+    vi.mocked(updateMemo).mockResolvedValue(sampleMemos[0]);
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "離脱前の入力" },
+    });
+    window.dispatchEvent(new Event("pagehide"));
+    const show = new Event("pageshow");
+    Object.defineProperty(show, "persisted", { value: false });
+    window.dispatchEvent(show);
+
+    expect(fetchMemo).toHaveBeenCalledTimes(1);
+  });
+
+  it("復元時の取り直しに失敗したらエラーを表示する", async () => {
+    vi.mocked(updateMemo).mockResolvedValue(sampleMemos[0]);
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "離脱前の入力" },
+    });
+    window.dispatchEvent(new Event("pagehide"));
+    vi.mocked(fetchMemo).mockRejectedValue(new Error("通信エラー"));
+    const restore = new Event("pageshow");
+    Object.defineProperty(restore, "persisted", { value: true });
+    window.dispatchEvent(restore);
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "取得できませんでした",
+      ),
     );
   });
 
@@ -303,9 +505,126 @@ describe("MemoPanel", () => {
     });
     const event = new Event("beforeunload", { cancelable: true });
     window.dispatchEvent(event);
+    window.dispatchEvent(new Event("pagehide"));
 
     expect(updateMemo).not.toHaveBeenCalled();
     expect(event.defaultPrevented).toBe(true);
+  });
+
+  it("入力を保存し終えたあとにほかのブラウザで更新されたら、最新の内容を表示する", async () => {
+    const queryClient = createQueryClient();
+    vi.mocked(updateMemo).mockResolvedValue({
+      ...sampleMemos[0],
+      content: "自分の入力",
+      revision: 2,
+    });
+    render(<MemoPanel onClose={onClose} />, {
+      wrapper: createQueryWrapper(queryClient),
+    });
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "自分の入力" },
+    });
+    await waitFor(() => expect(updateMemo).toHaveBeenCalledTimes(1), {
+      timeout: 3000,
+    });
+    await waitFor(() => expect(screen.queryByText("保存中…")).toBeNull());
+
+    // 変更通知で詳細を取り直した結果
+    act(() => {
+      queryClient.setQueryData(queryKeys.memos.detail(1), {
+        ...sampleMemos[0],
+        content: "別ブラウザの更新",
+        revision: 3,
+      });
+    });
+
+    await waitFor(() =>
+      expect(screen.getByLabelText("メモ内容")).toHaveValue("別ブラウザの更新"),
+    );
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "続きの入力" },
+    });
+    await waitFor(() => expect(updateMemo).toHaveBeenCalledTimes(2), {
+      timeout: 3000,
+    });
+    expect(vi.mocked(updateMemo).mock.calls[1][1]).toMatchObject({
+      revision: 3,
+    });
+  });
+
+  it("未保存の入力があるときは、ほかのブラウザの更新で上書きしない", async () => {
+    const queryClient = createQueryClient();
+    render(<MemoPanel onClose={onClose} />, {
+      wrapper: createQueryWrapper(queryClient),
+    });
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "保存前の入力" },
+    });
+    act(() => {
+      queryClient.setQueryData(queryKeys.memos.detail(1), {
+        ...sampleMemos[0],
+        content: "別ブラウザの更新",
+        revision: 2,
+      });
+    });
+
+    expect(screen.getByLabelText("メモ内容")).toHaveValue("保存前の入力");
+  });
+
+  it("409 のときは警告を表示し、入力を残したまま上書きしない", async () => {
+    vi.mocked(updateMemo).mockRejectedValue(
+      new ApiError("他の変更が先に保存されています", 409),
+    );
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "競合する編集" },
+    });
+    await waitFor(
+      () => {
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "他の場所で先に更新された",
+        );
+      },
+      { timeout: 3000 },
+    );
+    expect(screen.getByLabelText("メモ内容")).toHaveValue("競合する編集");
+    expect(vi.mocked(updateMemo).mock.calls[0][1]).toMatchObject({
+      revision: 1,
+    });
+  });
+
+  it("保存の送信中に離脱すると、その保存が通った後の revision で送る", async () => {
+    vi.mocked(updateMemo).mockImplementationOnce(() => new Promise(() => {}));
+    vi.mocked(updateMemo).mockResolvedValue(sampleMemos[0]);
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "送信中の入力" },
+    });
+    await waitFor(() => expect(updateMemo).toHaveBeenCalledTimes(1), {
+      timeout: 3000,
+    });
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "離脱直前の入力" },
+    });
+    window.dispatchEvent(new Event("pagehide"));
+
+    expect(updateMemo).toHaveBeenCalledTimes(2);
+    expect(updateMemo).toHaveBeenLastCalledWith(
+      1,
+      { title: "メモA", content: "離脱直前の入力", revision: 2 },
+      { keepalive: true },
+    );
   });
 
   it("本文の取得前は編集できない", async () => {
@@ -316,5 +635,71 @@ describe("MemoPanel", () => {
 
     expect(screen.getByLabelText("メモ内容")).toBeDisabled();
     expect(updateMemo).not.toHaveBeenCalled();
+  });
+
+  describe("共有", () => {
+    const bobMemo: Memo = {
+      ...sampleMemos[0],
+      id: 3,
+      user_id: 2,
+      title: "bobのメモ",
+      shared: true,
+      owner_username: "bob",
+    };
+
+    /** alice (ID 1) としてログインした状態で描画する。 */
+    const renderAsAlice = () => {
+      const Wrapper = createQueryWrapper();
+      render(
+        <CurrentUserContext.Provider
+          value={{ id: 1, username: "alice", is_admin: false }}
+        >
+          <MemoPanel onClose={onClose} />
+        </CurrentUserContext.Provider>,
+        { wrapper: Wrapper },
+      );
+    };
+
+    it("自分のメモは共有を切り替えられる", async () => {
+      vi.mocked(setMemoShared).mockResolvedValue({
+        ...sampleMemos[0],
+        shared: true,
+      });
+      renderAsAlice();
+
+      const toggle = await screen.findByRole("checkbox", { name: /共有する/ });
+      expect(toggle).not.toBeChecked();
+      fireEvent.click(toggle);
+
+      await waitFor(() => expect(setMemoShared).toHaveBeenCalledWith(1, true));
+      await waitFor(() =>
+        expect(
+          screen.getByRole("checkbox", { name: /共有する/ }),
+        ).toBeChecked(),
+      );
+      expect(screen.getByTitle("共有中")).toBeInTheDocument();
+    });
+
+    it("共有されたメモは作成者名を表示し、削除と共有の切り替えを出さない", async () => {
+      vi.mocked(fetchMemos).mockResolvedValue(
+        [bobMemo].map(({ content: _content, ...summary }) => summary),
+      );
+      vi.mocked(fetchMemo).mockResolvedValue(structuredClone(bobMemo));
+      renderAsAlice();
+
+      await screen.findByText("bobのメモ");
+      expect(screen.getByTitle("bob さんから共有")).toBeInTheDocument();
+      expect(
+        screen.queryByRole("button", { name: "「bobのメモ」を削除" }),
+      ).toBeNull();
+      expect(
+        screen.getByText(/bob さんが共有したメモです/),
+      ).toBeInTheDocument();
+      expect(screen.queryByRole("checkbox", { name: /共有する/ })).toBeNull();
+      // 本文は編集できる
+      await waitFor(() =>
+        expect(screen.getByLabelText("メモ内容")).not.toBeDisabled(),
+      );
+    });
   });
 });

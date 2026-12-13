@@ -13,7 +13,20 @@ export interface DbRow {
   title: string;
   /** 表示順を表す浮動小数点値 */
   position: number;
+  /** 所有者のユーザー ID。初回セットアップ前に作られた行は `null` */
+  user_id: number | null;
 }
+
+/** 行の所有者名と共有の状態。行を返す API はすべてこれを含む。 */
+export interface RowSharing {
+  /** 所有者のユーザー名。所有者がいない場合は `null` */
+  owner_username: string | null;
+  /** 所有者を除く共有メンバーの人数。0 なら共有していない */
+  member_count: number;
+}
+
+/** 共有の状態を含む行レコード。行の作成・タイトル更新 API が返す。 */
+export interface RowRecord extends DbRow, RowSharing {}
 
 /** DB の `columns` テーブルに対応するカラムレコード。 */
 export interface DbColumn {
@@ -35,6 +48,8 @@ export interface DbTask {
   column_id: number;
   /** タスク内容 */
   content: string;
+  /** 開始日。`YYYY-MM-DD` 形式、未設定の場合は `null`。期限日がある場合はそれ以前 */
+  start_date: string | null;
   /** 期限日。`YYYY-MM-DD` 形式、未設定の場合は `null` */
   due_date: string | null;
   /** 表示順を表す浮動小数点値 */
@@ -46,6 +61,14 @@ export interface DbTask {
    * 古い番号での保存は 409 になる。
    */
   revision: number;
+}
+
+/** タスク・サブタスクの期間。どちらも `YYYY-MM-DD` 形式、未設定の場合は `null`。 */
+export interface DateRange {
+  /** 開始日 */
+  start_date: string | null;
+  /** 期限日 */
+  due_date: string | null;
 }
 
 /** DB の `task_comments` テーブルに対応するコメントレコード。 */
@@ -70,6 +93,12 @@ export interface DbSubtask {
   task_id: number;
   /** サブタスク内容 */
   content: string;
+  /** 開始日。`YYYY-MM-DD` 形式、未設定の場合は `null`。期限日がある場合はそれ以前 */
+  start_date: string | null;
+  /** 期限日。`YYYY-MM-DD` 形式、未設定の場合は `null` */
+  due_date: string | null;
+  /** 完了済みフラグ */
+  completed: boolean;
 }
 
 /** DB の `checklist_items` テーブルに対応するチェックリスト項目レコード。 */
@@ -114,9 +143,22 @@ export interface Task extends DbTask {
   comment_count?: number;
   /** `detail=summary` 時のサブタスク件数 */
   subtask_count?: number;
+  /** `detail=summary` 時の、未完了サブタスクのうち最も早い期限日。該当が無い場合は `null` */
+  subtask_due_date?: string | null;
   /** `detail=summary` 時のチェックリスト件数(タスク直下およびサブタスク配下の合計) */
   checklist_count?: number;
+  /**
+   * `detail=summary` 時の、サブタスクの日程。ガントチャートの子行に使う。
+   * `subtasks` は空のままなので、詳細を読み込み済みかの判定には影響しない。
+   */
+  subtask_schedule?: SubtaskSchedule[];
 }
+
+/** ガントチャート表示に必要なサブタスクの項目だけを抜き出した型。 */
+export type SubtaskSchedule = Pick<
+  DbSubtask,
+  "id" | "content" | "start_date" | "due_date" | "completed"
+>;
 
 /** position 振り直しで更新された他アイテムの新しい表示順。 */
 export interface PositionUpdate {
@@ -139,9 +181,19 @@ export interface Column extends DbColumn {
 }
 
 /** カラム一覧を含む行型。 */
-export interface Row extends DbRow {
+export interface Row extends RowRecord {
   /** 行内のカラム */
   columns: Column[];
+}
+
+/**
+ * `GET /api/board/rows` が返す行の目次。中身を取得していない行の表示と件数の集計に使う。
+ */
+export interface RowSummary extends RowRecord {
+  /** 行内のカラム数 */
+  column_count: number;
+  /** 行内のタスク数 */
+  task_count: number;
 }
 
 /** タスク一括保存ペイロードのチェックリスト項目。 */
@@ -160,6 +212,12 @@ export interface TaskSnapshotSubtaskPayload {
   id?: number;
   /** サブタスク内容 */
   content: string;
+  /** 開始日。`YYYY-MM-DD` 形式。省略・`null` は開始日なし */
+  start_date?: string | null;
+  /** 期限日。`YYYY-MM-DD` 形式。省略・`null` は期限なし */
+  due_date?: string | null;
+  /** 完了済みフラグ。省略は未完了 */
+  completed?: boolean;
   /** 配下チェックリスト */
   checklists: TaskSnapshotChecklistPayload[];
 }
@@ -176,6 +234,8 @@ export interface TaskSnapshotCommentPayload {
 export interface TaskSnapshotPayload {
   /** タスク内容 */
   content: string;
+  /** 開始日。`YYYY-MM-DD` 形式。省略・`null` は開始日なし */
+  start_date?: string | null;
   /** 期限日。`YYYY-MM-DD` 形式、未設定の場合は `null` */
   due_date: string | null;
   /** 完了済みフラグ */
@@ -200,6 +260,10 @@ export interface DbMemo {
   title: string;
   /** メモ内容 */
   content: string;
+  /** 改訂番号。タイトル・本文の更新ごとに 1 進む。更新時に読み込んだ値を送り、古い番号での更新は 409 になる */
+  revision: number;
+  /** 共有フラグ。`true` のメモは、紐付いたタスクの行のメンバーも閲覧・編集できる */
+  shared: boolean;
   /** 作成日時。ISO 8601 形式 */
   created_at: string;
   /** 更新日時。ISO 8601 形式 */
@@ -208,9 +272,39 @@ export interface DbMemo {
 
 /** API レスポンスで使用するメモ型。 */
 export interface Memo extends DbMemo {
+  /** 所有者のユーザー名 */
+  owner_username: string;
   /** 紐付くタスクの一覧 */
   tasks: { id: number; content: string }[];
 }
 
 /** メモ一覧 API が返す、本文を含まないメモ型。 */
 export type MemoSummary = Omit<Memo, "content">;
+
+/** ほかのユーザーを指すときの最小限の情報。 */
+export interface UserRef {
+  /** ユーザー ID */
+  id: number;
+  /** ユーザー名 */
+  username: string;
+}
+
+/** `GET /api/auth/me` が返すログイン中のユーザー。 */
+export interface CurrentUser extends UserRef {
+  /** 管理者か */
+  is_admin: boolean;
+}
+
+/** 管理者向けユーザー一覧 (`GET /api/admin/users`) の 1 件。 */
+export interface AdminUser extends CurrentUser {
+  /** 作成日時。ISO 8601 形式 */
+  created_at: string;
+}
+
+/** `GET /api/rows/:id/members` が返す、行の所有者と共有メンバー。 */
+export interface RowMembers {
+  /** 所有者。所有者がいない行は `null` */
+  owner: UserRef | null;
+  /** 所有者を除く共有メンバー (ユーザー名順) */
+  members: UserRef[];
+}

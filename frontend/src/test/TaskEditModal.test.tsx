@@ -1,9 +1,9 @@
 // TaskEditModal コンポーネントのユニットテスト
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { TaskEditModal } from "../components/TaskEditModal";
-import * as api from "../api/boardApi";
+import * as api from "../api";
 import * as memosApi from "../api/memos";
 import {
   baseTask,
@@ -12,7 +12,7 @@ import {
   createQueryWrapper,
 } from "./testUtils";
 
-vi.mock("../api/boardApi");
+vi.mock("../api");
 vi.mock("../api/memos");
 
 describe("TaskEditModal", () => {
@@ -66,6 +66,66 @@ describe("TaskEditModal", () => {
     await renderModal();
     await user.click(screen.getByLabelText("編集モーダルを閉じる"));
     expect(onClose).toHaveBeenCalledWith("dismiss");
+  });
+
+  it("未編集で Esc を押すと確認なしで onClose('dismiss') が呼ばれること", async () => {
+    const user = userEvent.setup();
+    await renderModal();
+    await user.keyboard("{Escape}");
+    expect(onClose).toHaveBeenCalledWith("dismiss");
+  });
+
+  it("編集後に×ボタンで閉じると確認が出て、破棄するまで閉じないこと", async () => {
+    const user = userEvent.setup();
+    await renderModal();
+    await user.type(screen.getByLabelText("タスク内容"), "追記");
+    await user.click(screen.getByLabelText("編集モーダルを閉じる"));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText("変更の破棄")).toBeInTheDocument();
+
+    await user.click(screen.getByRole("button", { name: "破棄する" }));
+    expect(onClose).toHaveBeenCalledWith("dismiss");
+  });
+
+  it("編集後に Esc を押すと確認が出て、「編集を続ける」で閉じずに戻れること", async () => {
+    const user = userEvent.setup();
+    await renderModal();
+    await user.type(screen.getByLabelText("タスク内容"), "追記");
+    await user.keyboard("{Escape}");
+    expect(screen.getByText("変更の破棄")).toBeInTheDocument();
+
+    await user.keyboard("{Escape}");
+    expect(screen.queryByText("変更の破棄")).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByLabelText("タスク内容")).toHaveValue("テストタスク追記");
+  });
+
+  it("チェックリスト入力中の Esc は入力の取り消しだけでモーダルを閉じないこと", async () => {
+    const user = userEvent.setup();
+    await renderModal();
+    await user.click(screen.getByText("チェック項目を追加"));
+    await user.type(screen.getByPlaceholderText("チェック項目..."), "あ");
+    await user.keyboard("{Escape}");
+    expect(
+      screen.queryByPlaceholderText("チェック項目..."),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByText("変更の破棄")).not.toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("サブタスク入力中の Esc は入力の取り消しだけでモーダルを閉じないこと", async () => {
+    const user = userEvent.setup();
+    await renderModal();
+    await user.click(screen.getByText("サブタスクを追加"));
+    await user.keyboard("{Escape}");
+    expect(screen.getByText("サブタスクを追加")).toBeInTheDocument();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it("IME 変換中の Esc ではモーダルを閉じないこと", async () => {
+    await renderModal();
+    fireEvent.keyDown(document, { key: "Escape", isComposing: true });
+    expect(onClose).not.toHaveBeenCalled();
   });
 
   it("保存成功時に saveTaskSnapshot・onTaskUpdated・onClose が呼ばれること", async () => {
@@ -238,5 +298,102 @@ describe("TaskEditModal", () => {
       }),
     );
     expect(screen.queryByText("サブタスク1")).not.toBeInTheDocument();
+  });
+
+  it("サブタスクの期限を設定して保存ペイロードに含めること", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.saveTaskSnapshot).mockResolvedValue(taskWithSubtasks);
+
+    await renderModal(taskWithSubtasks);
+    const input = screen.getByLabelText("サブタスク「サブタスク1」の期限");
+    await user.type(input, "2026-08-15");
+    await user.click(screen.getByRole("button", { name: "保存して閉じる" }));
+
+    await waitFor(() => {
+      expect(api.saveTaskSnapshot).toHaveBeenCalledWith(
+        taskWithSubtasks.id,
+        expect.objectContaining({
+          subtasks: [
+            expect.objectContaining({
+              id: 201,
+              content: "サブタスク1",
+              due_date: "2026-08-15",
+            }),
+          ],
+        }),
+      );
+    });
+    await waitForSaveToSettle();
+  });
+
+  it("サブタスクの期限を空にすると null で保存すること", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.saveTaskSnapshot).mockResolvedValue(taskWithSubtasks);
+    const task = {
+      ...taskWithSubtasks,
+      subtasks: [{ ...taskWithSubtasks.subtasks[0], due_date: "2026-08-15" }],
+    };
+
+    await renderModal(task);
+    await user.clear(screen.getByLabelText("サブタスク「サブタスク1」の期限"));
+    await user.click(screen.getByRole("button", { name: "保存して閉じる" }));
+
+    await waitFor(() => {
+      expect(api.saveTaskSnapshot).toHaveBeenCalledWith(
+        task.id,
+        expect.objectContaining({
+          subtasks: [expect.objectContaining({ id: 201, due_date: null })],
+        }),
+      );
+    });
+    await waitForSaveToSettle();
+  });
+
+  it("サブタスクの期限が親タスクの期限より後なら注意を表示すること", async () => {
+    await renderModal({
+      ...taskWithSubtasks,
+      due_date: "2026-08-10",
+      subtasks: [{ ...taskWithSubtasks.subtasks[0], due_date: "2026-08-15" }],
+    });
+
+    expect(screen.getByRole("note")).toHaveTextContent(
+      "親タスクの期限 (2026/08/10) より後です",
+    );
+  });
+
+  it("サブタスクの期限が親タスクの期限以前なら注意を表示しないこと", async () => {
+    await renderModal({
+      ...taskWithSubtasks,
+      due_date: "2026-08-15",
+      subtasks: [{ ...taskWithSubtasks.subtasks[0], due_date: "2026-08-15" }],
+    });
+
+    expect(screen.queryByRole("note")).not.toBeInTheDocument();
+  });
+
+  it("サブタスクの完了を切り替えて保存ペイロードに含めること", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.saveTaskSnapshot).mockResolvedValue(taskWithSubtasks);
+
+    await renderModal(taskWithSubtasks);
+    await user.click(
+      screen.getByRole("button", {
+        name: "サブタスク「サブタスク1」を完了にする",
+      }),
+    );
+    expect(screen.getByText("サブタスク1")).toHaveClass(
+      "subtask-title-completed",
+    );
+    await user.click(screen.getByRole("button", { name: "保存して閉じる" }));
+
+    await waitFor(() => {
+      expect(api.saveTaskSnapshot).toHaveBeenCalledWith(
+        taskWithSubtasks.id,
+        expect.objectContaining({
+          subtasks: [expect.objectContaining({ id: 201, completed: true })],
+        }),
+      );
+    });
+    await waitForSaveToSettle();
   });
 });

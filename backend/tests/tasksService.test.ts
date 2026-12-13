@@ -1,8 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.mock("../repositories/tasksRepository.js", () => ({
+vi.mock("../src/repositories/tasksRepository.js", () => ({
   TASK_RETURNING_COLUMNS:
-    "id, column_id, content, due_date::text AS due_date, position, completed",
+    "id, column_id, content, start_date::text AS start_date, due_date::text AS due_date, position, completed",
   calcPosition: vi.fn((index: number) => (index + 1) * 1000),
   fetchTaskSnapshot: vi.fn(),
   insertTask: vi.fn(),
@@ -13,17 +13,17 @@ vi.mock("../repositories/tasksRepository.js", () => ({
   updateTaskPositions: vi.fn(),
 }));
 
-vi.mock("../db.js", () => ({
+vi.mock("../src/db.js", () => ({
   pool: {
     query: vi.fn(),
     connect: vi.fn(),
   },
 }));
 
-import * as repository from "../repositories/tasksRepository.js";
-import * as service from "../services/tasksService.js";
-import { pool } from "../db.js";
-import { NotFoundError } from "../errors.js";
+import * as repository from "../src/repositories/tasksRepository.js";
+import * as service from "../src/services/tasksService.js";
+import { pool } from "../src/db.js";
+import { NotFoundError } from "../src/errors.js";
 import type { Task, TaskSnapshotPayload } from "@kando/types";
 
 type MockFn = ReturnType<typeof vi.fn>;
@@ -32,10 +32,14 @@ type MockedPool = { query: MockFn; connect: MockFn };
 
 const mockedPool = pool as unknown as MockedPool;
 
+/** 開始日・期限日のどちらも指定しない作成時の日付。 */
+const NO_DATES = { start_date: null, due_date: null };
+
 const baseTask: Task = {
   id: 1,
   column_id: 10,
   content: "タスク",
+  start_date: null,
   due_date: null,
   position: 1000,
   completed: false,
@@ -71,17 +75,43 @@ describe("tasksService", () => {
       });
       vi.mocked(repository.insertTask).mockResolvedValueOnce(baseTask);
 
-      const result = await service.createTask(10, "新タスク", null, 1000, 99);
+      const result = await service.createTask(
+        10,
+        "新タスク",
+        NO_DATES,
+        1000,
+        99,
+      );
 
       expect(result).toEqual({ task: baseTask, rebalanced: [] });
       expect(repository.insertTask).toHaveBeenCalledWith(
         client,
         10,
         "新タスク",
-        null,
+        NO_DATES,
         1000,
       );
       expect(client.release).toHaveBeenCalledTimes(1);
+    });
+
+    it("本文の前後の空白を除いて保存する", async () => {
+      const client = createMockClient();
+      mockedPool.connect.mockResolvedValueOnce(client);
+      client.query.mockImplementation(async (sql: unknown) => {
+        if (String(sql).includes("SELECT c.id")) return { rows: [{ id: 10 }] };
+        return { rows: [] };
+      });
+      vi.mocked(repository.insertTask).mockResolvedValueOnce(baseTask);
+
+      await service.createTask(10, "  新タスク  ", NO_DATES, 1000, 99);
+
+      expect(repository.insertTask).toHaveBeenCalledWith(
+        client,
+        10,
+        "新タスク",
+        NO_DATES,
+        1000,
+      );
     });
 
     it("snapshot 指定時は同一トランザクションで子要素も保存する", async () => {
@@ -100,12 +130,19 @@ describe("tasksService", () => {
       vi.mocked(repository.fetchTaskSnapshot).mockResolvedValueOnce(saved);
       const comments = [{ content: "コメント" }];
 
-      const result = await service.createTask(10, "新タスク", null, 1000, 99, {
-        completed: false,
-        checklists: [],
-        subtasks: [],
-        comments,
-      });
+      const result = await service.createTask(
+        10,
+        "新タスク",
+        NO_DATES,
+        1000,
+        99,
+        {
+          completed: false,
+          checklists: [],
+          subtasks: [],
+          comments,
+        },
+      );
 
       expect(result).toEqual({ task: saved, rebalanced: [] });
       expect(repository.syncTaskComments).toHaveBeenCalledWith(
@@ -131,7 +168,7 @@ describe("tasksService", () => {
       );
 
       await expect(
-        service.createTask(10, "新タスク", null, 1000, 99, {
+        service.createTask(10, "新タスク", NO_DATES, 1000, 99, {
           completed: false,
           checklists: [],
           subtasks: [],
@@ -154,7 +191,7 @@ describe("tasksService", () => {
       });
 
       await expect(
-        service.createTask(10, "新タスク", null, 1000, 99),
+        service.createTask(10, "新タスク", NO_DATES, 1000, 99),
       ).rejects.toThrow(NotFoundError);
       expect(repository.insertTask).not.toHaveBeenCalled();
       expect(client.release).toHaveBeenCalledTimes(1);
@@ -181,6 +218,17 @@ describe("tasksService", () => {
       );
     });
 
+    it("本文の前後の空白を除いて更新する", async () => {
+      mockedPool.query.mockResolvedValueOnce({ rows: [baseTask] });
+
+      await service.updateTask(1, { content: "  更新後  " }, 99);
+
+      expect(mockedPool.query).toHaveBeenCalledWith(
+        expect.stringContaining("content = $1"),
+        ["更新後", 1, 99],
+      );
+    });
+
     it("due_date: null で期限をクリアできる", async () => {
       const updated = { ...baseTask, due_date: null };
       mockedPool.query.mockResolvedValueOnce({ rows: [updated] });
@@ -190,6 +238,21 @@ describe("tasksService", () => {
       expect(mockedPool.query).toHaveBeenCalledWith(
         expect.stringContaining("due_date = $1"),
         [null, 1, 99],
+      );
+    });
+
+    it("start_date を期限と併せて更新できる", async () => {
+      mockedPool.query.mockResolvedValueOnce({ rows: [baseTask] });
+
+      await service.updateTask(
+        1,
+        { start_date: "2026-06-01", due_date: "2026-06-10" },
+        99,
+      );
+
+      expect(mockedPool.query).toHaveBeenCalledWith(
+        expect.stringContaining("start_date = $1, due_date = $2"),
+        ["2026-06-01", "2026-06-10", 1, 99],
       );
     });
 
@@ -257,6 +320,94 @@ describe("tasksService", () => {
       expect(repository.updateTaskPositions).toHaveBeenCalledWith(client, [
         { id: 2, position: 1000 },
       ]);
+    });
+
+    it("ロック前後で移動元カラムがずれたらロックをやり直す", async () => {
+      const client = createMockClient();
+      mockedPool.connect.mockResolvedValueOnce(client);
+      const moved = { ...baseTask, column_id: 11, position: 2000 };
+      const sourceColumns = [10, 12];
+      client.query.mockImplementation(async (sql: unknown) => {
+        const statement = String(sql);
+        if (
+          statement === "BEGIN" ||
+          statement === "COMMIT" ||
+          statement === "ROLLBACK"
+        )
+          return { rows: [] };
+        if (statement.includes("SELECT c.id")) return { rows: [{ id: 11 }] };
+        if (statement.includes("SELECT t.column_id")) {
+          return { rows: [{ column_id: sourceColumns.shift() }] };
+        }
+        if (statement.startsWith("UPDATE tasks SET column_id")) {
+          return { rows: [moved] };
+        }
+        return { rows: [] };
+      });
+      // 1 回目: 読んだ後に移動元・移動先以外のカラム (12) へ動かされ、
+      // ロック対象の行にタスクが含まれない。2 回目: 読み直した 12 で取得できる
+      vi.mocked(repository.lockTasksInColumns)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([{ id: 1, column_id: 12, position: 1000 }]);
+
+      const result = await service.moveTask(1, 11, 2000, 99);
+
+      expect(result.task).toEqual(moved);
+      expect(repository.lockTasksInColumns).toHaveBeenNthCalledWith(
+        1,
+        client,
+        [10, 11],
+      );
+      expect(repository.lockTasksInColumns).toHaveBeenNthCalledWith(
+        2,
+        client,
+        [12, 11],
+      );
+      expect(client.query).toHaveBeenCalledWith("ROLLBACK");
+    });
+
+    it("移動元がずれ続けたら上限でロック失敗として扱う", async () => {
+      const client = createMockClient();
+      mockedPool.connect.mockResolvedValueOnce(client);
+      client.query.mockImplementation(async (sql: unknown) => {
+        const statement = String(sql);
+        if (statement.includes("SELECT c.id")) return { rows: [{ id: 11 }] };
+        if (statement.includes("SELECT t.column_id")) {
+          return { rows: [{ column_id: 10 }] };
+        }
+        return { rows: [] };
+      });
+      // 毎回タスクが含まれない。Once で消費し、他のテストへ戻り値を残さない
+      vi.mocked(repository.lockTasksInColumns)
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([])
+        .mockResolvedValueOnce([]);
+
+      await expect(service.moveTask(1, 11, 2000, 99)).rejects.toThrow(
+        "Failed to lock task source column",
+      );
+      expect(repository.lockTasksInColumns).toHaveBeenCalledTimes(3);
+    });
+
+    it("やり直し中に移動先カラムが消えたら NotFoundError を投げる", async () => {
+      const client = createMockClient();
+      mockedPool.connect.mockResolvedValueOnce(client);
+      const destRows = [[{ id: 11 }], []];
+      client.query.mockImplementation(async (sql: unknown) => {
+        const statement = String(sql);
+        if (statement.includes("SELECT c.id")) {
+          return { rows: destRows.shift() ?? [] };
+        }
+        if (statement.includes("SELECT t.column_id")) {
+          return { rows: [{ column_id: 10 }] };
+        }
+        return { rows: [] };
+      });
+      vi.mocked(repository.lockTasksInColumns).mockResolvedValueOnce([]);
+
+      await expect(service.moveTask(1, 11, 2000, 99)).rejects.toThrow(
+        NotFoundError,
+      );
     });
 
     it("移動先カラムが無い場合 NotFoundError を投げる", async () => {
@@ -363,6 +514,17 @@ describe("tasksService", () => {
       );
 
       expect(result).toEqual(savedTask);
+      // 期限を省略した新規サブタスクは期限なしで作成する
+      const insertSubtask = client.query.mock.calls.find(([sql]) =>
+        String(sql).startsWith("INSERT INTO subtasks"),
+      );
+      expect(insertSubtask?.[1]).toEqual([
+        1,
+        "新サブタスク",
+        null,
+        null,
+        false,
+      ]);
       expect(repository.syncChecklists).toHaveBeenCalled();
       expect(repository.syncTaskComments).toHaveBeenCalledWith(
         client,
@@ -463,6 +625,8 @@ describe("tasksService", () => {
             id: 11,
             task_id: 1,
             content: "サブ",
+            start_date: "2026-05-10",
+            due_date: "2026-05-20",
             checklists: [
               {
                 id: 41,
@@ -527,8 +691,58 @@ describe("tasksService", () => {
       const result = await service.copyTask(1, 99);
 
       expect(result).toEqual(copiedTask);
+      const insertSubtask = client.query.mock.calls.find(([sql]) =>
+        String(sql).startsWith("INSERT INTO subtasks"),
+      );
+      expect(insertSubtask?.[1]).toEqual([
+        2,
+        "サブ",
+        "2026-05-10",
+        "2026-05-20",
+      ]);
       expect(client.query).toHaveBeenCalledWith("COMMIT");
       expect(client.release).toHaveBeenCalledTimes(1);
+    });
+
+    it("本文が上限近くの場合は接尾辞を含めて 2000 文字以内に切り詰める", async () => {
+      const client = createMockClient();
+      mockedPool.connect.mockResolvedValueOnce(client);
+      const sourceTask: Task = {
+        ...baseTask,
+        content: "あ".repeat(2000),
+        checklists: [],
+        comments: [],
+        subtasks: [],
+      };
+
+      vi.mocked(repository.lockTasksInColumns).mockResolvedValueOnce([
+        { id: 1, column_id: 10, position: 1000 },
+      ]);
+      client.query.mockImplementation(async (sql: unknown) => {
+        const statement = String(sql);
+        if (statement === "BEGIN" || statement === "COMMIT") {
+          return { rows: [] };
+        }
+        if (statement.includes("SELECT t.column_id")) {
+          return { rows: [{ column_id: 10 }] };
+        }
+        if (statement.startsWith("INSERT INTO tasks")) {
+          return { rows: [{ id: 2, column_id: 10 }] };
+        }
+        throw new Error(`Unexpected SQL: ${statement}`);
+      });
+      vi.mocked(repository.fetchTaskSnapshot)
+        .mockResolvedValueOnce(sourceTask)
+        .mockResolvedValueOnce({ ...sourceTask, id: 2 });
+
+      await service.copyTask(1, 99);
+
+      const insertTask = client.query.mock.calls.find(([sql]) =>
+        String(sql).startsWith("INSERT INTO tasks"),
+      );
+      const content = (insertTask?.[1] as unknown[])[1] as string;
+      expect(content).toHaveLength(2000);
+      expect(content.endsWith(" のコピー")).toBe(true);
     });
 
     it("タスクが無い場合 NotFoundError を投げる", async () => {
@@ -548,6 +762,86 @@ describe("tasksService", () => {
 
       await expect(service.copyTask(1, 99)).rejects.toThrow(NotFoundError);
       expect(client.query).toHaveBeenCalledWith("ROLLBACK");
+    });
+  });
+
+  describe("saveTaskSnapshot", () => {
+    it("タスク・サブタスク・チェックリスト・コメントの本文の前後の空白を除いて保存する", async () => {
+      const client = createMockClient();
+      mockedPool.connect.mockResolvedValueOnce(client);
+      client.query.mockImplementation(async (sql: unknown) => {
+        const statement = String(sql);
+        if (statement.includes("FOR UPDATE") && statement.includes("t.id")) {
+          return { rows: [{ id: 1, revision: 1 }] };
+        }
+        if (statement.includes("SELECT id FROM subtasks")) {
+          return { rows: [{ id: 7 }] };
+        }
+        if (statement.includes("INSERT INTO subtasks")) {
+          return { rows: [{ id: 50 }] };
+        }
+        return { rows: [] };
+      });
+      vi.mocked(repository.idsToDelete).mockReturnValue([]);
+      vi.mocked(repository.fetchTaskSnapshot).mockResolvedValueOnce(baseTask);
+
+      await service.saveTaskSnapshot(
+        1,
+        {
+          content: "  タスク  ",
+          due_date: null,
+          completed: false,
+          checklists: [{ content: " タスク項目 " }],
+          subtasks: [
+            {
+              id: 7,
+              content: " 既存サブ ",
+              checklists: [{ content: " 既存サブ項目 " }],
+            },
+            {
+              content: " 新規サブ ",
+              checklists: [{ content: " 新規サブ項目 " }],
+            },
+          ],
+          comments: [{ content: " コメント " }],
+          revision: 1,
+        },
+        null,
+        99,
+      );
+
+      const calls = client.query.mock.calls as Array<[string, unknown[]]>;
+      const taskUpdate = calls.find(([sql]) => sql.includes("UPDATE tasks"));
+      expect(taskUpdate?.[1][0]).toBe("タスク");
+      const subtaskUpdate = calls.find(([sql]) =>
+        sql.includes("UPDATE subtasks SET"),
+      );
+      expect(subtaskUpdate?.[1][1]).toEqual(["既存サブ"]);
+      const subtaskInsert = calls.find(([sql]) =>
+        sql.includes("INSERT INTO subtasks"),
+      );
+      expect(subtaskInsert?.[1][1]).toBe("新規サブ");
+      expect(repository.syncChecklists).toHaveBeenNthCalledWith(
+        1,
+        client,
+        { type: "task", id: 1 },
+        [{ content: "タスク項目" }],
+      );
+      expect(repository.syncChecklists).toHaveBeenNthCalledWith(
+        2,
+        client,
+        { type: "subtask", id: 7 },
+        [{ content: "既存サブ項目" }],
+      );
+      expect(repository.syncChecklists).toHaveBeenNthCalledWith(
+        3,
+        client,
+        { type: "subtask", id: 50 },
+        [{ content: "新規サブ項目" }],
+      );
+      expect(repository.syncTaskComments).toHaveBeenCalledWith(client, 1, [
+        { content: "コメント" },
+      ]);
     });
   });
 });

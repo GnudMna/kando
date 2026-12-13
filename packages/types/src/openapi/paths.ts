@@ -4,18 +4,25 @@
 import type { OpenAPIRegistry } from "@asteasolutions/zod-to-openapi";
 import { z } from "./setup.js";
 import {
+  AdminUser,
   AuthStatusResponse,
+  CurrentUser,
+  RowMembers,
+  UserRef,
+  pathUserIdParam,
   Column,
   ColumnWithRebalance,
   DbChecklistItem,
   DbSubtask,
   DbTaskComment,
+  ErrorResponse,
   HealthResponse,
   LivenessResponse,
   Memo,
   MemoSummary,
   OkResponse,
   Row,
+  RowSummary,
   Subtask,
   SuccessResponse,
   Task,
@@ -28,6 +35,12 @@ import {
   standardErrors,
 } from "./components.js";
 import {
+  addRowMemberBodySchema,
+  changePasswordBodySchema,
+  createUserBodySchema,
+  resetPasswordBodySchema,
+  updateMemoSharedBodySchema,
+  updateUserAdminBodySchema,
   createChecklistItemBodySchema,
   createColumnBodySchema,
   createMemoBodySchema,
@@ -102,7 +115,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     path: "/api/auth/register",
     summary: "ユーザー登録",
     description:
-      "ユーザーが未登録のときだけアカウントを作り、JWT を HttpOnly Cookie にセットする。パスワードは12文字以上。登録済みの場合は 403。セットアップ前の所有者なし行は、この初回登録だけに割り当てる。",
+      "ユーザーが未登録のときだけアカウントを作り、JWT を HttpOnly Cookie にセットする。初回のユーザーは管理者になる。2 人目以降は管理者が `POST /api/admin/users` で作る。パスワードは12文字以上。登録済みの場合は 403。セットアップ前の所有者なし行は、この初回登録だけに割り当てる。",
     tags: ["Auth"],
     request: {
       body: {
@@ -143,7 +156,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     path: "/api/auth/logout",
     summary: "ログアウト",
     description:
-      "提示された JWT の世代を進め、HttpOnly Cookie を削除する。世代が合わないトークンは期限前でも拒否される。",
+      "提示された JWT のセッションを削除し、HttpOnly Cookie を削除する。セッションは端末ごとのため、同じユーザーのほかの端末のログインは維持される。削除したセッションのトークンは期限前でも拒否される。",
     tags: ["Auth"],
     responses: {
       200: jsonResponse(OkResponse, "ログアウト成功"),
@@ -164,6 +177,158 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     },
   });
 
+  registry.registerPath({
+    method: "get",
+    path: "/api/auth/me",
+    summary: "ログイン中のユーザーの取得",
+    tags: ["Auth"],
+    security: authenticatedSecurity,
+    responses: {
+      200: jsonResponse(CurrentUser, "ログイン中のユーザー"),
+      401: standardErrors[401],
+      503: standardErrors[503],
+    },
+  });
+
+  registry.registerPath({
+    method: "put",
+    path: "/api/auth/password",
+    summary: "自分のパスワードの変更",
+    description:
+      "現在のパスワードを確かめてから変更する。違う場合は 400。ほかの端末のセッションは失効し、今の端末はログインしたまま残る。失敗はログインと同じレート制限で数える。",
+    tags: ["Auth"],
+    security: authenticatedSecurity,
+    request: {
+      body: {
+        content: { "application/json": { schema: changePasswordBodySchema } },
+      },
+    },
+    responses: {
+      200: jsonResponse(OkResponse, "変更成功"),
+      400: standardErrors[400],
+      401: standardErrors[401],
+      503: standardErrors[503],
+    },
+  });
+
+  // ── ユーザー ────────────────────────────────────────────────────────────
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/users",
+    summary: "ユーザー一覧の取得",
+    description:
+      "全ユーザーの ID とユーザー名をユーザー名順で返す。行を共有する相手の選択に使う。",
+    tags: ["Users"],
+    security: authenticatedSecurity,
+    responses: {
+      200: jsonResponse(z.array(UserRef), "ユーザー一覧"),
+      401: standardErrors[401],
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/admin/users",
+    summary: "ユーザー一覧の取得(管理者)",
+    description: "全ユーザーを作成順で返す。管理者以外は 403。",
+    tags: ["Admin"],
+    security: authenticatedSecurity,
+    responses: {
+      200: jsonResponse(z.array(AdminUser), "ユーザー一覧"),
+      401: standardErrors[401],
+      403: standardErrors[403],
+    },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/admin/users",
+    summary: "ユーザーの作成(管理者)",
+    description:
+      "ユーザー名の前後の空白は除く。ユーザー名が使われていれば 409。パスワードは12文字以上。",
+    tags: ["Admin"],
+    security: authenticatedSecurity,
+    request: {
+      body: {
+        content: { "application/json": { schema: createUserBodySchema } },
+      },
+    },
+    responses: {
+      201: jsonResponse(AdminUser, "作成したユーザー"),
+      400: standardErrors[400],
+      401: standardErrors[401],
+      403: standardErrors[403],
+      409: standardErrors[409],
+    },
+  });
+
+  registry.registerPath({
+    method: "put",
+    path: "/api/admin/users/{id}/password",
+    summary: "パスワードの再設定(管理者)",
+    description:
+      "対象ユーザーのセッションはすべて失効する。管理者が自分を再設定した場合は、今の端末のセッションだけ残る。",
+    tags: ["Admin"],
+    security: authenticatedSecurity,
+    request: {
+      params: z.object({ id: pathIdParam }),
+      body: {
+        content: { "application/json": { schema: resetPasswordBodySchema } },
+      },
+    },
+    responses: {
+      200: jsonResponse(OkResponse, "再設定成功"),
+      400: standardErrors[400],
+      401: standardErrors[401],
+      403: standardErrors[403],
+      404: standardErrors[404],
+    },
+  });
+
+  registry.registerPath({
+    method: "put",
+    path: "/api/admin/users/{id}/admin",
+    summary: "管理者権限の変更(管理者)",
+    description: "最後の管理者から権限を外すと 409。",
+    tags: ["Admin"],
+    security: authenticatedSecurity,
+    request: {
+      params: z.object({ id: pathIdParam }),
+      body: {
+        content: {
+          "application/json": { schema: updateUserAdminBodySchema },
+        },
+      },
+    },
+    responses: {
+      200: jsonResponse(AdminUser, "更新後のユーザー"),
+      400: standardErrors[400],
+      401: standardErrors[401],
+      403: standardErrors[403],
+      404: standardErrors[404],
+      409: standardErrors[409],
+    },
+  });
+
+  registry.registerPath({
+    method: "delete",
+    path: "/api/admin/users/{id}",
+    summary: "ユーザーの削除(管理者)",
+    description:
+      "削除するユーザーが所有していた行は、操作した管理者の所有に移る。メモ・セッション・共有メンバーとしての参加は削除される。自分自身は削除できない(400)。",
+    tags: ["Admin"],
+    security: authenticatedSecurity,
+    request: { params: z.object({ id: pathIdParam }) },
+    responses: {
+      200: jsonResponse(SuccessResponse, "削除成功"),
+      400: standardErrors[400],
+      401: standardErrors[401],
+      403: standardErrors[403],
+      404: standardErrors[404],
+    },
+  });
+
   // ── ボード ──────────────────────────────────────────────────────────────
 
   registry.registerPath({
@@ -171,7 +336,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     path: "/api/board",
     summary: "ボード全体の取得",
     description:
-      "行・カラム・タスク・サブタスク・チェックリスト・コメントを階層構造で返す。",
+      "自分が所有する行と共有された行について、行・カラム・タスク・サブタスク・チェックリスト・コメントを階層構造で返す。`q` 指定時の検索は最大 200 件(新しいタスク優先)で打ち切り、打ち切ったときは応答ヘッダー `X-Search-Truncated: true` を付ける。",
     tags: ["Board"],
     security: authenticatedSecurity,
     request: {
@@ -180,6 +345,20 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     responses: {
       200: jsonResponse(z.array(Row), "ボード階層データ"),
       400: standardErrors[400],
+      401: standardErrors[401],
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/board/rows",
+    summary: "行の目次の取得",
+    description:
+      "自分が所有する行と共有された行の ID・タイトル・並び順・所有者・共有人数と、カラム数・タスク数を並び順で返す。行の中身は含まない。中身は `GET /api/board?row_ids=` で表示範囲の行だけ取得する。",
+    tags: ["Board"],
+    security: authenticatedSecurity,
+    responses: {
+      200: jsonResponse(z.array(RowSummary), "行の目次"),
       401: standardErrors[401],
     },
   });
@@ -227,6 +406,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     method: "put",
     path: "/api/rows/{id}",
     summary: "行タイトルの更新",
+    description: "所有者だけが更新できる。共有メンバーは 403。",
     tags: ["Rows"],
     security: authenticatedSecurity,
     request: {
@@ -241,6 +421,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
       200: jsonResponse(Row, "更新後の行"),
       400: standardErrors[400],
       401: standardErrors[401],
+      403: standardErrors[403],
       404: standardErrors[404],
     },
   });
@@ -249,7 +430,8 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     method: "delete",
     path: "/api/rows/{id}",
     summary: "行の削除",
-    description: "配下のカラム・タスクも CASCADE で削除される。",
+    description:
+      "配下のカラム・タスクも CASCADE で削除される。所有者だけが削除できる。共有メンバーは 403。",
     tags: ["Rows"],
     security: authenticatedSecurity,
     request: { params: z.object({ id: pathIdParam }) },
@@ -257,6 +439,68 @@ export function registerPaths(registry: OpenAPIRegistry): void {
       200: jsonResponse(SuccessResponse, "削除成功"),
       400: standardErrors[400],
       401: standardErrors[401],
+      403: standardErrors[403],
+      404: standardErrors[404],
+    },
+  });
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/rows/{id}/members",
+    summary: "行の共有メンバーの取得",
+    description:
+      "所有者と、所有者を除く共有メンバー(ユーザー名順)を返す。所有者・メンバーのどちらでも取得できる。",
+    tags: ["Rows"],
+    security: authenticatedSecurity,
+    request: { params: z.object({ id: pathIdParam }) },
+    responses: {
+      200: jsonResponse(RowMembers, "所有者とメンバー"),
+      400: standardErrors[400],
+      401: standardErrors[401],
+      404: standardErrors[404],
+    },
+  });
+
+  registry.registerPath({
+    method: "post",
+    path: "/api/rows/{id}/members",
+    summary: "行の共有メンバーの追加",
+    description:
+      "ユーザー名を指定してメンバーに加える。所有者だけが追加できる(メンバーは 403)。存在しないユーザーは 404、所有者自身は 409。すでにメンバーなら何もしない。",
+    tags: ["Rows"],
+    security: authenticatedSecurity,
+    request: {
+      params: z.object({ id: pathIdParam }),
+      body: {
+        content: { "application/json": { schema: addRowMemberBodySchema } },
+      },
+    },
+    responses: {
+      200: jsonResponse(RowMembers, "追加後の所有者とメンバー"),
+      400: standardErrors[400],
+      401: standardErrors[401],
+      403: standardErrors[403],
+      404: standardErrors[404],
+      409: standardErrors[409],
+    },
+  });
+
+  registry.registerPath({
+    method: "delete",
+    path: "/api/rows/{id}/members/{userId}",
+    summary: "行の共有メンバーの削除",
+    description:
+      "所有者は誰でも外せる。メンバーは自分だけを外せ(共有から抜ける)、ほかのメンバーを外そうとすると 403。",
+    tags: ["Rows"],
+    security: authenticatedSecurity,
+    request: {
+      params: z.object({ id: pathIdParam, userId: pathUserIdParam }),
+    },
+    responses: {
+      200: jsonResponse(SuccessResponse, "削除成功"),
+      400: standardErrors[400],
+      401: standardErrors[401],
+      403: standardErrors[403],
       404: standardErrors[404],
     },
   });
@@ -385,7 +629,8 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     method: "put",
     path: "/api/tasks/{id}",
     summary: "タスクの部分更新",
-    description: "content / due_date / completed のいずれか1つ以上を指定する。",
+    description:
+      "content / start_date / due_date / completed のいずれか1つ以上を指定する。",
     tags: ["Tasks"],
     security: authenticatedSecurity,
     request: {
@@ -658,6 +903,8 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     method: "get",
     path: "/api/memos",
     summary: "メモ一覧の取得(本文は含まない)",
+    description:
+      "自分のメモと、共有されたメモ(共有フラグが立ち、アクセスできる行のタスクに紐付いたもの)を更新日時の新しい順で返す。",
     tags: ["Memos"],
     security: authenticatedSecurity,
     responses: {
@@ -703,6 +950,8 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     method: "put",
     path: "/api/memos/{id}",
     summary: "メモの更新",
+    description:
+      "タイトル・本文を更新する。共有されたメモは、紐付いたタスクの行のメンバーも更新できる。リクエストの revision が現在値と違う場合は 409 を返す。",
     tags: ["Memos"],
     security: authenticatedSecurity,
     request: {
@@ -716,6 +965,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
       400: standardErrors[400],
       401: standardErrors[401],
       404: standardErrors[404],
+      409: standardErrors[409],
     },
   });
 
@@ -723,6 +973,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     method: "delete",
     path: "/api/memos/{id}",
     summary: "メモの削除",
+    description: "作成者だけが削除できる。共有先のメンバーは 403。",
     tags: ["Memos"],
     security: authenticatedSecurity,
     request: { params: z.object({ id: pathIdParam }) },
@@ -730,6 +981,32 @@ export function registerPaths(registry: OpenAPIRegistry): void {
       204: { description: "削除成功(ボディなし)" },
       400: standardErrors[400],
       401: standardErrors[401],
+      403: standardErrors[403],
+      404: standardErrors[404],
+    },
+  });
+
+  registry.registerPath({
+    method: "put",
+    path: "/api/memos/{id}/shared",
+    summary: "メモの共有設定の変更",
+    description:
+      "作成者だけが変えられる(共有先のメンバーは 403)。revision は進まない。",
+    tags: ["Memos"],
+    security: authenticatedSecurity,
+    request: {
+      params: z.object({ id: pathIdParam }),
+      body: {
+        content: {
+          "application/json": { schema: updateMemoSharedBodySchema },
+        },
+      },
+    },
+    responses: {
+      200: jsonResponse(Memo, "更新後のメモ"),
+      400: standardErrors[400],
+      401: standardErrors[401],
+      403: standardErrors[403],
       404: standardErrors[404],
     },
   });
@@ -738,6 +1015,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     method: "post",
     path: "/api/memos/{id}/tasks",
     summary: "メモとタスクの関連付け",
+    description: "メモの作成者だけが行える。共有先のメンバーは 403。",
     tags: ["Memos"],
     security: authenticatedSecurity,
     request: {
@@ -750,6 +1028,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
       200: jsonResponse(Memo, "関連付け後のメモ"),
       400: standardErrors[400],
       401: standardErrors[401],
+      403: standardErrors[403],
       404: standardErrors[404],
     },
   });
@@ -758,6 +1037,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     method: "delete",
     path: "/api/memos/{id}/tasks/{taskId}",
     summary: "メモとタスクの関連付け解除",
+    description: "メモの作成者だけが行える。共有先のメンバーは 403。",
     tags: ["Memos"],
     security: authenticatedSecurity,
     request: {
@@ -767,7 +1047,29 @@ export function registerPaths(registry: OpenAPIRegistry): void {
       200: jsonResponse(Memo, "関連付け解除後のメモ"),
       400: standardErrors[400],
       401: standardErrors[401],
+      403: standardErrors[403],
       404: standardErrors[404],
+    },
+  });
+
+  // ── 変更通知 ────────────────────────────────────────────────────────────
+
+  registry.registerPath({
+    method: "get",
+    path: "/api/events",
+    summary: "データ変更の通知(Server-Sent Events)",
+    description:
+      '同じユーザーがほかのブラウザで行った更新と、行を共有しているユーザーの更新を `change` イベントで通知する。data は `{ "scope": "board" | "memos", "origin": string | null }`。`origin` は更新リクエストの `X-Client-Id` ヘッダーの値で、送信元のタブが自分の変更を見分けるのに使う。接続維持のため 25 秒ごとにコメント行を送り、そのたびにセッションを確かめて、無効なら接続を閉じる。1 ユーザーあたりの同時接続数を超えると 429 を返す。',
+    tags: ["Events"],
+    security: authenticatedSecurity,
+    responses: {
+      200: {
+        description: "イベントストリーム",
+        content: { "text/event-stream": { schema: z.string() } },
+      },
+      401: standardErrors[401],
+      429: jsonResponse(ErrorResponse, "同時接続数の上限を超えた"),
+      503: standardErrors[503],
     },
   });
 }
