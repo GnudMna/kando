@@ -8,6 +8,8 @@
 
 ## Unreleased
 
+## 2.0.0 - 2026-12-14
+
 ### Breaking changes
 
 - 本番 (`NODE_ENV=production`) で `AUTH_SECRET` が 32 バイト未満だと起動しないように変更
