@@ -24,12 +24,12 @@ router.post(
    * サブタスクを作成する。
    */
   asyncHandler(async (req, res) => {
-    const { task_id, content, due_date, completed } =
+    const { task_id, content, start_date, due_date, completed } =
       req.body as CreateSubtaskBody;
     const subtask = await createSubtask(
       task_id,
       content,
-      due_date ?? null,
+      { start_date: start_date ?? null, due_date: due_date ?? null },
       completed ?? false,
       req.userId!,
     );
@@ -42,7 +42,7 @@ router.put(
   validateBody(updateSubtaskBodySchema),
   /**
    * PUT /api/subtasks/:id
-   * サブタスクの内容・期限・完了状態を更新する。`due_date: null` で期限を解除する。
+   * サブタスクの内容・開始日・期限・完了状態を更新する。`start_date: null` / `due_date: null` で解除する。
    */
   asyncHandler(async (req, res) => {
     const id = parseId(req.params.id);
@@ -53,6 +53,7 @@ router.put(
     const body = req.body as UpdateSubtaskBody;
     const patch: SubtaskPatch = {};
     if (body.content !== undefined) patch.content = body.content;
+    if (body.start_date !== undefined) patch.start_date = body.start_date;
     if (body.due_date !== undefined) patch.due_date = body.due_date;
     if (body.completed !== undefined) patch.completed = body.completed;
     const subtask = await updateSubtask(id, patch, req.userId!);

@@ -1,5 +1,13 @@
 import { useId } from "react";
-import { Plus, LayoutTemplate, List, Search, X } from "lucide-react";
+import {
+  ChartGantt,
+  Plus,
+  LayoutTemplate,
+  List,
+  Search,
+  X,
+} from "lucide-react";
+import type { ViewMode } from "../../types";
 import { InlineNameForm } from "./InlineNameForm";
 import { MAX_DUE_SOON_DAYS, normalizeDueSoonDays } from "./constants";
 
@@ -20,8 +28,8 @@ interface BoardToolbarProps {
   /** 一致が多く、サーバーが件数上限で打ち切ったとき `true` */
   isSearchTruncated: boolean;
   isDeferredSearchActive: boolean;
-  activeViewMode: "kanban" | "list";
-  onViewModeChange: (mode: "kanban" | "list") => void;
+  activeViewMode: ViewMode;
+  onViewModeChange: (mode: ViewMode) => void;
 }
 
 /**
@@ -74,6 +82,18 @@ export function BoardToolbar({
             aria-pressed={activeViewMode === "list"}
           >
             <List size={15} /> リスト
+          </button>
+          <button
+            type="button"
+            className={`view-switch-btn${activeViewMode === "gantt" ? " is-active" : ""}`}
+            onClick={() => onViewModeChange("gantt")}
+            aria-pressed={activeViewMode === "gantt"}
+            disabled={isSearchActive}
+            title={
+              isSearchActive ? "検索中はリスト表示のみ利用できます" : undefined
+            }
+          >
+            <ChartGantt size={15} /> ガント
           </button>
         </div>
 

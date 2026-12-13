@@ -47,6 +47,7 @@ export function TaskEditModal({
     useDraggable();
   const modalTitleId = useId();
   const taskContentInputId = useId();
+  const taskStartDateInputId = useId();
   const taskDueDateInputId = useId();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
@@ -118,6 +119,7 @@ export function TaskEditModal({
             localTask={form.localTask}
             onLocalTaskChange={form.setLocalTask}
             taskContentInputId={taskContentInputId}
+            taskStartDateInputId={taskStartDateInputId}
             taskDueDateInputId={taskDueDateInputId}
           />
 
@@ -167,6 +169,7 @@ export function TaskEditModal({
             onSaveSubtaskEdit={form.saveSubtaskEdit}
             onCancelSubtaskEdit={() => form.setEditingSubtaskId(null)}
             onRemoveSubtask={form.removeSubtask}
+            onSubtaskStartDateChange={form.setSubtaskStartDate}
             onSubtaskDueDateChange={form.setSubtaskDueDate}
             onToggleSubtaskCompleted={form.toggleSubtaskCompleted}
             parentDueDate={form.localTask.due_date}

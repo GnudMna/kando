@@ -8,7 +8,7 @@ import {
   INT4_MAX,
   numberField,
   optionalBooleanField,
-  optionalDueDateField,
+  optionalDateField,
   optionalNonEmptyString,
   optionalPositiveNumberField,
   optionalString,
@@ -71,12 +71,36 @@ export const moveColumnBodySchema = z.object({
   position: positiveNumberField("position"),
 });
 
+/**
+ * 開始日と期限日が両方指定されている場合に、開始日が期限日より後でないことを検証する。
+ * 片方だけの部分更新は DB の CHECK 制約で検証する。
+ * @param dates - 開始日と期限日。`YYYY-MM-DD` 形式なので文字列比較で前後を判定できる
+ * @param ctx - Zod refinement コンテキスト
+ * @param fieldPath - エラーメッセージ用のフィールドパスの接頭辞。最上位の場合は省略
+ */
+function ensureStartNotAfterDue(
+  dates: { start_date?: string | null; due_date?: string | null },
+  ctx: z.RefinementCtx,
+  fieldPath?: string,
+): void {
+  const { start_date, due_date } = dates;
+  if (!start_date || !due_date || start_date <= due_date) return;
+  const prefix = fieldPath ? `${fieldPath}.` : "";
+  ctx.addIssue({
+    code: "custom",
+    message: `'${prefix}start_date' must be on or before '${prefix}due_date'`,
+  });
+}
+
 /** タスク部分更新リクエストボディ */
-export const updateTaskBodySchema = z.object({
-  content: optionalNonEmptyString("content", MAX_TASK_CONTENT_LENGTH),
-  due_date: optionalDueDateField("due_date"),
-  completed: optionalBooleanField("completed"),
-});
+export const updateTaskBodySchema = z
+  .object({
+    content: optionalNonEmptyString("content", MAX_TASK_CONTENT_LENGTH),
+    start_date: optionalDateField("start_date"),
+    due_date: optionalDateField("due_date"),
+    completed: optionalBooleanField("completed"),
+  })
+  .superRefine((body, ctx) => ensureStartNotAfterDue(body, ctx));
 
 /** タスク移動リクエストボディ */
 export const moveTaskBodySchema = z.object({
@@ -85,35 +109,41 @@ export const moveTaskBodySchema = z.object({
 });
 
 /** サブタスク作成リクエストボディ */
-export const createSubtaskBodySchema = z.object({
-  task_id: idField("task_id"),
-  content: requiredString("content", MAX_SUBTASK_CONTENT_LENGTH),
-  due_date: optionalDueDateField("due_date"),
-  completed: optionalBooleanField("completed"),
-});
+export const createSubtaskBodySchema = z
+  .object({
+    task_id: idField("task_id"),
+    content: requiredString("content", MAX_SUBTASK_CONTENT_LENGTH),
+    start_date: optionalDateField("start_date"),
+    due_date: optionalDateField("due_date"),
+    completed: optionalBooleanField("completed"),
+  })
+  .superRefine((body, ctx) => ensureStartNotAfterDue(body, ctx));
 
 /**
- * サブタスク更新リクエストボディ。`content` / `due_date` / `completed` のいずれか 1 つ以上を指定する。
- * `due_date: null` で期限を解除する。
+ * サブタスク更新リクエストボディ。`content` / `start_date` / `due_date` / `completed` のいずれか 1 つ以上を指定する。
+ * `start_date: null` / `due_date: null` で開始日・期限を解除する。
  */
 export const updateSubtaskBodySchema = z
   .object({
     content: optionalNonEmptyString("content", MAX_SUBTASK_CONTENT_LENGTH),
-    due_date: optionalDueDateField("due_date"),
+    start_date: optionalDateField("start_date"),
+    due_date: optionalDateField("due_date"),
     completed: optionalBooleanField("completed"),
   })
   .superRefine((body, ctx) => {
     if (
       body.content === undefined &&
+      body.start_date === undefined &&
       body.due_date === undefined &&
       body.completed === undefined
     ) {
       ctx.addIssue({
         code: "custom",
         message:
-          "At least one of 'content', 'due_date', or 'completed' is required",
+          "At least one of 'content', 'start_date', 'due_date', or 'completed' is required",
       });
     }
+    ensureStartNotAfterDue(body, ctx);
   });
 
 /** タスクコメント作成リクエストボディ */
@@ -181,12 +211,13 @@ const taskSnapshotChecklistSchema = z.object({
 
 /**
  * スナップショット内のサブタスク。
- * `due_date` の省略は `null` (期限なし)、`completed` の省略は `false` (未完了) として扱う。
+ * `start_date` / `due_date` の省略は `null` (未設定)、`completed` の省略は `false` (未完了) として扱う。
  */
 const taskSnapshotSubtaskSchema = z.object({
   id: idField("id", { required: false }).optional(),
   content: requiredString("content", MAX_SUBTASK_CONTENT_LENGTH),
-  due_date: optionalDueDateField("due_date"),
+  start_date: optionalDateField("start_date"),
+  due_date: optionalDateField("due_date"),
   completed: optionalBooleanField("completed"),
   checklists: z.array(taskSnapshotChecklistSchema),
 });
@@ -225,7 +256,8 @@ function ensureNoDuplicateIds(
 export const taskSnapshotBodySchema = z
   .object({
     content: requiredString("content", MAX_TASK_CONTENT_LENGTH),
-    due_date: optionalDueDateField("due_date").unwrap(),
+    start_date: optionalDateField("start_date"),
+    due_date: optionalDateField("due_date").unwrap(),
     completed: z
       .boolean({
         error: () => "'completed' must be a boolean",
@@ -238,6 +270,10 @@ export const taskSnapshotBodySchema = z
     revision: idField("revision"),
   })
   .superRefine((body, ctx) => {
+    ensureStartNotAfterDue(body, ctx);
+    for (const [index, subtask] of body.subtasks.entries()) {
+      ensureStartNotAfterDue(subtask, ctx, `subtasks[${index}]`);
+    }
     ensureNoDuplicateIds(body.checklists, "checklists", ctx);
     ensureNoDuplicateIds(body.subtasks, "subtasks", ctx);
     ensureNoDuplicateIds(body.comments, "comments", ctx);
@@ -259,7 +295,8 @@ export const createTaskBodySchema = z
   .object({
     column_id: idField("column_id"),
     content: requiredString("content", MAX_TASK_CONTENT_LENGTH),
-    due_date: optionalDueDateField("due_date"),
+    start_date: optionalDateField("start_date"),
+    due_date: optionalDateField("due_date"),
     position: positiveNumberField("position"),
     completed: z
       .boolean({
@@ -271,6 +308,10 @@ export const createTaskBodySchema = z
     comments: z.array(taskSnapshotCommentSchema).optional(),
   })
   .superRefine((body, ctx) => {
+    ensureStartNotAfterDue(body, ctx);
+    for (const [index, subtask] of (body.subtasks ?? []).entries()) {
+      ensureStartNotAfterDue(subtask, ctx, `subtasks[${index}]`);
+    }
     ensureNoDuplicateIds(body.checklists ?? [], "checklists", ctx);
     ensureNoDuplicateIds(body.subtasks ?? [], "subtasks", ctx);
     ensureNoDuplicateIds(body.comments ?? [], "comments", ctx);

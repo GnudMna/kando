@@ -3,6 +3,7 @@
  * DB 行型・ドメインモデル。Row, Task 等・スナップショット保存用ペイロード型を含む。
  */
 export type {
+  DateRange,
   DbRow,
   DbColumn,
   DbTask,

@@ -121,6 +121,7 @@ function mergeSubtask(
   return {
     ...latest,
     content: pick(base?.content, mine.content, latest.content),
+    start_date: pick(base?.start_date, mine.start_date, latest.start_date),
     due_date: pick(base?.due_date, mine.due_date, latest.due_date),
     completed: pick(base?.completed, mine.completed, latest.completed),
     checklists: mergeList(
@@ -164,6 +165,7 @@ export function reapplyTaskEdits(
   const task: LocalTask = {
     ...latest,
     content: pick(base.content, mine.content, latest.content),
+    start_date: pick(base.start_date, mine.start_date, latest.start_date),
     due_date: pick(base.due_date, mine.due_date, latest.due_date),
     completed: pick(base.completed, mine.completed, latest.completed),
     checklists: mergeList(

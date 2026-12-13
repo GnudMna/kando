@@ -88,6 +88,7 @@ export const baseTask: Task = {
   id: 1,
   column_id: 10,
   content: "テストタスク",
+  start_date: null,
   due_date: null,
   position: 1000,
   completed: false,
@@ -128,6 +129,7 @@ export const taskWithSubtasks: Task = {
       id: 201,
       task_id: 1,
       content: "サブタスク1",
+      start_date: null,
       due_date: null,
       completed: false,
       checklists: [

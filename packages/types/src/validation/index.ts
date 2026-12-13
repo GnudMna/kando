@@ -5,7 +5,7 @@ export {
   INT4_MAX,
   numberField,
   optionalBooleanField,
-  optionalDueDateField,
+  optionalDateField,
   optionalNonEmptyString,
   optionalPositiveNumberField,
   optionalString,

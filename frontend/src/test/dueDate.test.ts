@@ -6,6 +6,7 @@ import {
   getDueHighlight,
   getDueStatusLabel,
   isDueDateAfterParent,
+  isStartAfterDue,
   normalizeDueDateValue,
   type DueHighlightResult,
 } from "../utils/dueDate";
@@ -65,6 +66,22 @@ describe("dueDate utils", () => {
     expect(normalizeDueDateValue("2026-04-22")).toBe("2026-04-22");
     expect(normalizeDueDateValue("invalid")).toBeNull();
     expect(normalizeDueDateValue(null)).toBeNull();
+  });
+});
+
+describe("isStartAfterDue", () => {
+  it("開始日が期限日より後なら true", () => {
+    expect(isStartAfterDue("2026-05-02", "2026-05-01")).toBe(true);
+  });
+
+  it("同日・前日は false", () => {
+    expect(isStartAfterDue("2026-05-01", "2026-05-01")).toBe(false);
+    expect(isStartAfterDue("2026-04-30", "2026-05-01")).toBe(false);
+  });
+
+  it("どちらかが未設定なら false", () => {
+    expect(isStartAfterDue(null, "2026-05-01")).toBe(false);
+    expect(isStartAfterDue("2026-05-02", undefined)).toBe(false);
   });
 });
 

@@ -17,14 +17,19 @@ export const createSubtask = (
   );
 
 /**
- * サブタスクの内容・期限・完了状態を更新する。指定したキーだけを変更する。
+ * サブタスクの内容・開始日・期限・完了状態を更新する。指定したキーだけを変更する。
  * @param id - サブタスク ID
- * @param patch - 更新内容。`due_date: null` で期限を解除する
+ * @param patch - 更新内容。`start_date: null` / `due_date: null` で解除する
  * @returns 更新後のサブタスク(チェックリストは含まない)
  */
 export const updateSubtask = (
   id: number,
-  patch: { content?: string; due_date?: string | null; completed?: boolean },
+  patch: {
+    content?: string;
+    start_date?: string | null;
+    due_date?: string | null;
+    completed?: boolean;
+  },
 ): Promise<DbSubtask> =>
   apiClient.request<DbSubtask>(
     `${API_URL}/subtasks/${id}`,

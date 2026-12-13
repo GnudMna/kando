@@ -15,6 +15,7 @@ import {
   getDueHighlight,
   getDueStatusLabel,
   isDueDateAfterParent,
+  isStartAfterDue,
 } from "../../utils/dueDate";
 
 interface SubtaskCardProps {
@@ -26,6 +27,10 @@ interface SubtaskCardProps {
   onSaveEdit: (subtaskId: number | TempId) => void;
   onCancelEdit: () => void;
   onRemove: (subtaskId: number | TempId) => void;
+  onStartDateChange: (
+    subtaskId: number | TempId,
+    startDate: string | null,
+  ) => void;
   onDueDateChange: (subtaskId: number | TempId, dueDate: string | null) => void;
   onToggleCompleted: (subtaskId: number | TempId) => void;
   parentDueDate: string | null;
@@ -79,6 +84,7 @@ export function SubtaskCard({
   onSaveEdit,
   onCancelEdit,
   onRemove,
+  onStartDateChange,
   onDueDateChange,
   onToggleCompleted,
   parentDueDate,
@@ -97,6 +103,7 @@ export function SubtaskCard({
   onToggleChecklist,
   onRemoveChecklist,
 }: SubtaskCardProps) {
+  const startDateInputId = useId();
   const dueDateInputId = useId();
   const dueHighlight = getDueHighlight(
     subtask.due_date,
@@ -106,6 +113,7 @@ export function SubtaskCard({
   );
   const dueLabel = getDueStatusLabel(dueHighlight);
   const isAfterParent = isDueDateAfterParent(subtask.due_date, parentDueDate);
+  const startAfterDue = isStartAfterDue(subtask.start_date, subtask.due_date);
 
   return (
     <div className="subtask-card" style={{ marginBottom: "0.5rem" }}>
@@ -174,6 +182,20 @@ export function SubtaskCard({
       </div>
 
       <div className="subtask-due-field">
+        <label htmlFor={startDateInputId} className="text-muted">
+          開始
+        </label>
+        <input
+          id={startDateInputId}
+          type="date"
+          className="task-content-input due-date-input"
+          value={subtask.start_date ?? ""}
+          max={subtask.due_date ?? undefined}
+          onChange={(e) =>
+            onStartDateChange(subtask.id, e.target.value || null)
+          }
+          aria-label={`サブタスク「${subtask.content}」の開始日`}
+        />
         <label htmlFor={dueDateInputId} className="text-muted">
           期限
         </label>
@@ -182,6 +204,7 @@ export function SubtaskCard({
           type="date"
           className="task-content-input due-date-input"
           value={subtask.due_date ?? ""}
+          min={subtask.start_date ?? undefined}
           onChange={(e) => onDueDateChange(subtask.id, e.target.value || null)}
           aria-label={`サブタスク「${subtask.content}」の期限`}
         />
@@ -190,6 +213,12 @@ export function SubtaskCard({
             className={`task-due-state task-due-state-${dueHighlight.status}`}
           >
             {dueLabel}
+          </span>
+        )}
+        {startAfterDue && (
+          <span className="subtask-due-warning" role="note">
+            <TriangleAlert size={12} aria-hidden="true" />
+            開始日が期限より後です
           </span>
         )}
         {isAfterParent && parentDueDate && (

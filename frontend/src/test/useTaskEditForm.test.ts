@@ -302,6 +302,69 @@ describe("useTaskEditForm", () => {
     );
   });
 
+  it("開始日と期限をペイロードに含めて保存する", async () => {
+    vi.mocked(api.saveTaskSnapshot).mockResolvedValue(baseTask);
+
+    const { result } = renderForm();
+    act(() => {
+      result.current.setLocalTask((prev) => ({
+        ...prev,
+        start_date: "2026-06-01",
+        due_date: "2026-06-10",
+      }));
+    });
+    act(() => {
+      result.current.setNewSubtaskContent("サブ");
+    });
+    act(() => {
+      result.current.addSubtask();
+    });
+    const subtaskId = result.current.localTask.subtasks[0].id;
+    act(() => {
+      result.current.setSubtaskStartDate(subtaskId, "2026-06-02");
+    });
+
+    await act(async () => {
+      await result.current.saveAndClose();
+    });
+
+    expect(api.saveTaskSnapshot).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({
+        start_date: "2026-06-01",
+        due_date: "2026-06-10",
+        subtasks: [
+          expect.objectContaining({
+            content: "サブ",
+            start_date: "2026-06-02",
+            due_date: null,
+          }),
+        ],
+      }),
+    );
+  });
+
+  it("開始日が期限より後なら保存せずにエラーを表示する", async () => {
+    const { result } = renderForm();
+    act(() => {
+      result.current.setLocalTask((prev) => ({
+        ...prev,
+        start_date: "2026-06-11",
+        due_date: "2026-06-10",
+      }));
+    });
+
+    await act(async () => {
+      await result.current.saveAndClose();
+    });
+
+    expect(api.saveTaskSnapshot).not.toHaveBeenCalled();
+    expect(result.current.saveError).toBe(
+      "開始日が期限より後になっています。日付を見直してください。",
+    );
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
   it("400 の ApiError はサーバーのメッセージを入力エラーとして表示する", async () => {
     vi.mocked(api.saveTaskSnapshot).mockRejectedValue(
       new ApiError("'content' must be 2000 characters or fewer", 400),

@@ -100,6 +100,7 @@ export const Subtask = z
     id: z.number().int(),
     task_id: z.number().int(),
     content: z.string(),
+    start_date: z.string().nullable(),
     due_date: z.string().nullable(),
     completed: z.boolean(),
     checklists: z.array(ChecklistItem),
@@ -111,6 +112,7 @@ export const Task = z
     id: z.number().int(),
     column_id: z.number().int(),
     content: z.string(),
+    start_date: z.string().nullable(),
     due_date: z.string().nullable(),
     position: z.number(),
     completed: z.boolean(),
@@ -165,6 +167,7 @@ export const DbSubtask = z
     id: z.number().int(),
     task_id: z.number().int(),
     content: z.string(),
+    start_date: z.string().nullable(),
     due_date: z.string().nullable(),
     completed: z.boolean(),
   })

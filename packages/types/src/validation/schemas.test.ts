@@ -217,6 +217,91 @@ describe("updateTaskBodySchema", () => {
   });
 });
 
+describe("開始日", () => {
+  const AFTER_DUE = "'start_date' must be on or before 'due_date'";
+
+  /**
+   * パース失敗時のエラーメッセージを返す。
+   * @param result - safeParse の結果
+   * @returns エラーメッセージ。成功時は `null`
+   */
+  const errorOf = (result: {
+    success: boolean;
+    error?: Parameters<typeof formatZodError>[0];
+  }): string | null =>
+    result.success || !result.error ? null : formatZodError(result.error);
+
+  it("開始日と期限日が同じ日なら受け入れる", () => {
+    expect(
+      updateTaskBodySchema.safeParse({
+        start_date: "2026-06-01",
+        due_date: "2026-06-01",
+      }).success,
+    ).toBe(true);
+  });
+
+  it("開始日だけの更新と null での解除を受け入れる", () => {
+    expect(
+      updateTaskBodySchema.safeParse({ start_date: "2026-06-01" }).success,
+    ).toBe(true);
+    expect(
+      updateSubtaskBodySchema.safeParse({ start_date: null }).success,
+    ).toBe(true);
+  });
+
+  it("不正な形式の開始日を拒否する", () => {
+    expect(
+      errorOf(updateTaskBodySchema.safeParse({ start_date: "2026/06/01" })),
+    ).toBe("'start_date' must be in YYYY-MM-DD format");
+  });
+
+  it("タスク・サブタスクの作成と更新で、期限日より後の開始日を拒否する", () => {
+    const dates = { start_date: "2026-06-02", due_date: "2026-06-01" };
+    expect(errorOf(updateTaskBodySchema.safeParse(dates))).toBe(AFTER_DUE);
+    expect(errorOf(updateSubtaskBodySchema.safeParse(dates))).toBe(AFTER_DUE);
+    expect(
+      errorOf(
+        createSubtaskBodySchema.safeParse({
+          task_id: 1,
+          content: "サブ",
+          ...dates,
+        }),
+      ),
+    ).toBe(AFTER_DUE);
+    expect(
+      errorOf(
+        createTaskBodySchema.safeParse({
+          column_id: 1,
+          content: "タスク",
+          position: 1000,
+          ...dates,
+        }),
+      ),
+    ).toBe(AFTER_DUE);
+  });
+
+  it("スナップショット内のサブタスクの逆転した期間を位置付きで拒否する", () => {
+    const result = taskSnapshotBodySchema.safeParse({
+      content: "タスク",
+      due_date: null,
+      checklists: [],
+      subtasks: [
+        {
+          content: "サブ",
+          start_date: "2026-06-02",
+          due_date: "2026-06-01",
+          checklists: [],
+        },
+      ],
+      comments: [],
+      revision: 1,
+    });
+    expect(errorOf(result)).toBe(
+      "'subtasks[0].start_date' must be on or before 'subtasks[0].due_date'",
+    );
+  });
+});
+
 describe("createChecklistItemBodySchema", () => {
   it("task_id のみ指定で成功する", () => {
     expect(
@@ -334,7 +419,7 @@ describe("サブタスクの期限", () => {
 
   it("更新項目が無ければ拒否する", () => {
     expect(errorOf(updateSubtaskBodySchema.safeParse({}))).toBe(
-      "At least one of 'content', 'due_date', or 'completed' is required",
+      "At least one of 'content', 'start_date', 'due_date', or 'completed' is required",
     );
   });
 

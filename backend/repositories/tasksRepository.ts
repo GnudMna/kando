@@ -1,6 +1,7 @@
 import type { PoolClient } from "pg";
 import type { PositionSlot } from "../positionSlot.js";
 import type {
+  DateRange,
   DbTask,
   Task,
   TaskSnapshotChecklistPayload,
@@ -11,7 +12,7 @@ import type { Queryable } from "./rowsRepository.js";
 
 /** タスク INSERT/UPDATE の `RETURNING` 句で取得するカラム一覧。 */
 export const TASK_RETURNING_COLUMNS =
-  "id, column_id, content, due_date::text AS due_date, position, completed, revision";
+  "id, column_id, content, start_date::text AS start_date, due_date::text AS due_date, position, completed, revision";
 
 /**
  * タスクの `revision` を 1 進める。
@@ -355,6 +356,7 @@ export async function fetchTaskSnapshot(
              'id', s.id,
              'task_id', s.task_id,
              'content', s.content,
+             'start_date', s.start_date::text,
              'due_date', s.due_date::text,
              'completed', s.completed,
              'checklists', COALESCE(sc.checklists, '[]'::json)
@@ -395,6 +397,7 @@ export async function fetchTaskSnapshot(
        t.id,
        t.column_id,
        t.content,
+       t.start_date::text AS start_date,
        t.due_date::text AS due_date,
        t.position,
        t.completed,
@@ -419,7 +422,7 @@ export async function fetchTaskSnapshot(
  * @param client - DB クライアント
  * @param column_id - タスクを追加するカラム ID
  * @param content - タスク本文
- * @param due_date - 期限日(`YYYY-MM-DD`)。未設定は `null`
+ * @param dates - 開始日と期限日
  * @param position - カラム内の表示順
  * @returns 作成されたタスク(子要素は空配列)
  */
@@ -427,14 +430,14 @@ export async function insertTask(
   client: PoolClient,
   column_id: number,
   content: string,
-  due_date: string | null,
+  dates: DateRange,
   position: number,
 ): Promise<Task> {
   const result = await client.query<DbTask>(
-    `INSERT INTO tasks (column_id, content, due_date, position)
-     VALUES ($1, $2, $3, $4)
+    `INSERT INTO tasks (column_id, content, start_date, due_date, position)
+     VALUES ($1, $2, $3, $4, $5)
      RETURNING ${TASK_RETURNING_COLUMNS}`,
-    [column_id, content, due_date, position],
+    [column_id, content, dates.start_date, dates.due_date, position],
   );
   return { ...result.rows[0], subtasks: [], checklists: [], comments: [] };
 }

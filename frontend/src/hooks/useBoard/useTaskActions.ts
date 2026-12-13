@@ -161,14 +161,21 @@ export function useTaskActions({
           ? col.tasks[col.tasks.length - 1].position + POSITION_GAP
           : POSITION_GAP;
 
-      const { content, due_date, completed, checklists, subtasks, comments } =
-        payload;
+      const {
+        content,
+        start_date,
+        due_date,
+        completed,
+        checklists,
+        subtasks,
+        comments,
+      } = payload;
       const { rebalanced = [], ...saved } = await createTask(
         colId,
         content,
         position,
         due_date,
-        { completed, checklists, subtasks, comments },
+        { start_date, completed, checklists, subtasks, comments },
       );
 
       setBoardRows((rows) =>

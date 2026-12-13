@@ -9,7 +9,7 @@ import type {
 import * as api from "../api/boardApi";
 import { fetchTask } from "../api/tasks";
 import { ApiError } from "../api/client";
-import { normalizeDueDateValue } from "../utils/dueDate";
+import { isStartAfterDue, normalizeDueDateValue } from "../utils/dueDate";
 import { POSITION_GAP } from "../utils/constants";
 import { tempId, isTemp } from "../utils/localId";
 import { reapplyTaskEdits } from "../utils/taskMerge";
@@ -34,6 +34,33 @@ interface UseTaskEditFormOptions {
 }
 
 /**
+ * タスク本体の開始日・期限日を `YYYY-MM-DD` に正規化する。引数を直接書き換える。
+ * @param task - 正規化するタスク
+ */
+function normalizeTaskDates(task: LocalTask): void {
+  task.start_date = normalizeDueDateValue(task.start_date ?? null);
+  task.due_date = normalizeDueDateValue(task.due_date);
+}
+
+/**
+ * 開始日が期限日より後になっているタスク・サブタスクを探し、保存前に知らせる文言を返す。
+ * @param task - 編集中のタスク
+ * @returns エラー文言。問題が無ければ `null`
+ */
+function findDateRangeError(task: LocalTask): string | null {
+  if (isStartAfterDue(task.start_date, task.due_date)) {
+    return "開始日が期限より後になっています。日付を見直してください。";
+  }
+  const subtask = task.subtasks.find((s) =>
+    isStartAfterDue(s.start_date, s.due_date),
+  );
+  if (subtask) {
+    return `サブタスク「${subtask.content}」の開始日が期限より後になっています。日付を見直してください。`;
+  }
+  return null;
+}
+
+/**
  * TaskEditModal のローカル編集状態と保存ロジックを管理する。
  * @param options - 編集対象タスクとコールバック
  * @returns フォーム state と操作ハンドラー
@@ -46,7 +73,7 @@ export function useTaskEditForm({
 }: UseTaskEditFormOptions) {
   const [localTask, setLocalTask] = useState<LocalTask>(() => {
     const cloned = structuredClone(task) as LocalTask;
-    cloned.due_date = normalizeDueDateValue(cloned.due_date);
+    normalizeTaskDates(cloned);
     return cloned;
   });
   const localTaskRef = useRef(localTask);
@@ -121,7 +148,7 @@ export function useTaskEditForm({
       .then((fullTask) => {
         if (cancelled) return;
         const cloned = structuredClone(fullTask) as LocalTask;
-        cloned.due_date = normalizeDueDateValue(cloned.due_date);
+        normalizeTaskDates(cloned);
         setLocalTask(cloned);
         setBaseline(JSON.stringify(cloned));
         setLoadedTaskId(task.id);
@@ -146,14 +173,20 @@ export function useTaskEditForm({
       );
       return;
     }
+    const dateRangeError = findDateRangeError(localTask);
+    if (dateRangeError) {
+      setSaveError(dateRangeError);
+      return;
+    }
     setSaveError(null);
     setHasConflict(false);
     setIsSaving(true);
     try {
       const final: LocalTask = structuredClone(localTask) as LocalTask;
-      final.due_date = normalizeDueDateValue(final.due_date);
+      normalizeTaskDates(final);
       const payload: api.TaskSnapshotPayload = {
         content: final.content,
+        start_date: final.start_date,
         due_date: final.due_date,
         completed: final.completed,
         checklists: final.checklists.map((checklist) => ({
@@ -164,6 +197,7 @@ export function useTaskEditForm({
         subtasks: final.subtasks.map((subtask) => ({
           id: isTemp(subtask.id) ? undefined : subtask.id,
           content: subtask.content,
+          start_date: normalizeDueDateValue(subtask.start_date ?? null),
           due_date: normalizeDueDateValue(subtask.due_date ?? null),
           completed: subtask.completed ?? false,
           checklists: subtask.checklists.map((checklist) => ({
@@ -225,7 +259,7 @@ export function useTaskEditForm({
     setIsReloading(true);
     try {
       const latest = structuredClone(await fetchTask(task.id)) as LocalTask;
-      latest.due_date = normalizeDueDateValue(latest.due_date);
+      normalizeTaskDates(latest);
       // 読み込み中も入力できるため、呼び出し時点ではなく現在の編集内容へ適用する
       const { task: merged, revived } = reapplyTaskEdits(
         JSON.parse(baseline) as LocalTask,
@@ -253,6 +287,7 @@ export function useTaskEditForm({
       id: tempId(),
       task_id: task.id,
       content: newSubtaskContent,
+      start_date: null,
       due_date: null,
       completed: false,
       checklists: [],
@@ -260,6 +295,23 @@ export function useTaskEditForm({
     setLocalTask((prev) => ({ ...prev, subtasks: [...prev.subtasks, newSub] }));
     setNewSubtaskContent("");
     setAddingSubtask(false);
+  };
+
+  /**
+   * サブタスクの開始日をローカル状態で変更する。保存はモーダルの一括保存で行う。
+   * @param subtaskId - 対象サブタスク ID
+   * @param startDate - 新しい開始日。空文字・`null` は開始日の解除
+   */
+  const setSubtaskStartDate = (
+    subtaskId: number | TempId,
+    startDate: string | null,
+  ) => {
+    setLocalTask((prev) => ({
+      ...prev,
+      subtasks: prev.subtasks.map((s) =>
+        s.id === subtaskId ? { ...s, start_date: startDate || null } : s,
+      ),
+    }));
   };
 
   /**
@@ -470,6 +522,7 @@ export function useTaskEditForm({
     saveAndClose,
     addSubtask,
     saveSubtaskEdit,
+    setSubtaskStartDate,
     setSubtaskDueDate,
     toggleSubtaskCompleted,
     removeSubtask,

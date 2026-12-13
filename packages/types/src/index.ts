@@ -35,6 +35,8 @@ export interface DbTask {
   column_id: number;
   /** タスク内容 */
   content: string;
+  /** 開始日。`YYYY-MM-DD` 形式、未設定の場合は `null`。期限日がある場合はそれ以前 */
+  start_date: string | null;
   /** 期限日。`YYYY-MM-DD` 形式、未設定の場合は `null` */
   due_date: string | null;
   /** 表示順を表す浮動小数点値 */
@@ -46,6 +48,14 @@ export interface DbTask {
    * 古い番号での保存は 409 になる。
    */
   revision: number;
+}
+
+/** タスク・サブタスクの期間。どちらも `YYYY-MM-DD` 形式、未設定の場合は `null`。 */
+export interface DateRange {
+  /** 開始日 */
+  start_date: string | null;
+  /** 期限日 */
+  due_date: string | null;
 }
 
 /** DB の `task_comments` テーブルに対応するコメントレコード。 */
@@ -70,6 +80,8 @@ export interface DbSubtask {
   task_id: number;
   /** サブタスク内容 */
   content: string;
+  /** 開始日。`YYYY-MM-DD` 形式、未設定の場合は `null`。期限日がある場合はそれ以前 */
+  start_date: string | null;
   /** 期限日。`YYYY-MM-DD` 形式、未設定の場合は `null` */
   due_date: string | null;
   /** 完了済みフラグ */
@@ -122,7 +134,18 @@ export interface Task extends DbTask {
   subtask_due_date?: string | null;
   /** `detail=summary` 時のチェックリスト件数(タスク直下およびサブタスク配下の合計) */
   checklist_count?: number;
+  /**
+   * `detail=summary` 時の、サブタスクの日程。ガントチャートの子行に使う。
+   * `subtasks` は空のままなので、詳細を読み込み済みかの判定には影響しない。
+   */
+  subtask_schedule?: SubtaskSchedule[];
 }
+
+/** ガントチャート表示に必要なサブタスクの項目だけを抜き出した型。 */
+export type SubtaskSchedule = Pick<
+  DbSubtask,
+  "id" | "content" | "start_date" | "due_date" | "completed"
+>;
 
 /** position 振り直しで更新された他アイテムの新しい表示順。 */
 export interface PositionUpdate {
@@ -166,6 +189,8 @@ export interface TaskSnapshotSubtaskPayload {
   id?: number;
   /** サブタスク内容 */
   content: string;
+  /** 開始日。`YYYY-MM-DD` 形式。省略・`null` は開始日なし */
+  start_date?: string | null;
   /** 期限日。`YYYY-MM-DD` 形式。省略・`null` は期限なし */
   due_date?: string | null;
   /** 完了済みフラグ。省略は未完了 */
@@ -186,6 +211,8 @@ export interface TaskSnapshotCommentPayload {
 export interface TaskSnapshotPayload {
   /** タスク内容 */
   content: string;
+  /** 開始日。`YYYY-MM-DD` 形式。省略・`null` は開始日なし */
+  start_date?: string | null;
   /** 期限日。`YYYY-MM-DD` 形式、未設定の場合は `null` */
   due_date: string | null;
   /** 完了済みフラグ */

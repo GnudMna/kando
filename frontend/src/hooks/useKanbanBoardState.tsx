@@ -7,7 +7,7 @@ import {
   useDeferredValue,
 } from "react";
 import type { DropResult } from "@hello-pangea/dnd";
-import type { Row, Task } from "../types";
+import type { Row, Task, ViewMode } from "../types";
 import { fetchTask, type TaskSnapshotPayload } from "../api/tasks";
 import { useMemoMutations } from "./useMemos";
 import { getDueHighlight } from "../utils/dueDate";
@@ -57,7 +57,7 @@ export function useKanbanBoardState(board: BoardApi) {
     moveColumn,
   } = board;
 
-  const [viewMode, setViewMode] = useState<"kanban" | "list">("kanban");
+  const [viewMode, setViewMode] = useState<ViewMode>("kanban");
   const [searchQuery, setSearchQuery] = useState("");
   const deferredSearchQuery = useDeferredValue(searchQuery);
   const [dueSoonDays, setDueSoonDays] = useState<number>(() => {
@@ -111,7 +111,7 @@ export function useKanbanBoardState(board: BoardApi) {
   }, [highlightSourceRows, dueSoonDays]);
 
   const activeRows = isDeferredSearchActive ? searchRows : rows;
-  const activeViewMode = isSearchActive ? "list" : viewMode;
+  const activeViewMode: ViewMode = isSearchActive ? "list" : viewMode;
   const matchedTaskCount = useMemo(
     () => (isDeferredSearchActive ? countTasks(searchRows) : 0),
     [isDeferredSearchActive, searchRows],
@@ -215,6 +215,7 @@ export function useKanbanBoardState(board: BoardApi) {
         id: 0,
         column_id: colId,
         content: DRAFT_TASK_CONTENT,
+        start_date: null,
         due_date: null,
         position: 0,
         completed: false,

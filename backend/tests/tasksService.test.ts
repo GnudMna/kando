@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("../repositories/tasksRepository.js", () => ({
   TASK_RETURNING_COLUMNS:
-    "id, column_id, content, due_date::text AS due_date, position, completed",
+    "id, column_id, content, start_date::text AS start_date, due_date::text AS due_date, position, completed",
   calcPosition: vi.fn((index: number) => (index + 1) * 1000),
   fetchTaskSnapshot: vi.fn(),
   insertTask: vi.fn(),
@@ -32,10 +32,14 @@ type MockedPool = { query: MockFn; connect: MockFn };
 
 const mockedPool = pool as unknown as MockedPool;
 
+/** 開始日・期限日のどちらも指定しない作成時の日付。 */
+const NO_DATES = { start_date: null, due_date: null };
+
 const baseTask: Task = {
   id: 1,
   column_id: 10,
   content: "タスク",
+  start_date: null,
   due_date: null,
   position: 1000,
   completed: false,
@@ -71,14 +75,20 @@ describe("tasksService", () => {
       });
       vi.mocked(repository.insertTask).mockResolvedValueOnce(baseTask);
 
-      const result = await service.createTask(10, "新タスク", null, 1000, 99);
+      const result = await service.createTask(
+        10,
+        "新タスク",
+        NO_DATES,
+        1000,
+        99,
+      );
 
       expect(result).toEqual({ task: baseTask, rebalanced: [] });
       expect(repository.insertTask).toHaveBeenCalledWith(
         client,
         10,
         "新タスク",
-        null,
+        NO_DATES,
         1000,
       );
       expect(client.release).toHaveBeenCalledTimes(1);
@@ -93,13 +103,13 @@ describe("tasksService", () => {
       });
       vi.mocked(repository.insertTask).mockResolvedValueOnce(baseTask);
 
-      await service.createTask(10, "  新タスク  ", null, 1000, 99);
+      await service.createTask(10, "  新タスク  ", NO_DATES, 1000, 99);
 
       expect(repository.insertTask).toHaveBeenCalledWith(
         client,
         10,
         "新タスク",
-        null,
+        NO_DATES,
         1000,
       );
     });
@@ -120,12 +130,19 @@ describe("tasksService", () => {
       vi.mocked(repository.fetchTaskSnapshot).mockResolvedValueOnce(saved);
       const comments = [{ content: "コメント" }];
 
-      const result = await service.createTask(10, "新タスク", null, 1000, 99, {
-        completed: false,
-        checklists: [],
-        subtasks: [],
-        comments,
-      });
+      const result = await service.createTask(
+        10,
+        "新タスク",
+        NO_DATES,
+        1000,
+        99,
+        {
+          completed: false,
+          checklists: [],
+          subtasks: [],
+          comments,
+        },
+      );
 
       expect(result).toEqual({ task: saved, rebalanced: [] });
       expect(repository.syncTaskComments).toHaveBeenCalledWith(
@@ -151,7 +168,7 @@ describe("tasksService", () => {
       );
 
       await expect(
-        service.createTask(10, "新タスク", null, 1000, 99, {
+        service.createTask(10, "新タスク", NO_DATES, 1000, 99, {
           completed: false,
           checklists: [],
           subtasks: [],
@@ -174,7 +191,7 @@ describe("tasksService", () => {
       });
 
       await expect(
-        service.createTask(10, "新タスク", null, 1000, 99),
+        service.createTask(10, "新タスク", NO_DATES, 1000, 99),
       ).rejects.toThrow(NotFoundError);
       expect(repository.insertTask).not.toHaveBeenCalled();
       expect(client.release).toHaveBeenCalledTimes(1);
@@ -221,6 +238,21 @@ describe("tasksService", () => {
       expect(mockedPool.query).toHaveBeenCalledWith(
         expect.stringContaining("due_date = $1"),
         [null, 1, 99],
+      );
+    });
+
+    it("start_date を期限と併せて更新できる", async () => {
+      mockedPool.query.mockResolvedValueOnce({ rows: [baseTask] });
+
+      await service.updateTask(
+        1,
+        { start_date: "2026-06-01", due_date: "2026-06-10" },
+        99,
+      );
+
+      expect(mockedPool.query).toHaveBeenCalledWith(
+        expect.stringContaining("start_date = $1, due_date = $2"),
+        ["2026-06-01", "2026-06-10", 1, 99],
       );
     });
 
@@ -486,7 +518,13 @@ describe("tasksService", () => {
       const insertSubtask = client.query.mock.calls.find(([sql]) =>
         String(sql).startsWith("INSERT INTO subtasks"),
       );
-      expect(insertSubtask?.[1]).toEqual([1, "新サブタスク", null, false]);
+      expect(insertSubtask?.[1]).toEqual([
+        1,
+        "新サブタスク",
+        null,
+        null,
+        false,
+      ]);
       expect(repository.syncChecklists).toHaveBeenCalled();
       expect(repository.syncTaskComments).toHaveBeenCalledWith(
         client,
@@ -587,6 +625,7 @@ describe("tasksService", () => {
             id: 11,
             task_id: 1,
             content: "サブ",
+            start_date: "2026-05-10",
             due_date: "2026-05-20",
             checklists: [
               {
@@ -655,7 +694,12 @@ describe("tasksService", () => {
       const insertSubtask = client.query.mock.calls.find(([sql]) =>
         String(sql).startsWith("INSERT INTO subtasks"),
       );
-      expect(insertSubtask?.[1]).toEqual([2, "サブ", "2026-05-20"]);
+      expect(insertSubtask?.[1]).toEqual([
+        2,
+        "サブ",
+        "2026-05-10",
+        "2026-05-20",
+      ]);
       expect(client.query).toHaveBeenCalledWith("COMMIT");
       expect(client.release).toHaveBeenCalledTimes(1);
     });

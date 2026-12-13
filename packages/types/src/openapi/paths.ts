@@ -385,7 +385,8 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     method: "put",
     path: "/api/tasks/{id}",
     summary: "タスクの部分更新",
-    description: "content / due_date / completed のいずれか1つ以上を指定する。",
+    description:
+      "content / start_date / due_date / completed のいずれか1つ以上を指定する。",
     tags: ["Tasks"],
     security: authenticatedSecurity,
     request: {

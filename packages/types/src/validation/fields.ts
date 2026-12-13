@@ -321,11 +321,11 @@ export function isValidDateOnly(value: string): boolean {
 }
 
 /**
- * 任意の期限日フィールドを定義する。`YYYY-MM-DD` の文字列か `null` (未設定) を受け付ける。
+ * 任意の日付フィールド (開始日・期限日) を定義する。`YYYY-MM-DD` の文字列か `null` (未設定) を受け付ける。
  * @param field - エラーメッセージに使用するフィールド名
- * @returns 検証済み期限日を返す Zod スキーマ
+ * @returns 検証済み日付を返す Zod スキーマ
  */
-export function optionalDueDateField(field: string) {
+export function optionalDateField(field: string) {
   return z
     .string({
       error: () => `'${field}' must be a string or null`,

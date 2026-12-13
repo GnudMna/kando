@@ -1,4 +1,4 @@
-import type { DbSubtask } from "../types.js";
+import type { DateRange, DbSubtask } from "../types.js";
 import { NotFoundError } from "../errors.js";
 import {
   lockTaskOfSubtask,
@@ -17,7 +17,7 @@ import {
  * サブタスクを新規作成する。親タスクの `revision` も進める。
  * @param taskId - 親タスク ID
  * @param content - サブタスク本文
- * @param dueDate - 期限日(`YYYY-MM-DD`)。未設定は `null`
+ * @param dates - 開始日と期限日
  * @param completed - 完了済みフラグ
  * @param userId - 操作ユーザー ID
  * @returns 作成されたサブタスク(チェックリストは空)
@@ -26,7 +26,7 @@ import {
 export async function createSubtask(
   taskId: number,
   content: string,
-  dueDate: string | null,
+  dates: DateRange,
   completed: boolean,
   userId: number,
 ): Promise<DbSubtask & { checklists: [] }> {
@@ -42,7 +42,7 @@ export async function createSubtask(
       client,
       taskId,
       content.trim(),
-      dueDate,
+      dates,
       completed,
     );
     await bumpTaskRevision(client, taskId);
@@ -51,9 +51,9 @@ export async function createSubtask(
 }
 
 /**
- * サブタスクの本文・期限・完了状態を更新する。親タスクの `revision` も進める。
+ * サブタスクの本文・開始日・期限・完了状態を更新する。親タスクの `revision` も進める。
  * @param id - 更新対象サブタスク ID
- * @param patch - 更新内容(`content` / `due_date` / `completed`)。含まれるキーだけを変更する
+ * @param patch - 更新内容(`content` / `start_date` / `due_date` / `completed`)。含まれるキーだけを変更する
  * @param userId - 操作ユーザー ID
  * @returns 更新後サブタスク
  * @throws NotFoundError サブタスクが見つからない場合

@@ -183,6 +183,10 @@ export const TaskCard = memo(function TaskCard({
         subtasks: prev.subtasks.map((s) =>
           s.id === subtask.id ? { ...s, ...updated } : s,
         ),
+        // ガントチャートがサマリーの日程を表示に使うため、こちらも合わせる
+        subtask_schedule: prev.subtask_schedule?.map((s) =>
+          s.id === subtask.id ? { ...s, completed: updated.completed } : s,
+        ),
       }));
     } catch (err) {
       reportError("サブタスクの完了状態の更新に失敗しました", err);

@@ -1740,6 +1740,337 @@ select {
 }
 
 /* =========================================================================
+   ガントチャート表示
+   ========================================================================= */
+.gantt-scroll {
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.gantt-grid {
+  position: relative;
+  /* 名前欄の幅。狭い画面ではタイムラインを広く見せるため細くする (@media 560px) */
+  --gantt-name-width: 280px;
+  width: calc(var(--gantt-name-width) + var(--gantt-timeline-width));
+  /* 土日の網掛けの色 (.gantt-track と目盛りで共用) */
+  --gantt-weekend: color-mix(in srgb, var(--surface-active) 55%, transparent);
+}
+
+.gantt-header,
+.gantt-line {
+  display: flex;
+}
+
+.gantt-name-cell {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  display: flex;
+  flex: 0 0 var(--gantt-name-width);
+  align-items: center;
+  gap: 0.25rem;
+  width: var(--gantt-name-width);
+  padding: 0 0.5rem 0 0.4rem;
+  border-right: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.gantt-header {
+  border-bottom: 1px solid var(--border);
+}
+
+.gantt-header-name {
+  z-index: 3;
+  padding-left: 0.75rem;
+  color: var(--text-muted);
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.gantt-scale {
+  flex: 0 0 var(--gantt-timeline-width);
+  background: var(--surface-sunken);
+}
+
+:root[data-theme="light"] .gantt-scale {
+  background: var(--bg-subtle);
+}
+
+.gantt-scale-months,
+.gantt-scale-days {
+  display: flex;
+}
+
+.gantt-scale-month {
+  flex: none;
+  height: 1.5rem;
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.gantt-scale-month-label {
+  position: sticky;
+  left: calc(var(--gantt-name-width) + 0.5rem);
+  display: inline-block;
+  padding: 0 0.5rem;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.5rem;
+  white-space: nowrap;
+}
+
+.gantt-scale-day {
+  flex: 0 0 var(--gantt-day-width);
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.375rem;
+  text-align: center;
+}
+
+.gantt-scale-day.is-weekend {
+  background: var(--gantt-weekend);
+}
+
+.gantt-scale-day.is-today {
+  border-radius: var(--radius-sm);
+  background: var(--accent-strong);
+  color: var(--text-on-accent);
+  font-weight: 600;
+}
+
+.gantt-line {
+  min-height: 2.375rem;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.gantt-task-group:last-child .gantt-line:last-child {
+  border-bottom: none;
+}
+
+.gantt-line:hover .gantt-name-cell {
+  background: var(--surface-hover);
+}
+
+.gantt-line-subtask {
+  min-height: 2rem;
+}
+
+.gantt-toggle,
+.gantt-toggle-spacer {
+  flex: none;
+  width: 1.375rem;
+  height: 1.375rem;
+}
+
+.gantt-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.gantt-toggle:hover {
+  background: var(--surface-active);
+  color: var(--text);
+}
+
+.gantt-name {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0.2rem 0.3rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.gantt-name:hover .gantt-name-text {
+  color: var(--accent-text);
+}
+
+.gantt-name-subtask {
+  padding-left: 1rem;
+}
+
+.gantt-name-text,
+.gantt-name-meta {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.gantt-name-text {
+  font-size: 0.8125rem;
+}
+
+.gantt-name-subtask .gantt-name-text {
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.gantt-name-meta {
+  color: var(--text-muted);
+  font-size: 0.6875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.gantt-line.is-done .gantt-name-text {
+  color: var(--text-muted);
+  text-decoration: line-through;
+}
+
+.gantt-track {
+  position: relative;
+  flex: 0 0 var(--gantt-timeline-width);
+  /* 表示期間の外にはみ出したバーや今日の線を切り取る */
+  overflow: hidden;
+  /* 1 枚目: 日の区切り線、2 枚目: 月曜始まり 1 週間分のタイル (6・7 日目が土日) */
+  background-image:
+    repeating-linear-gradient(
+      to right,
+      transparent 0 calc(var(--gantt-day-width) - 1px),
+      var(--border-subtle) calc(var(--gantt-day-width) - 1px)
+        var(--gantt-day-width)
+    ),
+    linear-gradient(
+      to right,
+      transparent 0 calc(var(--gantt-day-width) * 5),
+      var(--gantt-weekend) calc(var(--gantt-day-width) * 5)
+    );
+  background-size:
+    auto,
+    calc(var(--gantt-day-width) * 7) 100%;
+  background-position:
+    0 0,
+    var(--gantt-week-offset, 0) 0;
+}
+
+.gantt-today {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--accent);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.gantt-period {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+.gantt-period-custom {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* 編集画面の入力欄 (.task-content-input) は幅いっぱいに広がるため、ツールバー向けに幅と高さを抑える */
+.gantt-period-custom .task-content-input {
+  width: 9.5rem;
+  height: 2rem;
+  padding: 0 0.5rem;
+}
+
+.gantt-bar {
+  position: absolute;
+  top: 50%;
+  height: 1.125rem;
+  border-radius: 999px;
+  background: var(--accent-strong);
+  transform: translateY(-50%);
+  cursor: grab;
+  /* タッチ操作でもドラッグできるよう、バーの上ではブラウザのスクロールを止める */
+  touch-action: none;
+  user-select: none;
+}
+
+.gantt-bar.is-dragging {
+  z-index: 1;
+  cursor: grabbing;
+  box-shadow: var(--shadow-sm);
+  opacity: 0.9;
+}
+
+/* 期間のバーの両端。つかむと開始日・期限日だけを変える */
+.gantt-bar-handle {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+}
+
+.gantt-bar-handle-start {
+  left: 0;
+}
+
+.gantt-bar-handle-end {
+  right: 0;
+}
+
+.gantt-bar-subtask {
+  height: 0.625rem;
+  background: var(--accent);
+  opacity: 0.75;
+}
+
+/* 開始日だけの項目は 1 日分を描き、右端をぼかして終わりが未定であることを示す */
+.gantt-bar-open {
+  border-radius: 999px 0 0 999px;
+  background: linear-gradient(to right, var(--accent-strong) 40%, transparent);
+}
+
+.gantt-bar-milestone {
+  width: 0.75rem;
+  height: 0.75rem;
+  margin-left: -0.375rem;
+  border-radius: 2px;
+  transform: translateY(-50%) rotate(45deg);
+}
+
+.gantt-bar-subtask.gantt-bar-milestone {
+  width: 0.5625rem;
+  height: 0.5625rem;
+  margin-left: -0.28rem;
+}
+
+.gantt-bar-overdue {
+  background: var(--overdue);
+}
+
+.gantt-bar-open.gantt-bar-overdue {
+  background: linear-gradient(to right, var(--overdue) 40%, transparent);
+}
+
+.gantt-bar-done {
+  background: var(--border-strong);
+  opacity: 0.8;
+}
+
+.gantt-bar-open.gantt-bar-done {
+  background: linear-gradient(to right, var(--border-strong) 40%, transparent);
+}
+
+/* =========================================================================
    モーダル
    ========================================================================= */
 .modal-overlay {
@@ -2951,6 +3282,10 @@ select {
 }
 
 @media (max-width: 560px) {
+  .gantt-grid {
+    --gantt-name-width: 9.5rem;
+  }
+
   .board-toolbar-right {
     display: grid;
     grid-template-columns: 1fr;

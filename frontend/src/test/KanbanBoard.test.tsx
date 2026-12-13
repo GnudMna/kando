@@ -51,6 +51,12 @@ vi.mock("../components/ListView", () => ({
   ),
 }));
 
+vi.mock("../components/GanttView", () => ({
+  GanttView: ({ rows }: { rows: unknown[] }) => (
+    <div data-testid="gantt-view">{rows.length} rows in gantt</div>
+  ),
+}));
+
 describe("KanbanBoard", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -268,6 +274,19 @@ describe("KanbanBoard", () => {
 
     expect(screen.getByTestId("list-view")).toBeInTheDocument();
     expect(screen.getByText("2 rows in list")).toBeInTheDocument();
+  });
+
+  it("ガントチャートに切り替えできること", async () => {
+    render(<KanbanBoard />, { wrapper: createQueryWrapper() });
+    fireEvent.click(screen.getByRole("button", { name: /ガント/ }));
+
+    expect(await screen.findByTestId("gantt-view")).toHaveTextContent(
+      "2 rows in gantt",
+    );
+    expect(screen.getByRole("button", { name: /ガント/ })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
   });
 
   it("「タスクを追加」ではサーバーへ作成せず下書きのモーダルを開くこと", () => {

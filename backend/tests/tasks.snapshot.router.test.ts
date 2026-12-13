@@ -265,6 +265,7 @@ describe("tasks snapshot router", () => {
     expect(subtaskUpdate?.[1]).toEqual([
       [11],
       ["更新サブタスク"],
+      [null],
       ["2026-11-30"],
       [true],
     ]);

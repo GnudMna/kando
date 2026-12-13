@@ -37,9 +37,25 @@ function clientErrorMessage(err: Error, status: number): string {
 }
 
 /**
+ * 開始日が期限日より後になる更新を拒否した DB の CHECK 制約違反か判定する。
+ * 片方の日付だけを送る部分更新は Zod では検証できないため、DB の制約違反を 400 として返す。
+ * @param err - スローされたエラーオブジェクト
+ * @returns 開始日・期限日の制約違反なら `true`
+ */
+function isDateRangeViolation(err: Error): boolean {
+  const { code, constraint } = err as { code?: unknown; constraint?: unknown };
+  return (
+    code === "23514" &&
+    typeof constraint === "string" &&
+    constraint.endsWith("_start_date_before_due_date")
+  );
+}
+
+/**
  * Express のグローバルエラーハンドラーミドルウェア。
  * `HttpError` はそのステータスコードで返す。
  * body-parser 等が付与した 4xx(不正 JSON は 400、巨大ボディは 413)もそのステータスで返す。
+ * 開始日が期限日より後になる CHECK 制約違反は 400 で返す。
  * それ以外は本番環境では汎用メッセージ、開発環境ではエラー詳細を 500 で返す。
  * @param err - スローされたエラーオブジェクト
  * @param _req - Express リクエスト(使用しない)
@@ -54,6 +70,13 @@ export function errorHandler(
 ): void {
   if (err instanceof HttpError) {
     res.status(err.status).json({ error: err.message });
+    return;
+  }
+
+  if (isDateRangeViolation(err)) {
+    res
+      .status(400)
+      .json({ error: "'start_date' must be on or before 'due_date'" });
     return;
   }
 

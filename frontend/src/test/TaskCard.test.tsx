@@ -363,6 +363,7 @@ describe("TaskCard", () => {
       id: 201,
       task_id: 1,
       content: "サブタスク1",
+      start_date: null,
       due_date: null,
       completed: true,
     };
@@ -396,6 +397,7 @@ describe("TaskCard", () => {
               {
                 ...taskWithSubtasks.subtasks[0],
                 completed: true,
+                start_date: null,
                 due_date: "2000-01-01",
               },
             ],

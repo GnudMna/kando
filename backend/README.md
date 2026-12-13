@@ -207,7 +207,7 @@ Docker Compose 起動時:
 - `limit`: `1` 〜 `100`（フロントエンドは 20 行ずつページング）
 - `offset`: `0` 以上の整数
 - `detail`: `summary`（既定）または `full`
-  - `summary`: 子要素は件数のみ返し、表示時に `GET /api/tasks/:id` で遅延読み込み。未完了サブタスクのうち最も早い期限を `subtask_due_date` で返す
+  - `summary`: 子要素は件数のみ返し、表示時に `GET /api/tasks/:id` で遅延読み込み。未完了サブタスクのうち最も早い期限を `subtask_due_date` で返す。ガントチャート用に、サブタスクの `id` / `content` / `start_date` / `due_date` / `completed` だけを `subtask_schedule` で返す（`subtasks` は空のまま）
   - `full`: サブタスク・チェックリスト・コメントをすべて含めて返却
 - `q`: 検索文字列（最大 200 文字）。タスク本文・サブタスク・チェックリスト・コメントを `ILIKE` で部分一致検索し、一致タスクのみを返却（`pg_trgm` の GIN インデックスを使用）
 
@@ -233,20 +233,21 @@ Docker Compose 起動時:
 
 ### tasks
 
-| メソッド | パス                      | 説明                                 |
-| -------- | ------------------------- | ------------------------------------ |
-| `GET`    | `/api/tasks/:id`          | タスク詳細を取得                     |
-| `POST`   | `/api/tasks`              | タスク作成（子要素も同時に作成可）   |
-| `PUT`    | `/api/tasks/:id`          | タスク本文・期限・完了状態を部分更新 |
-| `PUT`    | `/api/tasks/:id/snapshot` | タスク詳細を一括保存                 |
-| `PUT`    | `/api/tasks/:id/move`     | 所属カラム・並び順更新               |
-| `POST`   | `/api/tasks/:id/copy`     | タスクを複製（配下データ含む）       |
-| `DELETE` | `/api/tasks/:id`          | タスク削除（配下は CASCADE）         |
+| メソッド | パス                      | 説明                                         |
+| -------- | ------------------------- | -------------------------------------------- |
+| `GET`    | `/api/tasks/:id`          | タスク詳細を取得                             |
+| `POST`   | `/api/tasks`              | タスク作成（子要素も同時に作成可）           |
+| `PUT`    | `/api/tasks/:id`          | タスク本文・開始日・期限・完了状態を部分更新 |
+| `PUT`    | `/api/tasks/:id/snapshot` | タスク詳細を一括保存                         |
+| `PUT`    | `/api/tasks/:id/move`     | 所属カラム・並び順更新                       |
+| `POST`   | `/api/tasks/:id/copy`     | タスクを複製（配下データ含む）               |
+| `DELETE` | `/api/tasks/:id`          | タスク削除（配下は CASCADE）                 |
 
 補足:
 
-- `PUT /api/tasks/:id` のボディは `content` / `due_date` / `completed` のいずれか 1 つ以上を指定
-- `due_date` は `YYYY-MM-DD` 形式（`null` で解除可）
+- `PUT /api/tasks/:id` のボディは `content` / `start_date` / `due_date` / `completed` のいずれか 1 つ以上を指定
+- `start_date`（開始日）と `due_date`（期限）は `YYYY-MM-DD` 形式（`null` で解除可）
+- 開始日は期限以前でなければならない。両方を送ったときは入力検証で、片方だけを更新して逆転する場合は DB の CHECK 制約で 400 を返す（タスク・サブタスク共通）
 - `POST /api/tasks` に `completed` / `checklists` / `subtasks` / `comments` を指定すると、タスクと子要素を単一トランザクションで作成する。子要素の形式はスナップショット保存と同じだが、すべて新規作成のため `id` は指定できない
 - `position` は小数も受け付ける（DB は `FLOAT`）
 
@@ -255,11 +256,11 @@ Docker Compose 起動時:
 | メソッド | パス                | 説明                                           |
 | -------- | ------------------- | ---------------------------------------------- |
 | `POST`   | `/api/subtasks`     | サブタスク作成                                 |
-| `PUT`    | `/api/subtasks/:id` | サブタスクの本文・期限・完了状態の更新         |
+| `PUT`    | `/api/subtasks/:id` | サブタスクの本文・開始日・期限・完了状態の更新 |
 | `DELETE` | `/api/subtasks/:id` | サブタスク削除（配下チェックリストは CASCADE） |
 
-- `due_date` は `YYYY-MM-DD` 形式の文字列か `null`（期限なし）。`completed` は boolean で、作成時に省略すると `false`
-- `PUT` は `content` / `due_date` / `completed` のいずれか 1 つ以上が必須で、指定した項目だけを更新する。`due_date: null` で期限を解除する
+- `start_date` / `due_date` は `YYYY-MM-DD` 形式の文字列か `null`（未設定）。`completed` は boolean で、作成時に省略すると `false`
+- `PUT` は `content` / `start_date` / `due_date` / `completed` のいずれか 1 つ以上が必須で、指定した項目だけを更新する。`start_date: null` / `due_date: null` で解除する
 
 ### checklist-items
 
@@ -304,7 +305,7 @@ Docker Compose 起動時:
 
 サブタスク・チェックリスト項目・コメントの個別 API（`/api/subtasks`、`/api/checklist-items`、`/api/task-comments` の作成・更新・削除）も、親タスクを `FOR UPDATE` でロックしたうえで同じトランザクション内で `revision` を 1 進めます。これらのレスポンスは子要素だけで `revision` を含まないため、クライアントは `GET /api/tasks/:id` でタスクを取り直して `revision` を更新します。
 
-`id` を持つ子要素は更新、`id` のない子要素は新規作成、リクエストに含まれない既存の子要素は削除されます。並び順は配列の順になります。そのタスクに属さない `id` を指定すると 400 を返します。サブタスクの `due_date` を省略すると期限なし、`completed` を省略すると未完了として保存します。
+`id` を持つ子要素は更新、`id` のない子要素は新規作成、リクエストに含まれない既存の子要素は削除されます。並び順は配列の順になります。そのタスクに属さない `id` を指定すると 400 を返します。タスク・サブタスクの `start_date` とサブタスクの `due_date` を省略すると未設定、`completed` を省略すると未完了として保存します。
 
 リクエスト例:
 
@@ -312,6 +313,7 @@ Docker Compose 起動時:
 {
   "revision": 3,
   "content": "タスク本文",
+  "start_date": "2026-11-20",
   "due_date": "2026-12-01",
   "completed": false,
   "checklists": [{ "id": 21, "content": "項目", "completed": false }],
@@ -319,6 +321,7 @@ Docker Compose 起動時:
     {
       "id": 11,
       "content": "サブタスク",
+      "start_date": "2026-11-25",
       "due_date": "2026-11-30",
       "completed": false,
       "checklists": [{ "content": "新規サブ項目", "completed": false }]

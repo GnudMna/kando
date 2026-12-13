@@ -13,6 +13,10 @@ interface SubtaskSectionProps {
   onSaveSubtaskEdit: (subtaskId: number | TempId) => void;
   onCancelSubtaskEdit: () => void;
   onRemoveSubtask: (subtaskId: number | TempId) => void;
+  onSubtaskStartDateChange: (
+    subtaskId: number | TempId,
+    startDate: string | null,
+  ) => void;
   onSubtaskDueDateChange: (
     subtaskId: number | TempId,
     dueDate: string | null,
@@ -78,6 +82,7 @@ export function SubtaskSection({
   onSaveSubtaskEdit,
   onCancelSubtaskEdit,
   onRemoveSubtask,
+  onSubtaskStartDateChange,
   onSubtaskDueDateChange,
   onToggleSubtaskCompleted,
   parentDueDate,
@@ -116,6 +121,7 @@ export function SubtaskSection({
           onSaveEdit={onSaveSubtaskEdit}
           onCancelEdit={onCancelSubtaskEdit}
           onRemove={onRemoveSubtask}
+          onStartDateChange={onSubtaskStartDateChange}
           onDueDateChange={onSubtaskDueDateChange}
           onToggleCompleted={onToggleSubtaskCompleted}
           parentDueDate={parentDueDate}

@@ -192,6 +192,22 @@ export function formatDueDate(value: string): string {
 }
 
 /**
+ * 開始日が期限日より後かを判定する。どちらかが未設定なら `false`。
+ * @param startDate - 開始日
+ * @param dueDate - 期限日
+ * @returns 開始日が期限日より後なら `true`
+ */
+export function isStartAfterDue(
+  startDate: string | null | undefined,
+  dueDate: string | null | undefined,
+): boolean {
+  const start = normalizeDueDateValue(startDate ?? null);
+  const due = normalizeDueDateValue(dueDate ?? null);
+  if (start === null || due === null) return false;
+  return start > due;
+}
+
+/**
  * サブタスクの期限が親タスクの期限より後かを判定する。どちらかが未設定なら `false`。
  * @param subtaskDueDate - サブタスクの期限日
  * @param parentDueDate - 親タスクの期限日

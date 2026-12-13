@@ -69,7 +69,7 @@ describe("tasks router", () => {
       expect(tasksService.createTask).toHaveBeenCalledWith(
         10,
         "新タスク",
-        "2026-06-01",
+        { start_date: null, due_date: "2026-06-01" },
         1000,
         99,
         undefined,
@@ -97,7 +97,7 @@ describe("tasks router", () => {
       expect(tasksService.createTask).toHaveBeenCalledWith(
         10,
         "新タスク",
-        null,
+        { start_date: null, due_date: null },
         1000,
         99,
         {
@@ -187,7 +187,7 @@ describe("tasks router", () => {
       expect(res.status).toBe(400);
       expect(res.body).toEqual({
         error:
-          "At least one of 'content', 'due_date', or 'completed' is required",
+          "At least one of 'content', 'start_date', 'due_date', or 'completed' is required",
       });
     });
 

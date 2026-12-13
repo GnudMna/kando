@@ -1,13 +1,14 @@
-import type { DbSubtask } from "../types.js";
+import type { DateRange, DbSubtask } from "../types.js";
 import type { Queryable } from "./rowsRepository.js";
 
-/** サブタスクの返却列。`due_date` は Date 変換を避けて `YYYY-MM-DD` 文字列で返す。 */
+/** サブタスクの返却列。`start_date` / `due_date` は Date 変換を避けて `YYYY-MM-DD` 文字列で返す。 */
 const SUBTASK_RETURNING_COLUMNS =
-  "id, task_id, content, due_date::text AS due_date, completed";
+  "id, task_id, content, start_date::text AS start_date, due_date::text AS due_date, completed";
 
 /** サブタスク更新で変更できる項目。指定したキーだけを更新する。 */
 export interface SubtaskPatch {
   content?: string;
+  start_date?: string | null;
   due_date?: string | null;
   completed?: boolean;
 }
@@ -17,7 +18,7 @@ export interface SubtaskPatch {
  * @param client - クエリ実行クライアント
  * @param taskId - 親タスク ID
  * @param content - サブタスク本文
- * @param dueDate - 期限日(`YYYY-MM-DD`)。未設定は `null`
+ * @param dates - 開始日と期限日
  * @param completed - 完了済みフラグ
  * @returns 作成されたサブタスクレコード
  */
@@ -25,19 +26,19 @@ export async function insertSubtask(
   client: Queryable,
   taskId: number,
   content: string,
-  dueDate: string | null,
+  dates: DateRange,
   completed: boolean,
 ): Promise<DbSubtask> {
   const result = await client.query<DbSubtask>(
-    `INSERT INTO subtasks (task_id, content, due_date, completed) VALUES ($1, $2, $3, $4)
+    `INSERT INTO subtasks (task_id, content, start_date, due_date, completed) VALUES ($1, $2, $3, $4, $5)
      RETURNING ${SUBTASK_RETURNING_COLUMNS}`,
-    [taskId, content, dueDate, completed],
+    [taskId, content, dates.start_date, dates.due_date, completed],
   );
   return result.rows[0];
 }
 
 /**
- * サブタスクの本文・期限・完了状態を更新する。`patch` に含まれるキーだけを変更する。
+ * サブタスクの本文・開始日・期限・完了状態を更新する。`patch` に含まれるキーだけを変更する。
  * @param client - クエリ実行クライアント
  * @param id - 更新対象サブタスク ID
  * @param patch - 更新内容。1 つ以上のキーを含むこと
@@ -56,7 +57,11 @@ export async function updateSubtaskFields(
     values.push(patch.content);
     updates.push(`content = $${values.length}`);
   }
-  // due_date: null(期限解除)と未指定を区別するため、キーの有無で判定する
+  // start_date / due_date: null(解除)と未指定を区別するため、キーの有無で判定する
+  if (Object.prototype.hasOwnProperty.call(patch, "start_date")) {
+    values.push(patch.start_date ?? null);
+    updates.push(`start_date = $${values.length}`);
+  }
   if (Object.prototype.hasOwnProperty.call(patch, "due_date")) {
     values.push(patch.due_date ?? null);
     updates.push(`due_date = $${values.length}`);

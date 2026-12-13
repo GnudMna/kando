@@ -52,6 +52,7 @@ router.post(
     const {
       column_id,
       content,
+      start_date,
       due_date,
       position,
       completed,
@@ -61,6 +62,7 @@ router.post(
     } = req.body as {
       column_id: number;
       content: string;
+      start_date?: string | null;
       due_date?: string | null;
       position: number;
       completed?: boolean;
@@ -78,7 +80,7 @@ router.post(
     const { task, rebalanced } = await createTask(
       column_id,
       content,
-      due_date ?? null,
+      { start_date: start_date ?? null, due_date: due_date ?? null },
       position,
       req.userId!,
       hasSnapshot
@@ -96,7 +98,7 @@ router.post(
 
 /**
  * PUT /api/tasks/:id
- * タスクの内容・期限・完了状態を部分更新する。
+ * タスクの内容・開始日・期限・完了状態を部分更新する。
  */
 router.put(
   "/:id",
@@ -110,12 +112,17 @@ router.put(
 
     const body = req.body as {
       content?: string | null;
+      start_date?: string | null;
       due_date?: string | null;
       completed?: boolean;
     };
     const contentProvided = Object.prototype.hasOwnProperty.call(
       body,
       "content",
+    );
+    const startDateProvided = Object.prototype.hasOwnProperty.call(
+      body,
+      "start_date",
     );
     const dueDateProvided = Object.prototype.hasOwnProperty.call(
       body,
@@ -126,10 +133,15 @@ router.put(
       "completed",
     );
 
-    if (!contentProvided && !dueDateProvided && !completedProvided) {
+    if (
+      !contentProvided &&
+      !startDateProvided &&
+      !dueDateProvided &&
+      !completedProvided
+    ) {
       res.status(400).json({
         error:
-          "At least one of 'content', 'due_date', or 'completed' is required",
+          "At least one of 'content', 'start_date', 'due_date', or 'completed' is required",
       });
       return;
     }
@@ -141,10 +153,12 @@ router.put(
 
     const patch: {
       content?: string;
+      start_date?: string | null;
       due_date?: string | null;
       completed?: boolean;
     } = {};
     if (contentProvided) patch.content = body.content as string;
+    if (startDateProvided) patch.start_date = body.start_date ?? null;
     if (dueDateProvided) patch.due_date = body.due_date ?? null;
     if (completedProvided) patch.completed = body.completed as boolean;
 

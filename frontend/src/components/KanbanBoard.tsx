@@ -13,10 +13,13 @@ const TaskEditModal = lazy(() =>
 const ListView = lazy(() =>
   import("./ListView").then((m) => ({ default: m.ListView })),
 );
+const GanttView = lazy(() =>
+  import("./GanttView").then((m) => ({ default: m.GanttView })),
+);
 
 /**
  * かんばんボードのメインコンポーネント。
- * 行・カラム・タスクのレンダリング、ドラッグ&ドロップ操作、カンバンビュー・リストビューの切り替え、
+ * 行・カラム・タスクのレンダリング、ドラッグ&ドロップ操作、カンバン・リスト・ガントチャート表示の切り替え、
  * タスク編集モーダルおよび削除確認ダイアログの表示を管理する。
  * @returns かんばんボード UI の JSX 要素
  */
@@ -151,6 +154,15 @@ export function KanbanBoard() {
           taskDueHighlights={taskDueHighlights}
           dueSoonDays={dueSoonDays}
         />
+      ) : activeViewMode === "gantt" ? (
+        <Suspense fallback={null}>
+          <GanttView
+            rows={activeRows}
+            onRowHeaderRender={renderRowHeader}
+            onTaskClick={handleEditTask}
+            onTaskPatched={patchTask}
+          />
+        </Suspense>
       ) : (
         <Suspense fallback={null}>
           <ListView

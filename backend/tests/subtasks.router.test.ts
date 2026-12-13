@@ -233,7 +233,7 @@ describe("subtasks router", () => {
     expect(res.body.due_date).toBe("2026-12-31");
     const statements = issuedStatements(client);
     expect(statements[1][0]).toContain("due_date::text AS due_date");
-    expect(statements[1][1]).toEqual([1, "サブ", "2026-12-31", false]);
+    expect(statements[1][1]).toEqual([1, "サブ", null, "2026-12-31", false]);
   });
 
   it("POST /api/subtasks は期限省略時に null で保存する", async () => {
@@ -250,7 +250,13 @@ describe("subtasks router", () => {
       .post("/api/subtasks")
       .send({ task_id: 1, content: "サブ" });
 
-    expect(issuedStatements(client)[1][1]).toEqual([1, "サブ", null, false]);
+    expect(issuedStatements(client)[1][1]).toEqual([
+      1,
+      "サブ",
+      null,
+      null,
+      false,
+    ]);
   });
 
   it("PUT /api/subtasks/:id は期限だけを更新できる", async () => {
@@ -318,7 +324,7 @@ describe("subtasks router", () => {
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
       error:
-        "At least one of 'content', 'due_date', or 'completed' is required",
+        "At least one of 'content', 'start_date', 'due_date', or 'completed' is required",
     });
     expect(mockedPool.connect).not.toHaveBeenCalled();
   });
@@ -349,7 +355,7 @@ describe("subtasks router", () => {
     expect(res.body.completed).toBe(true);
     const statements = issuedStatements(client);
     expect(statements[1][0]).toContain(
-      "RETURNING id, task_id, content, due_date::text AS due_date, completed",
+      "RETURNING id, task_id, content, start_date::text AS start_date, due_date::text AS due_date, completed",
     );
     expect(statements[1][1]).toEqual([true, 10, 99]);
     expect(statements[2]).toEqual([BUMP_REVISION_SQL, [1]]);
@@ -377,6 +383,90 @@ describe("subtasks router", () => {
       .post("/api/subtasks")
       .send({ task_id: 1, content: "サブ", completed: true });
 
-    expect(issuedStatements(client)[1][1]).toEqual([1, "サブ", null, true]);
+    expect(issuedStatements(client)[1][1]).toEqual([
+      1,
+      "サブ",
+      null,
+      null,
+      true,
+    ]);
+  });
+
+  it("POST /api/subtasks は開始日を保存する", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FOR UPDATE")) return { rows: [{ id: 1 }] };
+      if (sql.includes("INSERT INTO subtasks")) {
+        return {
+          rows: [
+            {
+              id: 10,
+              task_id: 1,
+              content: "サブ",
+              start_date: "2026-12-01",
+              due_date: "2026-12-31",
+              completed: false,
+            },
+          ],
+        };
+      }
+    });
+
+    const res = await request(createApp()).post("/api/subtasks").send({
+      task_id: 1,
+      content: "サブ",
+      start_date: "2026-12-01",
+      due_date: "2026-12-31",
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.body.start_date).toBe("2026-12-01");
+    expect(issuedStatements(client)[1][1]).toEqual([
+      1,
+      "サブ",
+      "2026-12-01",
+      "2026-12-31",
+      false,
+    ]);
+  });
+
+  it("POST /api/subtasks は開始日が期限日より後なら 400 を返す", async () => {
+    const res = await request(createApp()).post("/api/subtasks").send({
+      task_id: 1,
+      content: "サブ",
+      start_date: "2026-12-31",
+      due_date: "2026-12-01",
+    });
+
+    expect(res.status).toBe(400);
+    expect(mockedPool.connect).not.toHaveBeenCalled();
+  });
+
+  it("PUT /api/subtasks/:id は開始日だけを更新できる", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FOR UPDATE OF t")) return { rows: [{ id: 1 }] };
+      if (sql.includes("UPDATE subtasks SET start_date = $1")) {
+        return {
+          rows: [
+            {
+              id: 10,
+              task_id: 1,
+              content: "サブ",
+              start_date: "2026-12-01",
+              due_date: null,
+              completed: false,
+            },
+          ],
+        };
+      }
+    });
+
+    const res = await request(createApp())
+      .put("/api/subtasks/10")
+      .send({ start_date: "2026-12-01" });
+
+    expect(res.status).toBe(200);
+    const statements = issuedStatements(client);
+    expect(statements[1][0]).toContain("SET start_date = $1");
+    expect(statements[1][1]).toEqual(["2026-12-01", 10, 99]);
   });
 });

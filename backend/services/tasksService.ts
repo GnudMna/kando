@@ -3,6 +3,7 @@ import { pool } from "../db.js";
 import { withTransaction } from "../transaction.js";
 import {
   MAX_TASK_CONTENT_LENGTH,
+  type DateRange,
   type DbTask,
   type Task,
   type TaskSnapshotPayload,
@@ -32,10 +33,10 @@ const MOVE_LOCK_MAX_ATTEMPTS = 3;
  * タスクを作成する。カラムの所有権を確認してから INSERT する。
  * @param column_id - タスクを追加するカラム ID
  * @param content - タスク本文
- * @param due_date - 期限日(`YYYY-MM-DD`)。未設定は `null`
+ * @param dates - 開始日と期限日
  * @param position - カラム内の表示順
  * @param userId - 操作ユーザーの ID
- * @param snapshot - 同一トランザクションで保存するサブタスク・チェックリスト・コメント・完了状態。省略時は本文と期限のみ
+ * @param snapshot - 同一トランザクションで保存するサブタスク・チェックリスト・コメント・完了状態。省略時は本文と日付のみ
  * @returns 作成したタスクと、振り直された他タスクの position。`snapshot` 省略時の子要素は空配列
  * @throws NotFoundError カラムがユーザーのものでない場合
  * @throws HttpError `snapshot` のバリデーションエラー
@@ -43,10 +44,10 @@ const MOVE_LOCK_MAX_ATTEMPTS = 3;
 export async function createTask(
   column_id: number,
   content: string,
-  due_date: string | null,
+  dates: DateRange,
   position: number,
   userId: number,
-  snapshot?: Omit<SnapshotContent, "content" | "due_date">,
+  snapshot?: Omit<SnapshotContent, "content" | "start_date" | "due_date">,
 ): Promise<{ task: Task; rebalanced: PositionSlot[] }> {
   return withTransaction(async (client) => {
     const colCheck = await client.query<{ id: number }>(
@@ -66,15 +67,15 @@ export async function createTask(
       client,
       column_id,
       trimmedContent,
-      due_date,
+      dates,
       placed.position,
     );
     const task = snapshot
       ? await applyTaskSnapshot(
           client,
           created.id,
-          { ...snapshot, content: trimmedContent, due_date },
-          due_date,
+          { ...snapshot, ...dates, content: trimmedContent },
+          dates.due_date,
         )
       : created;
     return { task, rebalanced: placed.rebalance };
@@ -83,6 +84,7 @@ export async function createTask(
 
 type TaskPatch = {
   content?: string;
+  start_date?: string | null;
   due_date?: string | null;
   completed?: boolean;
 };
@@ -90,7 +92,7 @@ type TaskPatch = {
 /**
  * タスクのフィールドを部分更新する。
  * @param id - 更新対象タスク ID
- * @param patch - 更新するフィールド(`content` / `due_date` / `completed`)
+ * @param patch - 更新するフィールド(`content` / `start_date` / `due_date` / `completed`)
  * @param userId - 操作ユーザーの ID
  * @returns 更新後タスク
  * @throws NotFoundError タスクがユーザーのものでない場合
@@ -103,11 +105,15 @@ export async function updateTask(
   const updates: string[] = [];
   const values: Array<string | number | boolean | null> = [];
 
-  // hasOwnProperty でキーの「存在」を判定し、due_date: null(期限クリア)と
+  // hasOwnProperty でキーの「存在」を判定し、start_date / due_date: null(クリア)と
   // キー未指定(フィールドを変更しない)を区別する
   if (Object.prototype.hasOwnProperty.call(patch, "content")) {
     updates.push(`content = $${values.length + 1}`);
     values.push((patch.content as string).trim());
+  }
+  if (Object.prototype.hasOwnProperty.call(patch, "start_date")) {
+    updates.push(`start_date = $${values.length + 1}`);
+    values.push(patch.start_date ?? null);
   }
   if (Object.prototype.hasOwnProperty.call(patch, "due_date")) {
     updates.push(`due_date = $${values.length + 1}`);
@@ -184,9 +190,15 @@ async function applyTaskSnapshot(
   payload = trimSnapshotContent(payload);
   await client.query(
     `UPDATE tasks
-     SET content = $1, due_date = $2, completed = $3, revision = revision + 1
-     WHERE id = $4`,
-    [payload.content, due_date, payload.completed, id],
+     SET content = $1, start_date = $2, due_date = $3, completed = $4, revision = revision + 1
+     WHERE id = $5`,
+    [
+      payload.content,
+      payload.start_date ?? null,
+      due_date,
+      payload.completed,
+      id,
+    ],
   );
 
   const existingSubtaskResult = await client.query<{ id: number }>(
@@ -216,12 +228,13 @@ async function applyTaskSnapshot(
   }
   if (subtasksToUpdate.length > 0) {
     await client.query(
-      `UPDATE subtasks SET content = updates.content, due_date = updates.due_date, completed = updates.completed
-       FROM unnest($1::int[], $2::text[], $3::date[], $4::boolean[]) AS updates(id, content, due_date, completed)
+      `UPDATE subtasks SET content = updates.content, start_date = updates.start_date, due_date = updates.due_date, completed = updates.completed
+       FROM unnest($1::int[], $2::text[], $3::date[], $4::date[], $5::boolean[]) AS updates(id, content, start_date, due_date, completed)
        WHERE subtasks.id = updates.id`,
       [
         subtasksToUpdate.map((s) => s.id),
         subtasksToUpdate.map((s) => s.content),
+        subtasksToUpdate.map((s) => s.start_date ?? null),
         subtasksToUpdate.map((s) => s.due_date ?? null),
         subtasksToUpdate.map((s) => s.completed ?? false),
       ],
@@ -238,10 +251,11 @@ async function applyTaskSnapshot(
     }
 
     const createdSubtaskResult = await client.query<{ id: number }>(
-      "INSERT INTO subtasks (task_id, content, due_date, completed) VALUES ($1, $2, $3, $4) RETURNING id",
+      "INSERT INTO subtasks (task_id, content, start_date, due_date, completed) VALUES ($1, $2, $3, $4, $5) RETURNING id",
       [
         id,
         subtask.content,
+        subtask.start_date ?? null,
         subtask.due_date ?? null,
         subtask.completed ?? false,
       ],
@@ -461,12 +475,13 @@ export async function copyTask(id: number, userId: number): Promise<Task> {
 
     // コピー先は未完了タスクとして作成し、サブタスク・チェックリストも未完了で複製する
     const newTaskResult = await client.query<DbTask>(
-      `INSERT INTO tasks (column_id, content, due_date, position, completed)
-       VALUES ($1, $2, $3, $4, false)
+      `INSERT INTO tasks (column_id, content, start_date, due_date, position, completed)
+       VALUES ($1, $2, $3, $4, $5, false)
        RETURNING ${TASK_RETURNING_COLUMNS}`,
       [
         srcTask.column_id,
         buildCopyContent(srcTask.content),
+        srcTask.start_date,
         srcTask.due_date,
         newPosition,
       ],
@@ -502,8 +517,8 @@ export async function copyTask(id: number, userId: number): Promise<Task> {
 
     for (const subtask of srcTask.subtasks) {
       const newSubtaskResult = await client.query<{ id: number }>(
-        "INSERT INTO subtasks (task_id, content, due_date) VALUES ($1, $2, $3) RETURNING id",
-        [newTask.id, subtask.content, subtask.due_date],
+        "INSERT INTO subtasks (task_id, content, start_date, due_date) VALUES ($1, $2, $3, $4) RETURNING id",
+        [newTask.id, subtask.content, subtask.start_date, subtask.due_date],
       );
       const newSubtaskId = newSubtaskResult.rows[0]?.id;
       if (!newSubtaskId) throw new Error("Failed to copy subtask");
