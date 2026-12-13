@@ -73,6 +73,41 @@ describe("columnsService", () => {
     expect(client.release).toHaveBeenCalled();
   });
 
+  it("createColumn・updateColumnTitle はタイトルの前後の空白を除く", async () => {
+    const client = {
+      query: vi.fn().mockResolvedValue({ rows: [] }),
+      release: vi.fn(),
+    };
+    vi.mocked(pool.connect).mockResolvedValue(client as never);
+    vi.mocked(repository.createColumn).mockResolvedValue({
+      column: { id: 10, title: "列", position: 1000, row_id: 1 },
+      rebalanced: [],
+    });
+    vi.mocked(repository.updateColumnTitle).mockResolvedValue({
+      id: 10,
+      title: "列",
+      position: 1000,
+      row_id: 1,
+    });
+
+    await service.createColumn(" 列 ", 1000, 1, 99);
+    await service.updateColumnTitle(10, "  列", 99);
+
+    expect(repository.createColumn).toHaveBeenCalledWith(
+      client,
+      "列",
+      1000,
+      1,
+      99,
+    );
+    expect(repository.updateColumnTitle).toHaveBeenCalledWith(
+      pool,
+      10,
+      "列",
+      99,
+    );
+  });
+
   it("updateColumnTitle は repository を呼び出して更新結果を返す", async () => {
     const column: Column = {
       id: 10,

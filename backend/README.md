@@ -103,6 +103,7 @@ pnpm run migrate:down
 | `20261213035916_user_sessions.sql`                  | `user_sessions` を追加し `users.token_version` を削除（ログアウトを端末単位にする）                     |
 | `20261213035931_memo_revision.sql`                  | `memos.revision` を追加（メモ更新の競合検出）                                                           |
 | `20261213064508_start_date.sql`                     | `tasks.start_date`・`subtasks.start_date` と、開始日 <= 期限日の CHECK 制約を追加                       |
+| `20261213110034_trim-usernames.sql`                 | `users.username` の前後の空白を除く（JS の trim と同じ範囲。除去後に重複する行は変更しない）            |
 
 ### レガシー DB からの移行
 

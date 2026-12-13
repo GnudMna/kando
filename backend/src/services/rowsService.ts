@@ -23,7 +23,7 @@ export async function createRow(
   position: number,
   userId: number,
 ): Promise<DbRow> {
-  return insertRow(pool, title, position, userId);
+  return insertRow(pool, title.trim(), position, userId);
 }
 
 /**
@@ -40,7 +40,7 @@ export async function createRowWithDefaultColumns(
   userId: number,
 ): Promise<Row> {
   return withTransaction(async (client) => {
-    const row = await insertRow(client, title, position, userId);
+    const row = await insertRow(client, title.trim(), position, userId);
     const columns: DbColumn[] = [];
 
     for (const [index, columnTitle] of DEFAULT_COLUMN_TITLES.entries()) {
@@ -69,7 +69,7 @@ export async function updateRowTitle(
   title: string,
   userId: number,
 ): Promise<DbRow | null> {
-  return updateRowTitleQuery(pool, id, title, userId);
+  return updateRowTitleQuery(pool, id, title.trim(), userId);
 }
 
 /**

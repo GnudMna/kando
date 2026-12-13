@@ -47,6 +47,25 @@ describe("rowsService", () => {
     );
   });
 
+  it("createRow・updateRowTitle はタイトルの前後の空白を除く", async () => {
+    vi.mocked(repository.insertRow).mockResolvedValue({
+      id: 1,
+      title: "行",
+      position: 1000,
+    });
+    vi.mocked(repository.updateRowTitle).mockResolvedValue({
+      id: 1,
+      title: "行",
+      position: 1000,
+    });
+
+    await service.createRow("  行 ", 1000, 99);
+    await service.updateRowTitle(1, " 行  ", 99);
+
+    expect(repository.insertRow).toHaveBeenCalledWith(pool, "行", 1000, 99);
+    expect(repository.updateRowTitle).toHaveBeenCalledWith(pool, 1, "行", 99);
+  });
+
   it("createRowWithDefaultColumns はトランザクションで行とカラムを作成する", async () => {
     const client = {
       query: vi.fn(),

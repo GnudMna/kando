@@ -88,10 +88,12 @@ router.post(
       return;
     }
 
-    const { username, password } = req.body as {
+    const { username: rawUsername, password } = req.body as {
       username: string;
       password: string;
     };
+    // 自動入力などで混入する前後の空白でログインできなくならないよう除く
+    const username = rawUsername.trim();
 
     const passwordHash = await bcrypt.hash(password, BCRYPT_ROUNDS);
     const userId = await withTransaction(async (client) => {
@@ -153,10 +155,12 @@ router.post(
       return;
     }
 
-    const { username, password } = req.body as {
+    const { username: rawUsername, password } = req.body as {
       username: string;
       password: string;
     };
+    // 自動入力などで混入する前後の空白でログインできなくならないよう除く
+    const username = rawUsername.trim();
 
     const result = await pool.query<{
       id: number;

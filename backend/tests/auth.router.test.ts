@@ -236,6 +236,48 @@ describe("auth router", () => {
     );
   });
 
+  it("POST /api/auth/login はユーザー名の前後の空白を除いて照合する", async () => {
+    const passwordHash = await bcrypt.hash("validpassword12", 12);
+    mockedPool.query.mockResolvedValueOnce({
+      rows: [{ id: 3, password_hash: passwordHash }],
+    });
+
+    const res = await request(createApp())
+      .post("/api/auth/login")
+      .send({ username: "  alice ", password: "validpassword12" });
+
+    expect(res.status).toBe(200);
+    expect(mockedPool.query).toHaveBeenCalledWith(
+      expect.stringContaining("FROM users WHERE username"),
+      ["alice"],
+    );
+  });
+
+  it("POST /api/auth/register はユーザー名の前後の空白を除いて保存する", async () => {
+    const client: MockedClient = { query: vi.fn(), release: vi.fn() };
+    mockedPool.connect.mockResolvedValue(client);
+    client.query.mockImplementation(async (sql: unknown) => {
+      const statement = String(sql);
+      if (statement.includes("SELECT COUNT(*) FROM users")) {
+        return { rows: [{ count: "0" }] };
+      }
+      if (statement.includes("INSERT INTO users")) {
+        return { rows: [{ id: 7 }] };
+      }
+      return { rows: [] };
+    });
+
+    const res = await request(createApp())
+      .post("/api/auth/register")
+      .send({ username: "newuser ", password: "validpassword12" });
+
+    expect(res.status).toBe(201);
+    expect(client.query).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO users"),
+      ["newuser", expect.any(String)],
+    );
+  });
+
   it("POST /api/auth/login は呼び出しごとに別のセッションを作る", async () => {
     const passwordHash = await bcrypt.hash("validpassword12", 12);
     mockedPool.query.mockResolvedValue({

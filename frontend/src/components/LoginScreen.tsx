@@ -63,8 +63,9 @@ export function LoginScreen({
     e.preventDefault();
     if (!username || !password || isSubmitting) return;
 
+    const trimmedUsername = username.trim();
     const schema = mode === "login" ? loginBodySchema : registerBodySchema;
-    const parsed = schema.safeParse({ username, password });
+    const parsed = schema.safeParse({ username: trimmedUsername, password });
     if (!parsed.success) {
       setValidationError(formatZodError(parsed.error));
       return;
@@ -74,9 +75,9 @@ export function LoginScreen({
     setIsSubmitting(true);
     try {
       if (mode === "login") {
-        await onLogin(username, password);
+        await onLogin(trimmedUsername, password);
       } else {
-        await onRegister(username, password);
+        await onRegister(trimmedUsername, password);
       }
     } finally {
       setIsSubmitting(false);

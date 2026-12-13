@@ -24,7 +24,7 @@ export async function createColumn(
   userId: number,
 ): Promise<{ column: DbColumn; rebalanced: PositionSlot[] } | null> {
   return withTransaction((client) =>
-    createColumnQuery(client, title, position, row_id, userId),
+    createColumnQuery(client, title.trim(), position, row_id, userId),
   );
 }
 
@@ -40,7 +40,7 @@ export async function updateColumnTitle(
   title: string,
   userId: number,
 ): Promise<DbColumn | null> {
-  return updateColumnTitleQuery(pool, id, title, userId);
+  return updateColumnTitleQuery(pool, id, title.trim(), userId);
 }
 
 /**
