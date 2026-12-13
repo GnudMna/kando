@@ -44,7 +44,7 @@ pnpm --filter @kando/types run build
 ## OpenAPI 仕様の更新手順
 
 1. `src/validation/` または `src/openapi/` のスキーマ・パス定義を変更
-2. `pnpm --filter @kando/types run test` でスナップショットテストを確認
+2. `pnpm --filter @kando/types run test` でスナップショットの差分を確認し、意図どおりなら `pnpm --filter @kando/types run test -u` で更新 (`src/openapi/__snapshots__/`)
 3. `pnpm --filter ./backend run openapi:generate` で `backend/openapi/openapi.json` を再生成（生成物は Git 管理外。`backend` の `build` / `dev` でも自動生成される）
 4. `GET /api/openapi.json` および Swagger UI に反映される
 
@@ -57,5 +57,6 @@ pnpm --filter @kando/types run test:coverage
 
 ## 関連ドキュメント
 
-- [backend/README.md](../../backend/README.md) — API エンドポイント一覧・OpenAPI 配信
+- [docs/dev/api.md](../../docs/dev/api.md) — API リファレンス・OpenAPI 配信
+- [backend/README.md](../../backend/README.md) — バックエンド
 - [README.md](../../README.md) — プロジェクト全体

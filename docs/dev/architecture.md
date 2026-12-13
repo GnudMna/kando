@@ -27,7 +27,7 @@
 
 ## プロジェクト構成
 
-pnpm workspace で 3 パッケージを管理しています。
+pnpm workspaces で、ルートと 3 つのパッケージを管理しています。
 
 | パッケージ       | パス              | 役割                             |
 | ---------------- | ----------------- | -------------------------------- |
@@ -38,48 +38,31 @@ pnpm workspace で 3 パッケージを管理しています。
 
 ```text
 .
-├── backend/              # Express API
-│   ├── migrations/       # node-pg-migrate（初期スキーマ、token_version（後に user_sessions へ置き換え）、task.revision、検索用 pg_trgm インデックス、NOT NULL 制約の追加、サブタスクの期限と完了状態、端末単位のセッション user_sessions、memo.revision、タスク・サブタスクの開始日と開始日 <= 期限日の CHECK 制約）
-│   ├── openapi/          # 生成済み OpenAPI JSON
-│   ├── scripts/          # OpenAPI JSON 生成など
-│   ├── tests/
-│   └── src/
-│       ├── middleware/   # 認証・asyncHandler・validateBody/validateQuery・エラー処理
-│       ├── repositories/ # DB アクセス層（board, rows, columns, tasks, memos 等）
-│       ├── routes/       # HTTP ルーター（薄いハンドラ）
-│       ├── services/     # ビジネスロジック（board, rows, columns, tasks, memos 等）
-│       ├── utils/        # groupMap・positionSlot（並び順の採番と振り直し）
-│       ├── authToken.ts  # JWT 署名（セッション ID を含む）
-│       ├── errors.ts     # HTTP ステータス付きエラー（404 / 409 等）
-│       ├── migrate.ts
-│       ├── productionEnv.ts  # 本番の AUTH_SECRET / CORS / Cookie / プロキシ設定
-│       ├── rateLimits.ts     # レートリミット設定
-│       ├── server.ts
-│       └── transaction.ts    # withTransaction（BEGIN / COMMIT / ROLLBACK）
-├── frontend/             # React + Vite
-│   ├── public/
-│   └── src/
-│       ├── api/          # ドメイン別 API クライアント・QueryClient
-│       ├── components/   # kanban/, list/, gantt/, taskEdit/（各画面の親コンポーネントも各ディレクトリ内）, LoginScreen, MemoPanel 等
-│       ├── context/      # OperationError・ナビゲーションの Context と hook
-│       ├── hooks/        # useBoard/, useTaskEditForm 等
-│       ├── providers/    # QueryProvider・OperationErrorProvider・AppNavigationProvider
-│       ├── test/
-│       ├── types/
-│       └── utils/
+├── backend/              # Express API・DB マイグレーション（詳細は backend/README.md）
+│   ├── migrations/       # node-pg-migrate の SQL マイグレーション（履歴は backend/README.md）
+│   ├── scripts/          # OpenAPI JSON 生成
+│   ├── src/              # routes / services / repositories / middleware ほか
+│   └── tests/            # 単体テストと *.router.test.ts（ルーターテスト）
+├── frontend/             # React SPA（詳細は frontend/README.md）
+│   ├── nginx.conf        # 本番配信の設定・CSP
+│   └── src/              # api / components / hooks / context / providers ほか
 ├── packages/
-│   └── types/            # @kando/types（共有型・Zod・OpenAPI）
-│       └── src/
-│           ├── openapi/
-│           └── validation/   # schemas, fields, queryFields
-├── .devcontainer/        # Dev Container（VS Code / Cursor）
-├── docs/dev/             # 開発者向けドキュメント
+│   └── types/            # @kando/types（共有型・Zod・OpenAPI 生成元。詳細は packages/types/README.md）
 ├── e2e/                  # Playwright E2E テスト
-├── scripts/              # dev / test / format / release / db-backup（linux・windows）
-├── .env.example
-├── .editorconfig
+├── scripts/
+│   ├── common/           # dev / test / format / release / E2E 用 DB などの Node.js スクリプトと、.sh / .bat の共通処理
+│   ├── linux/            # DB バックアップ・復元、リリース（.sh）
+│   └── windows/          # DB バックアップ・復元、リリース（.bat / .ps1）
+├── docs/
+│   ├── dev/              # 開発者向けドキュメント
+│   └── user/             # 利用者向けドキュメント（導入・使い方・バックアップ）
+├── .claude/              # Claude Code の設定・フック・スキル
+├── .devcontainer/        # Dev Container（VS Code / Cursor）
+├── .gitea/               # Pull Request テンプレート・マージメッセージのテンプレート
+├── .env.example          # 環境変数のテンプレート（開発用の値）
 ├── .prettierrc.json      # Prettier 設定（.prettierignore で除外を指定）
 ├── eslint.config.mjs     # ルート直下（e2e / scripts 等）の ESLint 設定
+├── playwright.config.mjs
 ├── compose.yaml
 └── package.json          # workspace ルート
 ```

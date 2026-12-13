@@ -114,7 +114,7 @@ git branch -m <prefix>/<kebab-case>
 
 ### Pull Request
 
-- 作成前に品質チェック (`pnpm run lint` / `pnpm run typecheck` / `pnpm run test`。整形のずれは `pnpm run format:check` で検出し `pnpm run format` で直す) を通す。通せなかった項目は本文に書く
+- 作成前に `pnpm run test` (整形チェック・lint・型チェック・単体/ルーターテスト) を通す。整形のずれは `pnpm run format` で直す。通せなかった項目は本文に書く
 - 向き先は `develop`。リリースのときだけ [ブランチの流れ](#ブランチの流れ) の向きに従う
 - タイトルはコミットメッセージと同じ `<Type>: <日本語の要約>` にする。`develop` への Squash で、タイトルとその参照番号がコミットの件名、本文がコミットの本文になる。テンプレート (`.gitea/default_merge_message/SQUASH_TEMPLATE.md`) は件名だけを定める。本文は Gitea が Pull Request の本文と `Co-authored-by:` から組み立てるため、テンプレートに `${PullRequestDescription}` を入れると本文が二重になる。リリースの Merge Commit は `MERGE_TEMPLATE.md` が件名と本文 (Pull Request の本文) を定める
 - 本文は [テンプレート](../../.gitea/PULL_REQUEST_TEMPLATE.md) に沿って書く。項目は次のとおり
@@ -127,3 +127,21 @@ git branch -m <prefix>/<kebab-case>
 | 備考     | 備考                                   |
 
 - 本文がそのままコミットの本文になるため、Squash 後も履歴として読める内容にする
+
+## ドキュメント
+
+コードを変えたら、対応するドキュメントを同じコミットで更新する。置き場所は次のとおり。
+
+| 読み手                  | 場所                                                                  | 内容                                                       |
+| :---------------------- | :-------------------------------------------------------------------- | :--------------------------------------------------------- |
+| 利用者 (運用する人)     | [`docs/user/`](../user/)                                              | 導入・設定・使い方・バックアップ。内部の仕組みは書かない   |
+| 開発者 (リポジトリ全体) | `docs/dev/`                                                           | 開発環境・テスト・アーキテクチャ・API・この規約            |
+| 開発者 (パッケージ単位) | `backend/README.md`・`frontend/README.md`・`packages/types/README.md` | そのパッケージの実装上の決まり・環境変数・スクリプト・構成 |
+
+- 同じ内容を複数の場所に書かない。ほかの文書にある内容はリンクで参照する
+- 変更のたびに更新が要る主な箇所
+  - API のエンドポイント・挙動: [api.md](api.md)
+  - 環境変数: `.env.example` と [backend/README.md](../../backend/README.md) の表。Compose で渡す変数は [導入ガイド](../user/getting-started.md) の表も
+  - DB マイグレーション: [backend/README.md のマイグレーション履歴](../../backend/README.md#マイグレーション履歴)
+  - 画面の操作: [使い方](../user/usage.md)
+  - 開発用スクリプト: [setup.md の開発スクリプト](setup.md#開発スクリプト)

@@ -2,18 +2,18 @@
 
 ## 開発環境の選び方
 
-| 方式           | 向いている用途                                                                                            |
-| -------------- | --------------------------------------------------------------------------------------------------------- |
-| Docker Compose | 本番に近い構成（Nginx 配信）で手早く動かす（[README のクイックスタート](../../README.md#quickstart)参照） |
-| Dev Container  | VS Code / Cursor 上で DB 付き開発環境を再現（下記参照）                                                   |
-| ネイティブ     | ホストに Node.js + PostgreSQL を直接入れて開発                                                            |
+| 方式           | 向いている用途                                                                             |
+| -------------- | ------------------------------------------------------------------------------------------ |
+| Docker Compose | 本番に近い構成（Nginx 配信）で手早く動かす（[導入ガイド](../user/getting-started.md)参照） |
+| Dev Container  | VS Code / Cursor 上で DB 付き開発環境を再現（下記参照）                                    |
+| ネイティブ     | ホストに Node.js + PostgreSQL を直接入れて開発                                             |
 
 ## Dev Container（VS Code / Cursor）
 
 `.devcontainer/` を使うと、`app`（Node.js 26）と `db`（PostgreSQL 18）が起動する開発用コンテナ内で作業できます。
 
 1. エディタで「**Dev Containers: Reopen in Container**」を実行
-2. `postCreateCommand` により、`packageManager` と同じバージョンの pnpm の導入、`pnpm install --frozen-lockfile`、共有型パッケージのビルドが行われる（`pnpm-lock.yaml` が `package.json` と食い違うと失敗する）
+2. `postCreateCommand` により、`packageManager` と同じバージョンの pnpm の導入、`pnpm install --frozen-lockfile` が行われる（`pnpm-lock.yaml` が `package.json` と食い違うと失敗する）
 3. ターミナルで `pnpm run dev` または[手動起動](#手動起動)を実行
 
 転送される主なポート:
@@ -70,7 +70,7 @@ export CORS_ORIGIN=http://localhost:5173
 
 `NODE_ENV=development` では上の開発用 `AUTH_SECRET` で起動できます。`NODE_ENV=production`（Compose を含む）では未設定、この開発用の値のまま、または 32 バイト未満だと起動しません。本番では `openssl rand -hex 32` で生成してください。
 
-Docker Compose 利用時はルート `.env` を置くだけで自動読み込みされます（[README の Compose 環境変数](../../README.md#quickstart)参照）。
+Docker Compose 利用時はルート `.env` を置くだけで自動読み込みされます（[導入ガイドの環境変数](../user/getting-started.md#設定-環境変数)参照）。
 
 ## API 通信（ローカル開発）
 
@@ -133,6 +133,6 @@ pnpm --filter ./frontend run dev --host
 | `pnpm run check:licenses`                                          | 本番依存のライセンスチェック（Blue Oak bronze 以上、`scripts/common/check-licenses.mjs`）                                                     |
 | `pnpm run check:audit`                                             | 本番依存の脆弱性チェック（`pnpm audit`、moderate 以上で失敗）                                                                                 |
 | `pnpm run check:compliance`                                        | `check:licenses` と `check:audit` を続けて実行                                                                                                |
-| `./scripts/linux/db-backup.sh` / `scripts\windows\db-backup.bat`   | Compose 上の DB を論理バックアップ（`.sql`）                                                                                                  |
+| `./scripts/linux/db-backup.sh` / `scripts\windows\db-backup.bat`   | Compose 上の DB を論理バックアップ（`.sql`）。手順は [docs/user/backup.md](../user/backup.md)                                                 |
 | `./scripts/linux/db-restore.sh` / `scripts\windows\db-restore.bat` | `.sql` から DB 復元（`public` スキーマを再作成）                                                                                              |
 | `./scripts/linux/release.sh` / `scripts\windows\release.ps1`       | リリース準備（バージョン・CHANGELOG 更新、品質チェック、コミット。`scripts/common/release.mjs`。手順は contributing.md）                      |

@@ -1,12 +1,198 @@
-# API の横断的な仕様
+# API リファレンス
 
-エンドポイントの一覧・リクエスト/レスポンス形式・認証の詳細は [backend/README.md](../../backend/README.md) を参照してください。
+backend (`/api`) のエンドポイントと、エンドポイントをまたぐ仕様です。リクエスト・レスポンスの正確な形は OpenAPI 仕様 (Swagger UI) を正とし、ここには OpenAPI だけでは分からない挙動を書きます。backend の実装構成は [backend/README.md](../../backend/README.md) を参照してください。
 
-- `/api/auth/*` 以外は JWT 認証必須（HttpOnly Cookie または `Authorization: Bearer <token>`）
-- リクエストバリデーションは [`@kando/types`](../../packages/types/README.md) の Zod スキーマで統一（リクエストボディ + クエリパラメータ）
-- ログイン/登録フォームも同一 Zod スキーマで送信前検証
-- `PUT /api/tasks/:id/snapshot` はリクエストの `revision` が現在値と一致するときだけ保存し、不一致は 409 を返す。サブタスク・チェックリスト項目・コメントの個別 API も `revision` を進めるため、古い内容でのスナップショット保存は 409 になる
-- `PUT /api/memos/:id` も `revision` を必須とし、現在値と一致するときだけタイトル・本文を更新して `revision` を 1 進める。不一致は 409 を返す。関連タスクの追加・解除では進まない
-- タスクとカラムの並び順は対象行をロックしてから採番する。希望位置が衝突するか間隔が潰れているときは、1000 刻みに振り直す。振り直しが起きたときは、タスク作成・タスク移動・カラム作成・カラム移動のレスポンスに `rebalanced`（他アイテムの新しい `position`）が入る
-- JSON ボディの上限は 100kb（`/api/memos` のみ 512kb）。不正な JSON は 400、上限超過は 413 を返す
-- パスやボディの ID は PostgreSQL の `INTEGER` 上限（2147483647）を超えると 400 になる
+## OpenAPI 仕様
+
+Zod バリデーションスキーマ（`@kando/types/validation`）からビルド時に生成した OpenAPI 3.1 仕様を配信しています。
+
+| 形式 | URL                     | 説明                                |
+| ---- | ----------------------- | ----------------------------------- |
+| JSON | `GET /api/openapi.json` | OpenAPI 3.1 仕様（機械可読）        |
+| HTML | `GET /api/docs`         | Swagger UI による対話的ドキュメント |
+
+- 仕様のソース: [`packages/types/src/openapi/`](../../packages/types/src/openapi/)（生成手順は [packages/types/README.md](../../packages/types/README.md) 参照）
+- リクエストボディ・クエリパラメータは Zod スキーマと同期（単一の真実の源）
+- 認証方式: HttpOnly Cookie（`token`）を優先、`Authorization: Bearer <JWT>` にフォールバック
+- `GET /api/docs` の Swagger UI は unpkg から配信されるため、閲覧にはインターネット接続が必要。このページだけ、unpkg とインラインスクリプトを許可する nonce 付き CSP を返す。それ以外の API は `helmet` の既定 CSP のまま
+
+Docker Compose 起動時:
+
+- http://localhost:8080/api/openapi.json
+- http://localhost:8080/api/docs
+
+## 共通仕様
+
+- 認証が要らないのは `/api/health`・`/api/liveness`・`/api/auth/*`・`/api/openapi.json`・`/api/docs` だけ。それ以外は JWT 認証が必須 ([認証](#認証))
+- リクエストボディとクエリパラメータは [`@kando/types`](../../packages/types/README.md) の Zod スキーマで検証し、違反は 400 を返す
+- 同時更新の検出: タスク (スナップショット保存) とメモは `revision` を持ち、古い `revision` での更新は 409 を返す ([スナップショット保存](#タスクのスナップショット保存)・[メモ](#メモ-apimemos))
+- JSON ボディの上限は 100kb。`/api/memos` だけはメモ本文（最大 50,000 文字）を収めるため 512kb
+- 不正な JSON は 400、ボディの上限超過は 413 を返す
+- パス・ボディ・クエリの ID は PostgreSQL の `INTEGER` 上限（2147483647）以下でなければ 400 になる
+- タスクとカラムの並び順は対象行をロックしてから採番する。希望位置が衝突するか間隔が潰れたときは並び全体を 1000 刻みに振り直し、`POST /api/tasks`・`PUT /api/tasks/:id/move`・`PUT /api/columns/:id/move`・`POST /api/columns` のレスポンスに `rebalanced: [{ id, position }]` を含める。振り直しがなければ `rebalanced` は含まれない
+
+## ヘルスチェック
+
+| メソッド | パス            | 説明                         |
+| -------- | --------------- | ---------------------------- |
+| `GET`    | `/api/health`   | DB 接続を含むヘルスチェック  |
+| `GET`    | `/api/liveness` | アプリが応答可能かを確認する |
+
+## 認証
+
+| メソッド | パス                 | 説明                                                                                           |
+| -------- | -------------------- | ---------------------------------------------------------------------------------------------- |
+| `GET`    | `/api/auth/status`   | ユーザー登録済みかどうかを返す（認証不要）                                                     |
+| `POST`   | `/api/auth/register` | 初回ユーザー登録・JWT 発行（パスワード 12 文字以上・UTF-8 で 72 バイト以下。登録済みなら 403） |
+| `POST`   | `/api/auth/login`    | ログイン・JWT 発行                                                                             |
+| `POST`   | `/api/auth/logout`   | ログアウト（この端末のセッションを削除し、Cookie を削除）                                      |
+
+補足:
+
+- `/api/auth/login` と `/api/auth/register` には認証レートリミットが適用される（IP ごとに、失敗したリクエストが 15 分間に 10 回まで。成功したリクエストは数えない）。`/api/auth/status` は対象外
+- 全 API には IP ごとに 15 分間 3000 リクエストの共通レートリミットが適用される
+- 前段に TLS 用プロキシを置く場合は `TRUST_PROXY=2` にする。段数が足りないと全ユーザーがプロキシの IP 1 つにまとまり、1 人の失敗で全員がロックアウトされる
+- 発行された JWT は HttpOnly Cookie（`token`）に保存される。API クライアント向けには `Authorization: Bearer <token>` ヘッダーも利用可能（有効期限 7 日）
+- 初回起動時は `GET /api/auth/status` が `{ "hasUsers": false }` を返し、フロントエンドは登録画面を表示する。ユーザーが既にいる場合、登録は 403 になる
+- JWT にはセッション ID（`jti`）が入り、`user_sessions` の行と対応する。ログアウトはその 1 行だけを削除するため、ほかの端末のログインは維持される。行がない・期限切れ・`jti` のないトークンは 401 になる
+- パスワードの上限を文字数ではなくバイト数で検証するのは、bcrypt が先頭 72 バイトしか使わず、それ以降を黙って切り捨てるため
+- ログインはユーザーが存在しない場合も bcrypt の比較を実行し、応答時間からユーザー名の有無が判別されないようにする。比較用のダミーハッシュは、実際の cost（12）で起動時に生成する
+
+## ボード取得
+
+| メソッド | パス         | 説明                   |
+| -------- | ------------ | ---------------------- |
+| `GET`    | `/api/board` | 行単位で階層構造を返却 |
+
+クエリパラメータ（任意、`boardQuerySchema` で検証）:
+
+- `row_id`: 正の整数
+- `limit`: `1` 〜 `100`（フロントエンドは 20 行ずつページング）
+- `offset`: `0` 以上の整数
+- `detail`: `summary`（既定）または `full`
+  - `summary`: 子要素は件数のみ返し、表示時に `GET /api/tasks/:id` で遅延読み込み。未完了サブタスクのうち最も早い期限を `subtask_due_date` で返す。ガントチャート用に、サブタスクの `id` / `content` / `start_date` / `due_date` / `completed` だけを `subtask_schedule` で返す（`subtasks` は空のまま）
+  - `full`: サブタスク・チェックリスト・コメントをすべて含めて返却
+- `q`: 検索文字列（最大 200 文字）。タスク本文・サブタスク・チェックリスト・コメントを `ILIKE` で部分一致検索し、一致タスクのみを返却（`pg_trgm` の GIN インデックスを使用）
+
+行は `position`、同値なら `id` の昇順で返します。`position` が重複していても順序が確定するため、`limit` / `offset` によるページングが安定します。
+
+## 行 (`/api/rows`)
+
+| メソッド | パス                             | 説明                     |
+| -------- | -------------------------------- | ------------------------ |
+| `POST`   | `/api/rows`                      | 行を作成                 |
+| `POST`   | `/api/rows/with-default-columns` | 行 + デフォルト3列を作成 |
+| `PUT`    | `/api/rows/:id`                  | 行タイトル更新           |
+| `DELETE` | `/api/rows/:id`                  | 行削除（配下は CASCADE） |
+
+## カラム (`/api/columns`)
+
+| メソッド | パス                    | 説明                               |
+| -------- | ----------------------- | ---------------------------------- |
+| `POST`   | `/api/columns`          | カラム作成                         |
+| `PUT`    | `/api/columns/:id`      | カラムタイトル更新                 |
+| `PUT`    | `/api/columns/:id/move` | カラム並び順更新                   |
+| `DELETE` | `/api/columns/:id`      | カラム削除（配下タスクは CASCADE） |
+
+## タスク (`/api/tasks`)
+
+| メソッド | パス                      | 説明                                         |
+| -------- | ------------------------- | -------------------------------------------- |
+| `GET`    | `/api/tasks/:id`          | タスク詳細を取得                             |
+| `POST`   | `/api/tasks`              | タスク作成（子要素も同時に作成可）           |
+| `PUT`    | `/api/tasks/:id`          | タスク本文・開始日・期限・完了状態を部分更新 |
+| `PUT`    | `/api/tasks/:id/snapshot` | タスク詳細を一括保存                         |
+| `PUT`    | `/api/tasks/:id/move`     | 所属カラム・並び順更新                       |
+| `POST`   | `/api/tasks/:id/copy`     | タスクを複製（配下データ含む）               |
+| `DELETE` | `/api/tasks/:id`          | タスク削除（配下は CASCADE）                 |
+
+補足:
+
+- `PUT /api/tasks/:id` のボディは `content` / `start_date` / `due_date` / `completed` のいずれか 1 つ以上を指定
+- `start_date`（開始日）と `due_date`（期限）は `YYYY-MM-DD` 形式（`null` で解除可）
+- 開始日は期限以前でなければならない。両方を送ったときは入力検証で、片方だけを更新して逆転する場合は DB の CHECK 制約で 400 を返す（タスク・サブタスク共通）
+- `POST /api/tasks` に `completed` / `checklists` / `subtasks` / `comments` を指定すると、タスクと子要素を単一トランザクションで作成する。子要素の形式はスナップショット保存と同じだが、すべて新規作成のため `id` は指定できない
+- `position` は小数も受け付ける（DB は `FLOAT`）
+
+## サブタスク (`/api/subtasks`)
+
+| メソッド | パス                | 説明                                           |
+| -------- | ------------------- | ---------------------------------------------- |
+| `POST`   | `/api/subtasks`     | サブタスク作成                                 |
+| `PUT`    | `/api/subtasks/:id` | サブタスクの本文・開始日・期限・完了状態の更新 |
+| `DELETE` | `/api/subtasks/:id` | サブタスク削除（配下チェックリストは CASCADE） |
+
+- `start_date` / `due_date` は `YYYY-MM-DD` 形式の文字列か `null`（未設定）。`completed` は boolean で、作成時に省略すると `false`
+- `PUT` は `content` / `start_date` / `due_date` / `completed` のいずれか 1 つ以上が必須で、指定した項目だけを更新する。`start_date: null` / `due_date: null` で解除する
+
+## チェックリスト (`/api/checklist-items`)
+
+| メソッド | パス                       | 説明                           |
+| -------- | -------------------------- | ------------------------------ |
+| `POST`   | `/api/checklist-items`     | チェックリスト項目作成         |
+| `PUT`    | `/api/checklist-items/:id` | 項目本文・完了状態・並び順更新 |
+| `DELETE` | `/api/checklist-items/:id` | 項目削除                       |
+
+補足:
+
+- `task_id` と `subtask_id` は **どちらか一方のみ** 指定可能
+
+## コメント (`/api/task-comments`)
+
+| メソッド | パス                     | 説明                     |
+| -------- | ------------------------ | ------------------------ |
+| `POST`   | `/api/task-comments`     | コメント作成             |
+| `PUT`    | `/api/task-comments/:id` | コメント本文・並び順更新 |
+| `DELETE` | `/api/task-comments/:id` | コメント削除             |
+
+## メモ (`/api/memos`)
+
+| メソッド | パス                           | 説明                                      |
+| -------- | ------------------------------ | ----------------------------------------- |
+| `GET`    | `/api/memos`                   | メモ一覧（紐付くタスクを含む・本文なし）  |
+| `GET`    | `/api/memos/:id`               | メモ 1 件（本文付き）                     |
+| `POST`   | `/api/memos`                   | メモ作成                                  |
+| `PUT`    | `/api/memos/:id`               | メモタイトル・本文更新（`revision` 必須） |
+| `DELETE` | `/api/memos/:id`               | メモ削除（204）                           |
+| `POST`   | `/api/memos/:id/tasks`         | タスクをメモにリンク                      |
+| `DELETE` | `/api/memos/:id/tasks/:taskId` | タスクとメモのリンク解除                  |
+
+- `PUT /api/memos/:id` はリクエストの `revision` が現在値と一致するときだけタイトル・本文を更新し、`revision` を 1 進める。不一致は 409 を返す
+- 関連タスクの追加・解除では `revision` は進まない
+
+## タスクのスナップショット保存
+
+`PUT /api/tasks/:id/snapshot` は、編集モーダル全体を 1 回で保存するための API です。
+タスク本体、サブタスク、チェックリスト、コメントを単一トランザクションで同期します。
+
+フロントエンドは `detail=summary` で取得したタスクを編集する際、保存前に `GET /api/tasks/:id` で詳細を読み込みます。詳細未取得のまま保存すると、チェックリスト等が意図せず削除されるため、クライアント側でも読み込み完了を待ってからリクエストします。
+
+`revision` には取得時のタスクの値を入れます。サーバーの現在値と一致したときだけ保存し、`revision` を 1 進めます。一致しなければ別の更新が先に入っているため 409 を返します。`PUT /api/tasks/:id` など他の更新でも `revision` は進むので、クライアントは更新レスポンスの `revision` をキャッシュへ反映する必要があります。
+
+サブタスク・チェックリスト項目・コメントの個別 API（`/api/subtasks`、`/api/checklist-items`、`/api/task-comments` の作成・更新・削除）も、親タスクを `FOR UPDATE` でロックしたうえで同じトランザクション内で `revision` を 1 進めます。これらのレスポンスは子要素だけで `revision` を含まないため、クライアントは `GET /api/tasks/:id` でタスクを取り直して `revision` を更新します。
+
+`id` を持つ子要素は更新、`id` のない子要素は新規作成、リクエストに含まれない既存の子要素は削除されます。並び順は配列の順になります。そのタスクに属さない `id` を指定すると 400 を返します。タスク・サブタスクの `start_date` とサブタスクの `due_date` を省略すると未設定、`completed` を省略すると未完了として保存します。
+
+リクエスト例:
+
+```json
+{
+  "revision": 3,
+  "content": "タスク本文",
+  "start_date": "2026-11-20",
+  "due_date": "2026-12-01",
+  "completed": false,
+  "checklists": [{ "id": 21, "content": "項目", "completed": false }],
+  "subtasks": [
+    {
+      "id": 11,
+      "content": "サブタスク",
+      "start_date": "2026-11-25",
+      "due_date": "2026-11-30",
+      "completed": false,
+      "checklists": [{ "content": "新規サブ項目", "completed": false }]
+    }
+  ],
+  "comments": [{ "content": "新しいコメント" }]
+}
+```

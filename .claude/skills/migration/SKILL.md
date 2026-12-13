@@ -27,7 +27,7 @@ argument-hint: "<kebab-case の名前 (例: add-task-due-date)>"
    - `backend/src/repositories/` の SQL
    - `packages/types/src/` の型と Zod スキーマ (API の入出力が変わる場合)
    - テストの fixture やモック (`backend/tests/`)
-5. `docs/dev/architecture.md` のディレクトリ構成にある `migrations/` の説明へ今回の内容を足す。利用者に影響するなら `CHANGELOG.md` の `[Unreleased]` にも追記する
+5. `backend/README.md` の「マイグレーション履歴」の表に今回のファイルと内容を 1 行足す。利用者に影響するなら `CHANGELOG.md` の `[Unreleased]` にも追記する
 6. 確認する
    - DB が起動していれば `pnpm --filter ./backend run migrate:dev` で適用し、`pnpm --filter ./backend run migrate:down` で戻せることも確かめてから再適用する。DB がなければ未確認であることを報告する
    - `/check backend` (共有型を変えたら `/check types`) を実行する
