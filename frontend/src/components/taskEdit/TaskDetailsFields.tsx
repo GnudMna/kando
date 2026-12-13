@@ -1,3 +1,4 @@
+import { useEffect, useRef } from "react";
 import { CircleCheck, Circle } from "lucide-react";
 import type { LocalTask } from "../../types";
 import { formatDueDate } from "../../utils/dueDate";
@@ -23,6 +24,17 @@ export function TaskDetailsFields({
   taskContentInputId,
   taskDueDateInputId,
 }: TaskDetailsFieldsProps) {
+  const contentRef = useRef<HTMLTextAreaElement>(null);
+
+  // 表示時にタスク内容の末尾へカーソルを置く(マウント時のみ)
+  useEffect(() => {
+    const el = contentRef.current;
+    if (!el) return;
+    el.setSelectionRange(el.value.length, el.value.length);
+    // 内容が長くても末尾が見えるようにする
+    el.scrollTop = el.scrollHeight;
+  }, []);
+
   return (
     <>
       <div className="modal-section">
@@ -39,6 +51,7 @@ export function TaskDetailsFields({
           rows={3}
           maxLength={2000}
           autoFocus
+          ref={contentRef}
           style={{ resize: "vertical" }}
         />
       </div>

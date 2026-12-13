@@ -31,6 +31,44 @@ describe("TaskDetailsFields", () => {
     expect(screen.getByText("期限未設定")).toBeInTheDocument();
   });
 
+  it("表示直後はカーソルがタスク内容の末尾にある", () => {
+    render(
+      <TaskDetailsFields
+        localTask={baseLocalTask}
+        onLocalTaskChange={vi.fn()}
+        taskContentInputId="content-id"
+        taskDueDateInputId="due-id"
+      />,
+    );
+
+    const input = screen.getByLabelText<HTMLTextAreaElement>("タスク内容");
+    expect(input.selectionStart).toBe(baseLocalTask.content.length);
+    expect(input.selectionEnd).toBe(baseLocalTask.content.length);
+  });
+
+  it("再描画しても入力中のカーソル位置を動かさない", () => {
+    const props = {
+      onLocalTaskChange: vi.fn(),
+      taskContentInputId: "content-id",
+      taskDueDateInputId: "due-id",
+    };
+    const { rerender } = render(
+      <TaskDetailsFields {...props} localTask={baseLocalTask} />,
+    );
+
+    const input = screen.getByLabelText<HTMLTextAreaElement>("タスク内容");
+    input.setSelectionRange(2, 2);
+    rerender(
+      <TaskDetailsFields
+        {...props}
+        localTask={{ ...baseLocalTask, due_date: "2026-12-25" }}
+      />,
+    );
+
+    expect(input.selectionStart).toBe(2);
+    expect(input.selectionEnd).toBe(2);
+  });
+
   it("期限が設定されている場合にフォーマット済み表示をする", () => {
     const taskWithDue: LocalTask = {
       ...baseLocalTask,
