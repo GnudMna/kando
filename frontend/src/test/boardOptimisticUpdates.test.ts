@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeMoveColumnUpdate,
   computeMoveTaskUpdate,
+  revertTaskMove,
 } from "../hooks/useBoard/boardOptimisticUpdates";
 import type { Row } from "../types";
 
@@ -102,6 +103,116 @@ describe("computeMoveTaskUpdate", () => {
       dstIndex: 0,
     });
     expect(result).toBeNull();
+  });
+});
+
+describe("revertTaskMove", () => {
+  it("移動したタスクだけを元のカラム・位置へ戻し、他の変更は保持すること", () => {
+    const moved = computeMoveTaskUpdate({
+      rows: sampleRows,
+      indexMap: columnLocationByDroppableId,
+      srcDroppableId: "10",
+      dstDroppableId: "11",
+      srcIndex: 0,
+      dstIndex: 0,
+    })!;
+    // 移動の通信中に別のタスクが作成済みとなった状態
+    const created = {
+      ...sampleRows[0].columns[0].tasks[1],
+      id: 99,
+      position: 3000,
+    };
+    const rowsWithOther: Row[] = moved.newRows.map((r) => ({
+      ...r,
+      columns: r.columns.map((c) =>
+        c.id === 10 ? { ...c, tasks: [...c.tasks, created] } : c,
+      ),
+    }));
+
+    const reverted = revertTaskMove(rowsWithOther, 1, {
+      columnId: 10,
+      position: 1000,
+      prevTaskId: null,
+    });
+
+    expect(reverted[0].columns[0].tasks.map((t) => t.id)).toEqual([1, 2, 99]);
+    expect(reverted[0].columns[0].tasks[0].column_id).toBe(10);
+    expect(reverted[0].columns[0].tasks[0].position).toBe(1000);
+    expect(reverted[0].columns[1].tasks).toEqual([]);
+  });
+
+  it("同一カラム内の並び替えの失敗を、直前だったタスクの後ろへ戻すこと", () => {
+    const moved = computeMoveTaskUpdate({
+      rows: sampleRows,
+      indexMap: columnLocationByDroppableId,
+      srcDroppableId: "10",
+      dstDroppableId: "10",
+      srcIndex: 0,
+      dstIndex: 1,
+    })!;
+    const reverted = revertTaskMove(moved.newRows, 1, {
+      columnId: 10,
+      position: 1000,
+      prevTaskId: null,
+    });
+    expect(reverted[0].columns[0].tasks.map((t) => [t.id, t.position])).toEqual(
+      [
+        [1, 1000],
+        [2, 2000],
+      ],
+    );
+  });
+
+  it("途中へ挿入し、position が振り直されていても前後と矛盾しない値にすること", () => {
+    const base = sampleRows[0].columns[0].tasks[0];
+    const tasks = [
+      { ...base, id: 1, position: 1000 },
+      { ...base, id: 3, position: 5, column_id: 11 }, // 移動中のタスク
+      { ...base, id: 2, position: 20 },
+      { ...base, id: 4, position: 30 },
+    ];
+    // 元カラム(10)が振り直され、タスク 1 が 10、タスク 2 が 20 になった状態
+    const rows: Row[] = [
+      {
+        ...sampleRows[0],
+        columns: [
+          {
+            ...sampleRows[0].columns[0],
+            tasks: [{ ...tasks[0], position: 10 }, tasks[2], tasks[3]],
+          },
+          { ...sampleRows[0].columns[1], tasks: [tasks[1]] },
+        ],
+      },
+    ];
+    const reverted = revertTaskMove(rows, 3, {
+      columnId: 10,
+      position: 1500, // 振り直し前の古い値
+      prevTaskId: 1,
+    });
+    const col = reverted[0].columns[0].tasks;
+    expect(col.map((t) => t.id)).toEqual([1, 3, 2, 4]);
+    expect(col[1].position).toBe(15);
+    expect(reverted[0].columns[1].tasks).toEqual([]);
+  });
+
+  it("戻すタスクが見つからない場合は何も変えないこと", () => {
+    expect(
+      revertTaskMove(sampleRows, 999, {
+        columnId: 10,
+        position: 1000,
+        prevTaskId: null,
+      }),
+    ).toBe(sampleRows);
+  });
+
+  it("戻し先のカラムが無い場合は何も変えないこと", () => {
+    expect(
+      revertTaskMove(sampleRows, 1, {
+        columnId: 999,
+        position: 1000,
+        prevTaskId: null,
+      }),
+    ).toBe(sampleRows);
   });
 });
 

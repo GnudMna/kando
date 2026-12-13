@@ -140,6 +140,81 @@ export function computeMoveTaskUpdate({
   };
 }
 
+/** タスク移動前の位置。`prevTaskId` は同じカラムで直前にあったタスクの ID(先頭なら `null`)。 */
+export type TaskOrigin = {
+  columnId: number;
+  position: number;
+  prevTaskId: number | null;
+};
+
+/**
+ * タスク移動の失敗時に、移動したタスクだけを移動前のカラムへ戻す。
+ * 移動の通信中に成功した別の操作の結果は保持する。
+ * 並び替えで他タスクの position が振り直されている場合があるため、
+ * 挿入位置は移動前に直前だったタスクを基準にし、position は前後と矛盾しない値にする。
+ * @param rows - 現在の行配列
+ * @param taskId - 移動したタスク ID
+ * @param origin - 移動前のカラム ID・position・直前のタスク ID
+ * @returns 戻した行配列。タスクまたは戻し先カラムが見つからない場合は `rows` をそのまま返す
+ */
+export function revertTaskMove(
+  rows: Row[],
+  taskId: number,
+  origin: TaskOrigin,
+): Row[] {
+  let current: Row["columns"][number]["tasks"][number] | undefined;
+  let destFound = false;
+  for (const row of rows) {
+    for (const col of row.columns) {
+      if (col.id === origin.columnId) destFound = true;
+      const found = col.tasks.find((t) => t.id === taskId);
+      if (found) current = found;
+    }
+  }
+  if (!current || !destFound) return rows;
+  const moved = current;
+
+  return rows.map((row) => ({
+    ...row,
+    columns: row.columns.map((col) => {
+      const tasks = col.tasks.filter((t) => t.id !== taskId);
+      if (col.id !== origin.columnId) {
+        return tasks.length === col.tasks.length ? col : { ...col, tasks };
+      }
+      const anchorIndex =
+        origin.prevTaskId === null
+          ? -1
+          : tasks.findIndex((t) => t.id === origin.prevTaskId);
+      let index: number;
+      if (origin.prevTaskId === null) {
+        index = 0;
+      } else if (anchorIndex >= 0) {
+        index = anchorIndex + 1;
+      } else {
+        const byPosition = tasks.findIndex((t) => t.position > origin.position);
+        index = byPosition === -1 ? tasks.length : byPosition;
+      }
+      const before = tasks[index - 1];
+      const after = tasks[index];
+      const consistent =
+        (!before || before.position < origin.position) &&
+        (!after || origin.position < after.position);
+      let position = origin.position;
+      if (!consistent) {
+        if (before && after) position = (before.position + after.position) / 2;
+        else if (before) position = before.position + POSITION_GAP;
+        else if (after) position = after.position / 2;
+      }
+      tasks.splice(index, 0, {
+        ...moved,
+        column_id: origin.columnId,
+        position,
+      });
+      return { ...col, tasks };
+    }),
+  }));
+}
+
 type MoveColumnParams = {
   rows: Row[];
   rowIndexById: BoardIndexes["rowIndexById"];

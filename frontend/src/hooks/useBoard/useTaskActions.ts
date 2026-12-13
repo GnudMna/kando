@@ -12,9 +12,35 @@ import { queryKeys } from "../../api/queryKeys";
 import { POSITION_GAP } from "../../utils/constants";
 import { isTaskSummary } from "../../utils/taskSummary";
 import { applyTaskPositions, updateSearchRows } from "./boardCache";
-import { computeMoveTaskUpdate } from "./boardOptimisticUpdates";
+import {
+  computeMoveTaskUpdate,
+  revertTaskMove,
+  type TaskOrigin,
+} from "./boardOptimisticUpdates";
 import type { BoardActionContext } from "./types";
 import { useBoardMutationContext } from "./useBoardMutationContext";
+
+/**
+ * タスクの現在のカラム ID・position・直前のタスク ID を返す。
+ * @param rows - 行配列
+ * @param taskId - 対象タスク ID
+ * @returns 見つからない場合は `undefined`
+ */
+function findTaskOrigin(rows: Row[], taskId: number): TaskOrigin | undefined {
+  for (const row of rows) {
+    for (const col of row.columns) {
+      const index = col.tasks.findIndex((t) => t.id === taskId);
+      if (index >= 0) {
+        return {
+          columnId: col.id,
+          position: col.tasks[index].position,
+          prevTaskId: index > 0 ? col.tasks[index - 1].id : null,
+        };
+      }
+    }
+  }
+  return undefined;
+}
 
 /**
  * タスクの CRUD・更新・並び替え操作を提供する。
@@ -90,10 +116,11 @@ export function useTaskActions({
       newPosition: number;
       optimisticRows: Row[];
     }) => moveTaskApi(taskId, destColId, newPosition),
-    onMutate: ({ optimisticRows }) => {
-      const prevRows = getBoardRows();
+    onMutate: ({ taskId, optimisticRows }) => {
+      // 失敗時はボード全体ではなく、移動したタスクだけを戻すため移動前の位置を控える
+      const origin = findTaskOrigin(getBoardRows(), taskId);
       setRows(optimisticRows);
-      return { prevRows };
+      return { origin };
     },
     onSuccess: ({ id, position, rebalanced = [] }) => {
       // サーバーは衝突時に並び全体を振り直すため、確定した position を反映する
@@ -101,9 +128,10 @@ export function useTaskActions({
         applyTaskPositions(rows, [{ id, position }, ...rebalanced]),
       );
     },
-    onError: (err, _variables, context) => {
-      if (context?.prevRows) {
-        setRows(context.prevRows);
+    onError: (err, { taskId }, context) => {
+      const origin = context?.origin;
+      if (origin) {
+        setRows((rows) => revertTaskMove(rows, taskId, origin));
       }
       onMutationError("タスクの移動に失敗しました")(err);
     },
