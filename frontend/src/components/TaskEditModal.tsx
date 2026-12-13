@@ -225,6 +225,16 @@ export function TaskEditModal({
               {form.saveError}
             </span>
           )}
+          {form.hasConflict && (
+            <button
+              type="button"
+              className="btn"
+              onClick={() => void form.reloadAndReapply()}
+              disabled={form.isReloading}
+            >
+              {form.isReloading ? "読み込み中..." : "最新を読み込んで再適用"}
+            </button>
+          )}
           <button
             type="button"
             className="btn btn-primary"

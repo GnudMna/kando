@@ -194,6 +194,114 @@ describe("useTaskEditForm", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it("409 後に reloadAndReapply で最新を取り込みつつ編集を残し、再保存できる", async () => {
+    vi.mocked(api.saveTaskSnapshot).mockRejectedValueOnce(
+      new ApiError("競合", 409),
+    );
+
+    const { result } = renderForm();
+    act(() => {
+      result.current.setLocalTask((prev) => ({
+        ...prev,
+        content: "自分の編集",
+      }));
+    });
+    await act(async () => {
+      await result.current.saveAndClose();
+    });
+    expect(result.current.hasConflict).toBe(true);
+
+    vi.spyOn(tasksApi, "fetchTask").mockResolvedValue({
+      ...baseTask,
+      due_date: "2026-02-03",
+      revision: 7,
+    });
+    await act(async () => {
+      await result.current.reloadAndReapply();
+    });
+
+    expect(result.current.hasConflict).toBe(false);
+    expect(result.current.localTask).toMatchObject({
+      content: "自分の編集",
+      due_date: "2026-02-03",
+      revision: 7,
+    });
+    expect(result.current.isDirty).toBe(true);
+
+    vi.mocked(api.saveTaskSnapshot).mockResolvedValue(baseTask);
+    await act(async () => {
+      await result.current.saveAndClose();
+    });
+    expect(api.saveTaskSnapshot).toHaveBeenLastCalledWith(
+      1,
+      expect.objectContaining({ content: "自分の編集", revision: 7 }),
+    );
+    expect(onClose).toHaveBeenCalledWith("saved");
+  });
+
+  it("reloadAndReapply の読み込み中に入力した内容も再適用後に残る", async () => {
+    vi.mocked(api.saveTaskSnapshot).mockRejectedValueOnce(
+      new ApiError("競合", 409),
+    );
+    const { result } = renderForm();
+    await act(async () => {
+      await result.current.saveAndClose();
+    });
+
+    let resolveFetch!: (task: Task) => void;
+    vi.spyOn(tasksApi, "fetchTask").mockReturnValue(
+      new Promise<Task>((resolve) => {
+        resolveFetch = resolve;
+      }),
+    );
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.reloadAndReapply();
+    });
+    act(() => {
+      result.current.setLocalTask((prev) => ({
+        ...prev,
+        content: "読込中の入力",
+      }));
+    });
+    await act(async () => {
+      resolveFetch({ ...baseTask, revision: 9 });
+      await pending;
+    });
+
+    expect(result.current.localTask).toMatchObject({
+      content: "読込中の入力",
+      revision: 9,
+    });
+  });
+
+  it("reloadAndReapply の読み込みに失敗しても編集内容を保持する", async () => {
+    vi.mocked(api.saveTaskSnapshot).mockRejectedValueOnce(
+      new ApiError("競合", 409),
+    );
+    const { result } = renderForm();
+    act(() => {
+      result.current.setLocalTask((prev) => ({
+        ...prev,
+        content: "自分の編集",
+      }));
+    });
+    await act(async () => {
+      await result.current.saveAndClose();
+    });
+
+    vi.spyOn(tasksApi, "fetchTask").mockRejectedValue(new Error("network"));
+    await act(async () => {
+      await result.current.reloadAndReapply();
+    });
+
+    expect(result.current.hasConflict).toBe(true);
+    expect(result.current.localTask.content).toBe("自分の編集");
+    expect(result.current.saveError).toBe(
+      "最新の内容の読み込みに失敗しました。再試行してください。",
+    );
+  });
+
   it("400 の ApiError はサーバーのメッセージを入力エラーとして表示する", async () => {
     vi.mocked(api.saveTaskSnapshot).mockRejectedValue(
       new ApiError("'content' must be 2000 characters or fewer", 400),

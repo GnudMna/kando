@@ -12,6 +12,7 @@ import { ApiError } from "../api/client";
 import { normalizeDueDateValue } from "../utils/dueDate";
 import { POSITION_GAP } from "../utils/constants";
 import { tempId, isTemp } from "../utils/localId";
+import { reapplyTaskEdits } from "../utils/taskMerge";
 import { taskNeedsDetailLoad } from "../utils/taskSummary";
 import { useMemoMutations, useMemosQuery } from "./useMemos";
 import { useOperationError } from "../providers/useOperationError";
@@ -48,6 +49,10 @@ export function useTaskEditForm({
     cloned.due_date = normalizeDueDateValue(cloned.due_date);
     return cloned;
   });
+  const localTaskRef = useRef(localTask);
+  useEffect(() => {
+    localTaskRef.current = localTask;
+  }, [localTask]);
   // 未保存判定の基準。初期表示と詳細読み込み完了時点の内容を JSON で保持する
   const [baseline, setBaseline] = useState(() => JSON.stringify(localTask));
   const [editingSubtaskId, setEditingSubtaskId] = useState<
@@ -70,6 +75,8 @@ export function useTaskEditForm({
   const [newChecklistContent, setNewChecklistContent] = useState("");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
+  const [hasConflict, setHasConflict] = useState(false);
+  const [isReloading, setIsReloading] = useState(false);
   const [loadedTaskId, setLoadedTaskId] = useState<number | null>(() =>
     taskNeedsDetailLoad(task) ? null : task.id,
   );
@@ -140,6 +147,7 @@ export function useTaskEditForm({
       return;
     }
     setSaveError(null);
+    setHasConflict(false);
     setIsSaving(true);
     try {
       const final: LocalTask = structuredClone(localTask) as LocalTask;
@@ -195,6 +203,8 @@ export function useTaskEditForm({
     } catch (err) {
       if (err instanceof ApiError && err.status === 409) {
         setSaveError(err.message);
+        // 新規作成(onCreate)の 409 は最新の内容が無いため再適用の対象外
+        setHasConflict(!onCreate);
       } else if (err instanceof ApiError && err.status === 400) {
         setSaveError(`入力内容に問題があります: ${err.message}`);
       } else {
@@ -202,6 +212,38 @@ export function useTaskEditForm({
       }
     } finally {
       setIsSaving(false);
+    }
+  };
+
+  /**
+   * 競合(409)後に最新のタスクを読み込み、編集内容を再適用する。
+   * 他の人が変えていない部分は最新に更新され、自分が変えた部分は残る。
+   * 再適用後は最新の `revision` を持つため、そのまま保存し直せる。
+   */
+  const reloadAndReapply = async () => {
+    setSaveError(null);
+    setIsReloading(true);
+    try {
+      const latest = structuredClone(await fetchTask(task.id)) as LocalTask;
+      latest.due_date = normalizeDueDateValue(latest.due_date);
+      // 読み込み中も入力できるため、呼び出し時点ではなく現在の編集内容へ適用する
+      const { task: merged, revived } = reapplyTaskEdits(
+        JSON.parse(baseline) as LocalTask,
+        localTaskRef.current,
+        latest,
+      );
+      setLocalTask(merged);
+      setBaseline(JSON.stringify(latest));
+      setHasConflict(false);
+      setSaveError(
+        revived > 0
+          ? `最新の内容を読み込み、編集を再適用しました。他の人が削除した項目への編集 ${revived} 件は、新しい項目として残しています。内容を確認して保存してください。`
+          : "最新の内容を読み込み、あなたの編集を再適用しました。内容を確認して保存してください。",
+      );
+    } catch {
+      setSaveError("最新の内容の読み込みに失敗しました。再試行してください。");
+    } finally {
+      setIsReloading(false);
     }
   };
 
@@ -414,6 +456,9 @@ export function useTaskEditForm({
     setNewChecklistContent,
     saveError,
     isSaving,
+    hasConflict,
+    isReloading,
+    reloadAndReapply,
     isLoadingDetails,
     isDirty,
     allMemos,
