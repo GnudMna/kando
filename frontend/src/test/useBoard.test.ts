@@ -17,7 +17,10 @@ import {
   moveTask,
   type TaskSnapshotPayload,
 } from "../api/tasks";
+import { QueryClient } from "@tanstack/react-query";
+import { queryKeys } from "../api/queryKeys";
 import { createQueryWrapper, sampleBoardRows } from "./testUtils";
+import { createQueryClient } from "../providers/queryClient";
 import type { Row, Task } from "../types";
 
 vi.mock("../api/board");
@@ -416,6 +419,64 @@ describe("useBoard", () => {
     await waitForBoard(result, () => {
       const col = result.current.rows[0].columns.find((c) => c.id === 10);
       expect(col?.tasks[0].content).toBe("更新後のタスク");
+    });
+  });
+
+  describe("メモの関連タスクのキャッシュ無効化", () => {
+    /**
+     * `invalidateQueries` を監視できる QueryClient でフックをレンダリングする。
+     * @returns `renderHook` の戻り値と監視対象の spy
+     */
+    const renderWithSpy = async () => {
+      const client: QueryClient = createQueryClient();
+      const spy = vi.spyOn(client, "invalidateQueries");
+      const hook = renderHook(() => useBoard(), {
+        wrapper: createQueryWrapper(client),
+      });
+      await waitFor(() => expect(hook.result.current.isLoading).toBe(false));
+      return { ...hook, spy };
+    };
+    const memosFilter = { queryKey: queryKeys.memos.all };
+
+    it("タスク削除で memos.all が無効化されること", async () => {
+      vi.mocked(deleteTask).mockResolvedValue();
+      const { result, spy } = await renderWithSpy();
+      await act(async () => {
+        await result.current.removeTask(10, 1);
+      });
+      expect(spy).toHaveBeenCalledWith(memosFilter);
+    });
+
+    it("行削除で memos.all が無効化されること", async () => {
+      vi.mocked(deleteRow).mockResolvedValue();
+      const { result, spy } = await renderWithSpy();
+      await act(async () => {
+        await result.current.removeRow(1);
+      });
+      expect(spy).toHaveBeenCalledWith(memosFilter);
+    });
+
+    it("カラム削除で memos.all が無効化されること", async () => {
+      vi.mocked(deleteColumn).mockResolvedValue();
+      const { result, spy } = await renderWithSpy();
+      await act(async () => {
+        await result.current.removeColumn(10);
+      });
+      expect(spy).toHaveBeenCalledWith(memosFilter);
+    });
+
+    it("updateTask は本文が変わったときだけ memos.all を無効化すること", async () => {
+      const { result, spy } = await renderWithSpy();
+      const current = result.current.rows[0].columns.find((c) => c.id === 10)!
+        .tasks[0];
+
+      act(() => result.current.updateTask({ ...current }));
+      expect(spy).not.toHaveBeenCalledWith(memosFilter);
+
+      act(() =>
+        result.current.updateTask({ ...current, content: "更新後のタスク" }),
+      );
+      expect(spy).toHaveBeenCalledWith(memosFilter);
     });
   });
 

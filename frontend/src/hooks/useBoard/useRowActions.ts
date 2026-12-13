@@ -5,6 +5,7 @@ import {
   deleteRow,
   updateRow,
 } from "../../api/rows";
+import { queryKeys } from "../../api/queryKeys";
 import { POSITION_GAP } from "../../utils/constants";
 import { addLocalBoardRow, removeBoardRow } from "./boardCache";
 import type { BoardActionContext } from "./types";
@@ -45,6 +46,8 @@ export function useRowActions({ rowsRef }: BoardActionContext) {
     mutationFn: (rowId: number) => deleteRow(rowId),
     onSuccess: (_result, rowId) => {
       removeBoardRow(queryClient, rowId);
+      // 行内のタスクも削除されるため、メモの「関連タスク」を再取得させる
+      void queryClient.invalidateQueries({ queryKey: queryKeys.memos.all });
     },
     onError: onMutationError("行の削除に失敗しました"),
   });

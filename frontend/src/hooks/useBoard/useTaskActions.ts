@@ -53,6 +53,8 @@ export function useTaskActions({
           ),
         })),
       );
+      // メモの「関連タスク」に削除済みタスクが残らないよう再取得させる
+      void queryClient.invalidateQueries({ queryKey: queryKeys.memos.all });
     },
     onError: onMutationError("タスクの削除に失敗しました"),
   });
@@ -206,6 +208,14 @@ export function useTaskActions({
           })),
         })),
       );
+      // 詳細の遅延読み込みでも呼ばれるため、本文が変わったときだけメモの「関連タスク」を再取得させる
+      const prevTask = rowsRef.current
+        .flatMap((r) => r.columns)
+        .flatMap((c) => c.tasks)
+        .find((t) => t.id === updatedTask.id);
+      if (!prevTask || prevTask.content !== updatedTask.content) {
+        void queryClient.invalidateQueries({ queryKey: queryKeys.memos.all });
+      }
       setRows((prev) => {
         const colKey = updatedTask.column_id.toString();
         const location =
@@ -238,7 +248,7 @@ export function useTaskActions({
         return newRows;
       });
     },
-    [boardIndexesRef, queryClient, setRows],
+    [boardIndexesRef, queryClient, rowsRef, setRows],
   );
 
   /**

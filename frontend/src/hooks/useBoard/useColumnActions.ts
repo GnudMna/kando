@@ -7,6 +7,7 @@ import {
   moveColumn as moveColumnApi,
   updateColumn,
 } from "../../api/columns";
+import { queryKeys } from "../../api/queryKeys";
 import { POSITION_GAP } from "../../utils/constants";
 import { applyColumnPositions } from "./boardCache";
 import { computeMoveColumnUpdate } from "./boardOptimisticUpdates";
@@ -23,7 +24,7 @@ export function useColumnActions({
   boardIndexesRef,
   setRows,
 }: BoardActionContext) {
-  const { setBoardRows, getBoardRows, onMutationError } =
+  const { queryClient, setBoardRows, getBoardRows, onMutationError } =
     useBoardMutationContext();
 
   const addColumnMutation = useMutation({
@@ -76,6 +77,8 @@ export function useColumnActions({
           columns: r.columns.filter((c) => c.id !== colId),
         })),
       );
+      // カラム内のタスクも削除されるため、メモの「関連タスク」を再取得させる
+      void queryClient.invalidateQueries({ queryKey: queryKeys.memos.all });
     },
     onError: onMutationError("カラムの削除に失敗しました"),
   });
