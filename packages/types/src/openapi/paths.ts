@@ -143,7 +143,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     path: "/api/auth/logout",
     summary: "ログアウト",
     description:
-      "提示された JWT の世代を進め、HttpOnly Cookie を削除する。世代が合わないトークンは期限前でも拒否される。",
+      "提示された JWT のセッションを削除し、HttpOnly Cookie を削除する。セッションは端末ごとのため、同じユーザーのほかの端末のログインは維持される。削除したセッションのトークンは期限前でも拒否される。",
     tags: ["Auth"],
     responses: {
       200: jsonResponse(OkResponse, "ログアウト成功"),

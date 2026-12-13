@@ -121,10 +121,11 @@ pnpm run migrate:down
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------- |
 | `20260101000000_initial_schema.sql`             | テーブル・インデックス・制約の作成                                                                      |
 | `20260101000001_seed_data.sql`                  | 初期データ投入・レガシーデータ移行                                                                      |
-| `20260924140000_user_token_version.sql`         | `users.token_version` を追加（ログアウトで JWT を失効させる）                                           |
+| `20260924140000_user_token_version.sql`         | `users.token_version` を追加（ログアウトで JWT を失効させる。後続の user_sessions で置き換え済み）      |
 | `20260924150000_task_revision.sql`              | `tasks.revision` を追加（スナップショット保存の競合検出）                                               |
 | `20261028000000_search_trgm_indexes.sql`        | `pg_trgm` と検索対象 `content` の GIN インデックスを追加                                                |
 | `20261115000000_tighten_schema_constraints.sql` | `columns.row_id`・`tasks.column_id`・`checklist_items.completed` を NOT NULL 化（親のない孤児行は削除） |
+| `20261213035916_user_sessions.sql`              | `user_sessions` を追加し `users.token_version` を削除（ログアウトを端末単位にする）                     |
 
 ### レガシー DB からの移行
 
@@ -180,7 +181,7 @@ Docker Compose 起動時:
 | `GET`    | `/api/auth/status`   | ユーザー登録済みかどうかを返す（認証不要）                                                     |
 | `POST`   | `/api/auth/register` | 初回ユーザー登録・JWT 発行（パスワード 12 文字以上・UTF-8 で 72 バイト以下。登録済みなら 403） |
 | `POST`   | `/api/auth/login`    | ログイン・JWT 発行                                                                             |
-| `POST`   | `/api/auth/logout`   | ログアウト（トークン世代を進め、Cookie を削除）                                                |
+| `POST`   | `/api/auth/logout`   | ログアウト（この端末のセッションを削除し、Cookie を削除）                                      |
 
 補足:
 
@@ -189,7 +190,7 @@ Docker Compose 起動時:
 - 前段に TLS 用プロキシを置く場合は `TRUST_PROXY=2` にする。段数が足りないと全ユーザーがプロキシの IP 1 つにまとまり、1 人の失敗で全員がロックアウトされる
 - 発行された JWT は HttpOnly Cookie（`token`）に保存される。API クライアント向けには `Authorization: Bearer <token>` ヘッダーも利用可能（有効期限 7 日）
 - 初回起動時は `GET /api/auth/status` が `{ "hasUsers": false }` を返し、フロントエンドは登録画面を表示する。ユーザーが既にいる場合、登録は 403 になる
-- JWT にはトークン世代が入り、ログアウトで世代を進める。世代が合わないトークンは 401 になる
+- JWT にはセッション ID（`jti`）が入り、`user_sessions` の行と対応する。ログアウトはその 1 行だけを削除するため、ほかの端末のログインは維持される。行がない・期限切れ・`jti` のないトークンは 401 になる
 - パスワードの上限を文字数ではなくバイト数で検証するのは、bcrypt が先頭 72 バイトしか使わず、それ以降を黙って切り捨てるため
 - ログインはユーザーが存在しない場合も bcrypt の比較を実行し、応答時間からユーザー名の有無が判別されないようにする。比較用のダミーハッシュは、実際の cost（12）で起動時に生成する
 - 認証不要エンドポイント: `/api/health`、`/api/liveness`、`/api/auth/*`、`/api/openapi.json`、`/api/docs`
@@ -389,7 +390,7 @@ backend/
 ├── transaction.ts # `withTransaction`（専用接続で BEGIN / COMMIT / ROLLBACK）
 ├── tests/        # Vitest テスト（services / middleware / router）
 ├── utils/        # groupMap 等の汎用ヘルパー
-├── authToken.ts      # JWT の署名・検証（トークン世代を含む）
+├── authToken.ts      # JWT の署名・検証（セッション ID を含む）
 ├── db.ts             # DB 接続と接続待機
 ├── errors.ts         # HTTP ステータス付きエラー
 ├── migrate.ts        # マイグレーション実行エントリーポイント

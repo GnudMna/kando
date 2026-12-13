@@ -3,25 +3,15 @@ import { SignJWT, jwtVerify } from "jose";
 import type { CookieOptions, Request } from "express";
 import { isCookieSecure } from "./productionEnv.js";
 
-/** JWT に載せるトークン世代のクレーム名。 */
-export const TOKEN_VERSION_CLAIM = "tv";
+/** セッション ID(UUID)の形式。DB の UUID 型へ不正値を渡さないための事前検証。 */
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** JWT の有効期限。 */
 const TOKEN_EXPIRY = "7d";
 
-/**
- * JWT ペイロードからトークン世代を読む。
- * 未設定や不正値は 0 とみなす。導入前に発行したトークンを既存セッションとして扱う。
- * @param payload - 検証済み JWT ペイロード
- * @returns 0 以上のトークン世代
- */
-export function readTokenVersion(payload: JWTPayload): number {
-  const value = payload[TOKEN_VERSION_CLAIM];
-  if (typeof value === "number" && Number.isInteger(value) && value >= 0) {
-    return value;
-  }
-  return 0;
-}
+/** JWT の有効期間(ms)。セッション行の `expires_at` と揃える。 */
+export const TOKEN_EXPIRY_MS = 7 * 24 * 60 * 60 * 1000;
 
 /**
  * 認証 Cookie の属性を返す。
@@ -39,22 +29,23 @@ export function authCookieOptions(maxAge?: number): CookieOptions {
 }
 
 /**
- * ユーザー ID とトークン世代を含む JWT を署名する。
+ * ユーザー ID とセッション ID(jti)を含む JWT を署名する。
  * @param userId - JWT の subject
- * @param tokenVersion - 失効判定に使う世代
+ * @param sessionId - 端末ごとのセッション ID。失効判定に使う
  * @returns 署名済み JWT
  */
 export async function signAuthToken(
   userId: number,
-  tokenVersion: number,
+  sessionId: string,
 ): Promise<string> {
   const secret = process.env.AUTH_SECRET;
   if (!secret) {
     throw new Error("AUTH_SECRET is not set");
   }
-  return new SignJWT({ [TOKEN_VERSION_CLAIM]: tokenVersion })
+  return new SignJWT({})
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(String(userId))
+    .setJti(sessionId)
     .setIssuedAt()
     .setExpirationTime(TOKEN_EXPIRY)
     .sign(new TextEncoder().encode(secret));
@@ -85,13 +76,13 @@ function extractAuthToken(req: Request): string | undefined {
 
 /**
  * リクエストの JWT を取り出して署名・有効期限・subject を検証する。
- * トークン世代の照合は呼び出し側が DB で行う。
+ * セッションの有効性は呼び出し側が DB で照合する。
  * @param req - Express リクエスト
- * @returns 検証済みのペイロードとユーザー ID。トークンなし・不正・シークレット未設定は `null`
+ * @returns 検証済みのユーザー ID とセッション ID。トークンなし・不正・シークレット未設定は `null`
  */
 export async function verifyAuthToken(
   req: Request,
-): Promise<{ payload: JWTPayload; userId: number } | null> {
+): Promise<{ userId: number; sessionId: string } | null> {
   const secret = process.env.AUTH_SECRET;
   const token = extractAuthToken(req);
   if (!secret || !token) return null;
@@ -104,5 +95,9 @@ export async function verifyAuthToken(
   }
   const userId = Number(payload.sub);
   if (!Number.isFinite(userId) || userId <= 0) return null;
-  return { payload, userId };
+  // jti を持たないトークン(セッション導入前に発行したもの)は無効として扱う
+  if (typeof payload.jti !== "string" || !UUID_PATTERN.test(payload.jti)) {
+    return null;
+  }
+  return { userId, sessionId: payload.jti };
 }

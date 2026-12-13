@@ -18,6 +18,9 @@ vi.mock("../db.js", () => ({
 
 const mockedPool = pool as unknown as { query: ReturnType<typeof vi.fn> };
 
+/** テスト用のセッション ID。 */
+const SESSION_ID = "11111111-1111-4111-8111-111111111111";
+
 /**
  * 認証ミドルウェア検証用の最小 Express アプリを生成する。
  * @returns `/protected` に authenticate を適用したアプリ
@@ -34,18 +37,23 @@ function createApp() {
 /**
  * テスト用 JWT を生成する。
  * @param userId - subject となるユーザー ID
+ * @param sessionId - jti となるセッション ID。`null` なら jti を付けない
  * @returns 署名済み JWT 文字列
  */
-async function signToken(userId: number): Promise<string> {
+async function signToken(
+  userId: number,
+  sessionId: string | null = SESSION_ID,
+): Promise<string> {
   const secretKey = new TextEncoder().encode(
     "test-auth-secret-for-middleware-tests",
   );
-  return new SignJWT({})
+  const jwt = new SignJWT({})
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(String(userId))
     .setIssuedAt()
-    .setExpirationTime("1h")
-    .sign(secretKey);
+    .setExpirationTime("1h");
+  if (sessionId !== null) jwt.setJti(sessionId);
+  return jwt.sign(secretKey);
 }
 
 describe("authenticate middleware", () => {
@@ -54,7 +62,7 @@ describe("authenticate middleware", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     process.env.AUTH_SECRET = "test-auth-secret-for-middleware-tests";
-    mockedPool.query.mockResolvedValue({ rows: [{ token_version: 0 }] });
+    mockedPool.query.mockResolvedValue({ rows: [{ "?column?": 1 }] });
   });
 
   afterEach(() => {
@@ -143,18 +151,7 @@ describe("authenticate middleware", () => {
     expect(res.body).toEqual({ error: "Unauthorized" });
   });
 
-  it("トークン世代が一致しない場合は 401 を返す", async () => {
-    mockedPool.query.mockResolvedValueOnce({ rows: [{ token_version: 3 }] });
-    const token = await signToken(42);
-    const res = await request(createApp())
-      .get("/protected")
-      .set("Authorization", `Bearer ${token}`);
-
-    expect(res.status).toBe(401);
-    expect(res.body).toEqual({ error: "Unauthorized" });
-  });
-
-  it("ユーザーが存在しない場合は 401 を返す", async () => {
+  it("セッションが失効済み(行がない)の場合は 401 を返す", async () => {
     mockedPool.query.mockResolvedValueOnce({ rows: [] });
     const token = await signToken(42);
     const res = await request(createApp())
@@ -163,5 +160,29 @@ describe("authenticate middleware", () => {
 
     expect(res.status).toBe(401);
     expect(res.body).toEqual({ error: "Unauthorized" });
+    expect(mockedPool.query).toHaveBeenCalledWith(
+      expect.stringContaining("FROM user_sessions"),
+      [SESSION_ID, 42],
+    );
+  });
+
+  it("jti のない(セッション導入前の)トークンは DB を見ずに 401 を返す", async () => {
+    const token = await signToken(42, null);
+    const res = await request(createApp())
+      .get("/protected")
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(res.status).toBe(401);
+    expect(mockedPool.query).not.toHaveBeenCalled();
+  });
+
+  it("jti が UUID 形式でないトークンは DB を見ずに 401 を返す", async () => {
+    const token = await signToken(42, "not-a-uuid");
+    const res = await request(createApp())
+      .get("/protected")
+      .set("Authorization", `Bearer ${token}`);
+
+    expect(res.status).toBe(401);
+    expect(mockedPool.query).not.toHaveBeenCalled();
   });
 });

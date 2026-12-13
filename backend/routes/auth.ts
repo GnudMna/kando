@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import bcrypt from "bcryptjs";
 import { pool } from "../db.js";
@@ -10,8 +11,8 @@ import { authenticate } from "../middleware/authenticate.js";
 import {
   authCookieOptions,
   isAuthConfigured,
-  readTokenVersion,
   signAuthToken,
+  TOKEN_EXPIRY_MS,
   verifyAuthToken,
 } from "../authToken.js";
 
@@ -30,17 +31,24 @@ const BCRYPT_ROUNDS = 12;
 const DUMMY_HASH = bcrypt.hashSync("dummy-password-for-timing", BCRYPT_ROUNDS);
 
 /**
- * JWT を署名して HttpOnly Cookie としてレスポンスにセットする。
+ * この端末用のセッションを作り、JWT を署名して HttpOnly Cookie としてレスポンスにセットする。
+ * 期限切れのセッション行は、ここでまとめて削除する。
  * @param res - Cookie を設定する Express レスポンス
  * @param userId - JWT の subject となるユーザー ID
  * @returns Cookie 設定完了時に解決される Promise
  */
-async function signAndSetCookie(
+async function startSession(
   res: import("express").Response,
   userId: number,
-  tokenVersion: number,
 ): Promise<void> {
-  const token = await signAuthToken(userId, tokenVersion);
+  const sessionId = randomUUID();
+  await pool.query("DELETE FROM user_sessions WHERE expires_at <= NOW()");
+  await pool.query(
+    `INSERT INTO user_sessions (id, user_id, expires_at)
+     VALUES ($1, $2, NOW() + ($3 * INTERVAL '1 millisecond'))`,
+    [sessionId, userId, TOKEN_EXPIRY_MS],
+  );
+  const token = await signAuthToken(userId, sessionId);
   res.cookie("token", token, authCookieOptions(COOKIE_MAX_AGE_MS));
 }
 
@@ -129,7 +137,7 @@ router.post(
       return createdUserId;
     });
 
-    await signAndSetCookie(res, userId, 0);
+    await startSession(res, userId);
     res.status(201).json({ ok: true });
   }),
 );
@@ -155,11 +163,7 @@ router.post(
     const result = await pool.query<{
       id: number;
       password_hash: string;
-      token_version: number;
-    }>(
-      "SELECT id, password_hash, token_version FROM users WHERE username = $1",
-      [username],
-    );
+    }>("SELECT id, password_hash FROM users WHERE username = $1", [username]);
 
     const user = result.rows[0];
     // ユーザーが存在しない場合もダミーハッシュで比較し、タイミング攻撃を防ぐ
@@ -173,19 +177,16 @@ router.post(
       return;
     }
 
-    const tokenVersion =
-      Number.isInteger(user.token_version) && user.token_version >= 0
-        ? user.token_version
-        : 0;
-    await signAndSetCookie(res, user.id, tokenVersion);
+    await startSession(res, user.id);
     res.json({ ok: true });
   }),
 );
 
 /**
  * POST /api/auth/logout
- * 提示された JWT の世代を進め、Cookie を削除する。
- * 世代を進めたトークンは、期限前でも以降の API で拒否される。
+ * 提示された JWT のセッションだけを削除し、Cookie を削除する。
+ * 削除したセッションのトークンは期限前でも以降の API で拒否される。
+ * 同じユーザーのほかの端末のセッションは維持される。
  */
 router.post(
   "/logout",
@@ -193,9 +194,8 @@ router.post(
     const verified = await verifyAuthToken(req);
     if (verified) {
       await pool.query(
-        `UPDATE users SET token_version = token_version + 1
-         WHERE id = $1 AND token_version = $2`,
-        [verified.userId, readTokenVersion(verified.payload)],
+        "DELETE FROM user_sessions WHERE id = $1 AND user_id = $2",
+        [verified.sessionId, verified.userId],
       );
     }
 

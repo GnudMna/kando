@@ -35,7 +35,7 @@ export const authFile = path.join(e2eDir, ".auth/user.json");
 
 /**
  * API 経由で再ログインし、共有の認証済みセッションを保存し直す。
- * ログアウトはサーバー側でトークン世代を進めて発行済み JWT を失効させるため、
+ * ログアウトはサーバー側でそのセッションを削除して発行済み JWT を失効させるため、
  * ログアウトを行うテストの後に呼び出して後続テストのセッションを復旧する。
  *
  * @param {import('@playwright/test').APIRequestContext} request - API リクエストコンテキスト

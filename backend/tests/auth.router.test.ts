@@ -46,18 +46,26 @@ function createApp() {
   return app;
 }
 
+/** テスト用のセッション ID。 */
+const TEST_SESSION_ID = "11111111-1111-4111-8111-111111111111";
+
 /**
  * テスト用 JWT Cookie 文字列を生成する。
  * @param userId - JWT subject となるユーザー ID
+ * @param sessionId - JWT の jti となるセッション ID
  * @returns `token=...` 形式の Cookie ヘッダー値
  */
-async function createAuthCookie(userId: number): Promise<string> {
+async function createAuthCookie(
+  userId: number,
+  sessionId = TEST_SESSION_ID,
+): Promise<string> {
   const secretKey = new TextEncoder().encode(
     "test-auth-secret-for-integration-tests",
   );
   const token = await new SignJWT({})
     .setProtectedHeader({ alg: "HS256" })
     .setSubject(String(userId))
+    .setJti(sessionId)
     .setIssuedAt()
     .setExpirationTime("1h")
     .sign(secretKey);
@@ -129,6 +137,10 @@ describe("auth router", () => {
     expect(res.status).toBe(201);
     expect(res.body).toEqual({ ok: true });
     expect(res.headers["set-cookie"]?.[0]).toMatch(/^token=/);
+    expect(mockedPool.query).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO user_sessions"),
+      [expect.any(String), 7, expect.any(Number)],
+    );
     expect(client.release).toHaveBeenCalled();
   });
 
@@ -208,7 +220,7 @@ describe("auth router", () => {
   it("POST /api/auth/login は正しい認証情報で Cookie を返す", async () => {
     const passwordHash = await bcrypt.hash("validpassword12", 12);
     mockedPool.query.mockResolvedValueOnce({
-      rows: [{ id: 3, password_hash: passwordHash, token_version: 2 }],
+      rows: [{ id: 3, password_hash: passwordHash }],
     });
 
     const res = await request(createApp())
@@ -218,6 +230,30 @@ describe("auth router", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ ok: true });
     expect(res.headers["set-cookie"]?.[0]).toMatch(/^token=/);
+    expect(mockedPool.query).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO user_sessions"),
+      [expect.any(String), 3, expect.any(Number)],
+    );
+  });
+
+  it("POST /api/auth/login は呼び出しごとに別のセッションを作る", async () => {
+    const passwordHash = await bcrypt.hash("validpassword12", 12);
+    mockedPool.query.mockResolvedValue({
+      rows: [{ id: 3, password_hash: passwordHash }],
+    });
+
+    await request(createApp())
+      .post("/api/auth/login")
+      .send({ username: "alice", password: "validpassword12" });
+    await request(createApp())
+      .post("/api/auth/login")
+      .send({ username: "alice", password: "validpassword12" });
+
+    const sessionIds = mockedPool.query.mock.calls
+      .filter(([sql]) => String(sql).includes("INSERT INTO user_sessions"))
+      .map(([, params]) => (params as unknown[])[0]);
+    expect(sessionIds).toHaveLength(2);
+    expect(sessionIds[0]).not.toBe(sessionIds[1]);
   });
 
   it("POST /api/auth/login は誤ったパスワードを 401 で拒否する", async () => {
@@ -272,7 +308,7 @@ describe("auth router", () => {
     expect(res.headers["set-cookie"]?.[0]).toMatch(/token=;/);
   });
 
-  it("POST /api/auth/logout は提示されたトークンの世代を進める", async () => {
+  it("POST /api/auth/logout は提示されたトークンのセッションだけを削除する", async () => {
     mockedPool.query.mockResolvedValueOnce({ rows: [] });
     const cookie = await createAuthCookie(5);
 
@@ -282,8 +318,8 @@ describe("auth router", () => {
 
     expect(res.status).toBe(200);
     expect(mockedPool.query).toHaveBeenCalledWith(
-      expect.stringContaining("SET token_version = token_version + 1"),
-      [5, 0],
+      expect.stringContaining("DELETE FROM user_sessions WHERE id = $1"),
+      [TEST_SESSION_ID, 5],
     );
   });
 
@@ -295,9 +331,7 @@ describe("auth router", () => {
     });
     verifyApp.use(errorHandler);
 
-    mockedPool.query.mockResolvedValueOnce({
-      rows: [{ token_version: 0 }],
-    });
+    mockedPool.query.mockResolvedValueOnce({ rows: [{ "?column?": 1 }] });
     const cookie = await createAuthCookie(5);
     const res = await request(verifyApp)
       .get("/api/auth/verify")
