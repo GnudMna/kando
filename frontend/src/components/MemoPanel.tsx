@@ -1,6 +1,6 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { Plus, Trash2, X, FileText } from "lucide-react";
-import { updateMemo, type MemoSummary } from "../api/memos";
+import { fetchMemo, updateMemo, type MemoSummary } from "../api/memos";
 import { ApiError } from "../api/client";
 import { queryKeys } from "../api/queryKeys";
 import { useQueryClient } from "@tanstack/react-query";
@@ -116,6 +116,12 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
   // メモごとの未完了の保存数。離脱時の送信で、先に通る保存分だけ revision を進めるために使う
   const pendingByMemoRef = useRef(new Map<number, number>());
   const saveErrorRef = useRef(saveError);
+  // pagehide で送信した内容。bfcache から復元されたとき、サーバーの内容と照合して revision を合わせる
+  const leaveSentRef = useRef<{
+    memoId: number;
+    title: string;
+    content: string;
+  } | null>(null);
 
   const selectedMemo = selectedSummary;
   const memosRef = useRef(memos);
@@ -396,6 +402,7 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
         dirty &&
         keepaliveSendable
       ) {
+        leaveSentRef.current = { memoId, title, content };
         void updateMemo(
           memoId,
           { title, content, revision },
@@ -403,13 +410,41 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
         ).catch(() => {});
       }
     };
+    // bfcache から復元されたとき、pagehide の送信でサーバー側の revision が進んでいても
+    // 手元の revisionRef は古いままなので、詳細を取り直して合わせる。
+    // サーバーの内容が pagehide で送った内容と一致するときだけ合わせる(他の場所の更新は 409 で検知させる)。
+    // 復元後の入力は savedRef との差分として、通常どおり次の保存で送られる
+    const handlePageShow = (e: PageTransitionEvent) => {
+      if (!e.persisted) return;
+      const sent = leaveSentRef.current;
+      leaveSentRef.current = null;
+      if (sent === null) return;
+      void fetchMemo(sent.memoId)
+        .then((memo) => {
+          queryClient.setQueryData(queryKeys.memos.detail(sent.memoId), memo);
+          if (memo.title !== sent.title || memo.content !== sent.content) {
+            return;
+          }
+          revisionRef.current.set(sent.memoId, memo.revision);
+          if (selectedIdRef.current === sent.memoId) {
+            savedRef.current = { title: sent.title, content: sent.content };
+          }
+        })
+        .catch(() => {
+          setError(
+            "ページの復元後にメモの最新の内容を取得できませんでした。保存できない場合は、ページを再読み込みしてください",
+          );
+        });
+    };
     window.addEventListener("beforeunload", handleBeforeUnload);
     window.addEventListener("pagehide", handlePageHide);
+    window.addEventListener("pageshow", handlePageShow);
     return () => {
       window.removeEventListener("beforeunload", handleBeforeUnload);
       window.removeEventListener("pagehide", handlePageHide);
+      window.removeEventListener("pageshow", handlePageShow);
     };
-  }, []);
+  }, [queryClient]);
 
   useEffect(() => {
     memosRef.current = memos;

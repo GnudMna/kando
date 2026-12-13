@@ -303,6 +303,150 @@ describe("MemoPanel", () => {
     expect(beforeUnload.defaultPrevented).toBe(false);
   });
 
+  it("キャッシュから復元されたら詳細を取り直し、離脱時に進んだ revision に合わせる", async () => {
+    vi.mocked(updateMemo).mockResolvedValue(sampleMemos[0]);
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "離脱前の入力" },
+    });
+    window.dispatchEvent(new Event("pagehide"));
+    // 離脱時の送信が通り、サーバー側の revision が進んだ状態
+    vi.mocked(fetchMemo).mockResolvedValue({
+      ...sampleMemos[0],
+      content: "離脱前の入力",
+      revision: 2,
+    });
+    vi.mocked(updateMemo).mockClear();
+    const restore = new Event("pageshow");
+    Object.defineProperty(restore, "persisted", { value: true });
+    window.dispatchEvent(restore);
+    await waitFor(() => expect(fetchMemo).toHaveBeenCalledTimes(2));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "復元後の入力" },
+    });
+    await waitFor(() => expect(updateMemo).toHaveBeenCalledTimes(1), {
+      timeout: 3000,
+    });
+    expect(updateMemo).toHaveBeenCalledWith(1, {
+      title: "メモA",
+      content: "復元後の入力",
+      revision: 2,
+    });
+  });
+
+  it("復元の取り直し完了前に入力しても、離脱時に進んだ revision に合わせる", async () => {
+    vi.mocked(updateMemo).mockResolvedValue(sampleMemos[0]);
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "離脱前の入力" },
+    });
+    window.dispatchEvent(new Event("pagehide"));
+    vi.mocked(fetchMemo).mockResolvedValue({
+      ...sampleMemos[0],
+      content: "離脱前の入力",
+      revision: 2,
+    });
+    vi.mocked(updateMemo).mockClear();
+    const restore = new Event("pageshow");
+    Object.defineProperty(restore, "persisted", { value: true });
+    window.dispatchEvent(restore);
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "復元直後の入力" },
+    });
+    await waitFor(() => expect(updateMemo).toHaveBeenCalledTimes(1), {
+      timeout: 3000,
+    });
+    expect(updateMemo).toHaveBeenCalledWith(1, {
+      title: "メモA",
+      content: "復元直後の入力",
+      revision: 2,
+    });
+  });
+
+  it("復元時にサーバーの内容が送信した内容と違えば revision を合わせず 409 の警告になる", async () => {
+    vi.mocked(updateMemo).mockResolvedValueOnce(sampleMemos[0]);
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "離脱前の入力" },
+    });
+    window.dispatchEvent(new Event("pagehide"));
+    vi.mocked(fetchMemo).mockResolvedValue({
+      ...sampleMemos[0],
+      content: "他の場所の内容",
+      revision: 3,
+    });
+    vi.mocked(updateMemo).mockClear();
+    vi.mocked(updateMemo).mockRejectedValue(
+      new ApiError("他の変更が先に保存されています", 409),
+    );
+    const restore = new Event("pageshow");
+    Object.defineProperty(restore, "persisted", { value: true });
+    window.dispatchEvent(restore);
+    await waitFor(() => expect(fetchMemo).toHaveBeenCalledTimes(2));
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "復元後の入力" },
+    });
+    await waitFor(
+      () =>
+        expect(screen.getByRole("alert")).toHaveTextContent(
+          "他の場所で先に更新された",
+        ),
+      { timeout: 3000 },
+    );
+    expect(vi.mocked(updateMemo).mock.calls[0][1]).toMatchObject({
+      revision: 1,
+    });
+  });
+
+  it("persisted が false の pageshow では取り直さない", async () => {
+    vi.mocked(updateMemo).mockResolvedValue(sampleMemos[0]);
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "離脱前の入力" },
+    });
+    window.dispatchEvent(new Event("pagehide"));
+    const show = new Event("pageshow");
+    Object.defineProperty(show, "persisted", { value: false });
+    window.dispatchEvent(show);
+
+    expect(fetchMemo).toHaveBeenCalledTimes(1);
+  });
+
+  it("復元時の取り直しに失敗したらエラーを表示する", async () => {
+    vi.mocked(updateMemo).mockResolvedValue(sampleMemos[0]);
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "離脱前の入力" },
+    });
+    window.dispatchEvent(new Event("pagehide"));
+    vi.mocked(fetchMemo).mockRejectedValue(new Error("通信エラー"));
+    const restore = new Event("pageshow");
+    Object.defineProperty(restore, "persisted", { value: true });
+    window.dispatchEvent(restore);
+
+    await waitFor(() =>
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "取得できませんでした",
+      ),
+    );
+  });
+
   it("keepalive の上限を超える未保存の入力は送信せず、離脱時に警告する", async () => {
     renderMemoPanel();
     await waitFor(() => screen.getByDisplayValue("メモA"));
