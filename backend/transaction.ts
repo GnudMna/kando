@@ -10,6 +10,8 @@ export async function withTransaction<T>(
   fn: (client: PoolClient) => Promise<T>,
 ): Promise<T> {
   const client = await pool.connect();
+  // ROLLBACK に失敗した接続は状態が不明なので、プールに戻さず破棄する
+  let releaseError: Error | undefined;
   try {
     await client.query("BEGIN");
     const result = await fn(client);
@@ -20,9 +22,13 @@ export async function withTransaction<T>(
       await client.query("ROLLBACK");
     } catch (rollbackErr) {
       console.error("Rollback failed:", rollbackErr);
+      releaseError =
+        rollbackErr instanceof Error
+          ? rollbackErr
+          : new Error(String(rollbackErr));
     }
     throw err;
   } finally {
-    client.release();
+    client.release(releaseError);
   }
 }
