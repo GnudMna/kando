@@ -68,7 +68,7 @@ export AUTH_SECRET=dev-only-secret-change-in-production  # development のみ可
 export CORS_ORIGIN=http://localhost:5173
 ```
 
-`NODE_ENV=development` では上の開発用 `AUTH_SECRET` で起動できます。`NODE_ENV=production`（Compose を含む）では未設定、またはこの開発用の値のままだと起動しません。本番では `openssl rand -hex 32` で生成してください。
+`NODE_ENV=development` では上の開発用 `AUTH_SECRET` で起動できます。`NODE_ENV=production`（Compose を含む）では未設定、この開発用の値のまま、または 32 バイト未満だと起動しません。本番では `openssl rand -hex 32` で生成してください。
 
 Docker Compose 利用時はルート `.env` を置くだけで自動読み込みされます（[README の Compose 環境変数](../../README.md#quickstart)参照）。
 

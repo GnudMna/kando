@@ -68,7 +68,7 @@ React + TypeScript + Vite のフロントエンド、Express 5 のバックエ�
 AUTH_SECRET=$(openssl rand -hex 32) docker compose up --build
 ```
 
-`AUTH_SECRET` は必須です。未設定、または開発用の `dev-only-secret-change-in-production` のままでは backend は起動しません。Compose は `NODE_ENV=production` で動き、公開ポートが平文 HTTP のため `COOKIE_SECURE` は既定で `false` です。TLS の前段を置いたら `COOKIE_SECURE=true` にしてください。
+`AUTH_SECRET` は必須です。未設定、開発用の `dev-only-secret-change-in-production` のまま、または 32 バイト未満では backend は起動しません。Compose は `NODE_ENV=production` で動き、公開ポートが平文 HTTP のため `COOKIE_SECURE` は既定で `false` です。TLS の前段を置いたら `COOKIE_SECURE=true` にしてください。
 
 起動後:
 

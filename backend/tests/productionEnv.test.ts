@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEV_AUTH_SECRET,
+  MIN_AUTH_SECRET_BYTES,
   isCookieSecure,
   productionEnvError,
   trustProxyHops,
@@ -39,12 +40,43 @@ describe("productionEnvError", () => {
     ).toMatch(/development placeholder/);
   });
 
+  it("本番で AUTH_SECRET が 32 バイト未満だと失敗する", () => {
+    expect(
+      productionEnvError({
+        NODE_ENV: "production",
+        CORS_ORIGIN: "http://localhost:8080",
+        AUTH_SECRET: "a".repeat(MIN_AUTH_SECRET_BYTES - 1),
+      }),
+    ).toMatch(/at least 32 bytes/);
+  });
+
+  it("本番で AUTH_SECRET がちょうど 32 バイトなら成功する", () => {
+    expect(
+      productionEnvError({
+        NODE_ENV: "production",
+        CORS_ORIGIN: "http://localhost:8080",
+        AUTH_SECRET: "a".repeat(MIN_AUTH_SECRET_BYTES),
+      }),
+    ).toBeNull();
+  });
+
+  it("文字数ではなく UTF-8 のバイト数で長さを判定する", () => {
+    // 「あ」は 3 バイトなので 10 文字 = 30 バイトで不足
+    expect(
+      productionEnvError({
+        NODE_ENV: "production",
+        CORS_ORIGIN: "http://localhost:8080",
+        AUTH_SECRET: "あ".repeat(10),
+      }),
+    ).toMatch(/at least 32 bytes/);
+  });
+
   it("本番で必須値が揃っていれば成功する", () => {
     expect(
       productionEnvError({
         NODE_ENV: "production",
         CORS_ORIGIN: "http://localhost:8080",
-        AUTH_SECRET: "a-real-secret-value",
+        AUTH_SECRET: "a-real-secret-value-0123456789abcdef",
       }),
     ).toBeNull();
   });

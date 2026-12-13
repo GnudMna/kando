@@ -1,6 +1,9 @@
 /** 開発用の既定シークレット。本番ではこの値での起動を拒否する。 */
 export const DEV_AUTH_SECRET = "dev-only-secret-change-in-production";
 
+/** 本番で必要な AUTH_SECRET の最小長(バイト)。HS256 の鍵長 256 bit に合わせる。 */
+export const MIN_AUTH_SECRET_BYTES = 32;
+
 /**
  * 本番起動に必要な環境変数を検査する。
  * @param env - 検査対象の環境変数
@@ -18,6 +21,9 @@ export function productionEnvError(env: NodeJS.ProcessEnv): string | null {
   }
   if (env.AUTH_SECRET === DEV_AUTH_SECRET) {
     return "FATAL: AUTH_SECRET must not use the development placeholder in production";
+  }
+  if (Buffer.byteLength(env.AUTH_SECRET, "utf8") < MIN_AUTH_SECRET_BYTES) {
+    return `FATAL: AUTH_SECRET must be at least ${MIN_AUTH_SECRET_BYTES} bytes in production (e.g. openssl rand -hex 32)`;
   }
   return null;
 }
