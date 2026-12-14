@@ -37,13 +37,10 @@ if [[ "$ASSUME_YES" != "--yes" ]]; then
     fi
 fi
 
-POSTGRES_USER="${POSTGRES_USER:-kando_user}"
-POSTGRES_DB="${POSTGRES_DB:-kanban_db}"
-
 echo "Resetting schema..."
-docker compose exec -T db psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"'
 
 echo "Restoring from: $BACKUP_FILE"
-docker compose exec -T db psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" < "$BACKUP_FILE"
+docker compose exec -T db sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$BACKUP_FILE"
 
 echo "Restore completed."

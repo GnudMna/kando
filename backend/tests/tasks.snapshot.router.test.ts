@@ -268,6 +268,7 @@ describe("tasks snapshot router", () => {
       [null],
       ["2026-11-30"],
       [true],
+      [1000],
     ]);
 
     expect(client.query).toHaveBeenCalledWith("BEGIN");

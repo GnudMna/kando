@@ -5,9 +5,13 @@ import type {
   Sensor,
 } from "@hello-pangea/dnd";
 
-/** 長押し成立までの待ち時間。指が乗っている間は揺れてもドラッグを諦めない。 */
+/** 長押し成立までの待ち時間。 */
 const LONG_PRESS_MS = 160;
-/** これより大きく動いたときだけ、長押し前の操作をスクロールとみなす。 */
+/**
+ * 長押し前にこれより大きく動いたら、スクロールとみなしてドラッグを取りやめる。
+ * 実際にはブラウザが約 10px 動いた時点でスクロールを始め、pointercancel を送るため先に取りやめになる。
+ * この値は pointercancel が届かない場合の保険で、長押し前に許容する揺れの大きさではない。
+ */
 const SLOP_PX = 36;
 const EDGE_PX = 56;
 const EDGE_MAX_STEP = 18;
@@ -38,8 +42,8 @@ function scrollColumnsAtEdge(clientX: number, clientY: number) {
 
 /**
  * かんばん用タッチセンサー。
- * 標準の TouchSensor は長押し待ち中の touchmove をすべてキャンセルするため、
- * スマホでは指の微振動でドラッグが始まらない。許容範囲内の揺れは無視する。
+ * スクロールはブラウザに任せ (touch-action: pan-x pan-y)、長押し成立後のドラッグ中だけ
+ * touchmove を止めて背面のスクロールを防ぐ。長押し前に指が約 10px 以上動くとスクロールとみなす。
  */
 export const useKanbanTouchSensor: Sensor = (api) => {
   const apiRef = useRef(api);
@@ -48,21 +52,18 @@ export const useKanbanTouchSensor: Sensor = (api) => {
   });
 
   useLayoutEffect(() => {
-    let phase: "idle" | "pending" | "scrolling" | "dragging" = "idle";
+    let phase: "idle" | "pending" | "dragging" = "idle";
     let originX = 0;
     let originY = 0;
     let pointX = 0;
     let pointY = 0;
-    let lastX = 0;
-    let lastY = 0;
     let timer = 0;
     let edgeFrame = 0;
     let pending: PreDragActions | null = null;
     let dragging: FluidDragActions | null = null;
     let listening = false;
+    let touchTarget: HTMLElement | null = null;
     let pointerId = -1;
-    let scrollAxis: "x" | "y" | null = null;
-    let columnScroller: HTMLElement | null = null;
 
     const releasePointer = () => {
       if (pointerId < 0) return;
@@ -90,6 +91,9 @@ export const useKanbanTouchSensor: Sensor = (api) => {
       window.removeEventListener("pointerup", onPointerUp, true);
       window.removeEventListener("pointercancel", onPointerCancel, true);
       window.removeEventListener("contextmenu", onContextMenu, true);
+      window.removeEventListener("touchmove", onTouchMove, true);
+      touchTarget?.removeEventListener("touchmove", onTouchMove);
+      touchTarget = null;
     };
 
     const release = () => {
@@ -101,30 +105,6 @@ export const useKanbanTouchSensor: Sensor = (api) => {
       phase = "idle";
       pending = null;
       dragging = null;
-      scrollAxis = null;
-      columnScroller = null;
-    };
-
-    const beginManualScroll = (clientX: number, clientY: number) => {
-      const dx = clientX - originX;
-      const dy = clientY - originY;
-      scrollAxis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
-      const current = pending;
-      pending = null;
-      window.clearTimeout(timer);
-      timer = 0;
-      phase = "scrolling";
-      current?.abort();
-    };
-
-    const scrollByFinger = (clientX: number, clientY: number) => {
-      const dx = clientX - lastX;
-      const dy = clientY - lastY;
-      if (scrollAxis === "x") {
-        columnScroller?.scrollBy({ left: -dx });
-      } else {
-        window.scrollBy(0, -dy);
-      }
     };
 
     const abortPending = () => {
@@ -139,6 +119,11 @@ export const useKanbanTouchSensor: Sensor = (api) => {
       current?.cancel({ shouldBlockNextClick: true });
     };
 
+    // ドラッグ中だけ背面のスクロールを止める。pointermove は止められないため touchmove で止める
+    function onTouchMove(event: TouchEvent) {
+      if (phase === "dragging" && event.cancelable) event.preventDefault();
+    }
+
     function onContextMenu(event: Event) {
       if (phase !== "idle") event.preventDefault();
     }
@@ -148,24 +133,11 @@ export const useKanbanTouchSensor: Sensor = (api) => {
       pointX = event.clientX;
       pointY = event.clientY;
 
+      // 長押し前に動いたらスクロールとみなし、ブラウザに任せる (この後 pointercancel が届く)
       if (phase === "pending") {
-        event.preventDefault();
         const dx = pointX - originX;
         const dy = pointY - originY;
-        if (dx * dx + dy * dy > SLOP_PX * SLOP_PX) {
-          beginManualScroll(pointX, pointY);
-          scrollByFinger(pointX, pointY);
-        }
-        lastX = pointX;
-        lastY = pointY;
-        return;
-      }
-
-      if (phase === "scrolling") {
-        event.preventDefault();
-        scrollByFinger(pointX, pointY);
-        lastX = pointX;
-        lastY = pointY;
+        if (dx * dx + dy * dy > SLOP_PX * SLOP_PX) abortPending();
         return;
       }
 
@@ -182,11 +154,6 @@ export const useKanbanTouchSensor: Sensor = (api) => {
         const current = dragging;
         release();
         current.drop({ shouldBlockNextClick: true });
-        return;
-      }
-      if (phase === "scrolling") {
-        event.preventDefault();
-        release();
         return;
       }
       abortPending();
@@ -208,6 +175,16 @@ export const useKanbanTouchSensor: Sensor = (api) => {
       window.addEventListener("pointerup", onPointerUp, true);
       window.addEventListener("pointercancel", onPointerCancel, true);
       window.addEventListener("contextmenu", onContextMenu, true);
+      // iOS は touchmove の開始前に非 passive で登録しておかないと止められない。
+      // ドラッグ中のカードは別の場所へ移され、触れた要素が DOM から外れて window へ届かなくなるため、
+      // 触れた要素自身にも登録する
+      window.addEventListener("touchmove", onTouchMove, {
+        capture: true,
+        passive: false,
+      });
+      touchTarget?.addEventListener("touchmove", onTouchMove, {
+        passive: false,
+      });
     };
 
     const onPointerDown = (event: PointerEvent) => {
@@ -236,14 +213,9 @@ export const useKanbanTouchSensor: Sensor = (api) => {
       originY = event.clientY;
       pointX = originX;
       pointY = originY;
-      lastX = originX;
-      lastY = originY;
       pending = lock;
       phase = "pending";
-      columnScroller =
-        event.target instanceof Element
-          ? event.target.closest(".board-row-columns")
-          : null;
+      touchTarget = event.target instanceof HTMLElement ? event.target : null;
       bindMoves();
       timer = window.setTimeout(() => {
         if (phase !== "pending" || !pending) return;

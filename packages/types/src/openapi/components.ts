@@ -115,6 +115,7 @@ export const Subtask = z
     start_date: z.string().nullable(),
     due_date: z.string().nullable(),
     completed: z.boolean(),
+    position: z.number(),
     checklists: z.array(ChecklistItem),
   })
   .openapi("Subtask");
@@ -216,6 +217,7 @@ export const DbSubtask = z
     start_date: z.string().nullable(),
     due_date: z.string().nullable(),
     completed: z.boolean(),
+    position: z.number(),
   })
   .openapi("DbSubtask");
 

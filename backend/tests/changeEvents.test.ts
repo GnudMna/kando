@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   closeAllSubscribers,
+  closeSessionSubscribers,
+  closeUserSubscribers,
   countSubscribers,
   publishChange,
   subscribeChanges,
@@ -12,8 +14,8 @@ describe("changeEvents", () => {
   });
 
   it("同じユーザーの購読者だけに通知する", () => {
-    const mine = { userId: 1, send: vi.fn(), close: vi.fn() };
-    const other = { userId: 2, send: vi.fn(), close: vi.fn() };
+    const mine = { userId: 1, sessionId: "s1", send: vi.fn(), close: vi.fn() };
+    const other = { userId: 2, sessionId: "s2", send: vi.fn(), close: vi.fn() };
     subscribeChanges(mine);
     subscribeChanges(other);
 
@@ -24,7 +26,12 @@ describe("changeEvents", () => {
   });
 
   it("購読を解除すると通知しない・数えない", () => {
-    const subscriber = { userId: 1, send: vi.fn(), close: vi.fn() };
+    const subscriber = {
+      userId: 1,
+      sessionId: "s1",
+      send: vi.fn(),
+      close: vi.fn(),
+    };
     const unsubscribe = subscribeChanges(subscriber);
     expect(countSubscribers(1)).toBe(1);
 
@@ -41,12 +48,18 @@ describe("changeEvents", () => {
       .mockImplementation(() => undefined);
     const broken = {
       userId: 1,
+      sessionId: "s1",
       send: vi.fn(() => {
         throw new Error("write after end");
       }),
       close: vi.fn(),
     };
-    const healthy = { userId: 1, send: vi.fn(), close: vi.fn() };
+    const healthy = {
+      userId: 1,
+      sessionId: "s1",
+      send: vi.fn(),
+      close: vi.fn(),
+    };
     subscribeChanges(broken);
     subscribeChanges(healthy);
 
@@ -57,8 +70,8 @@ describe("changeEvents", () => {
   });
 
   it("closeAllSubscribers は全購読者を閉じて登録を外す", () => {
-    const a = { userId: 1, send: vi.fn(), close: vi.fn() };
-    const b = { userId: 2, send: vi.fn(), close: vi.fn() };
+    const a = { userId: 1, sessionId: "s1", send: vi.fn(), close: vi.fn() };
+    const b = { userId: 2, sessionId: "s2", send: vi.fn(), close: vi.fn() };
     subscribeChanges(a);
     subscribeChanges(b);
 
@@ -68,5 +81,52 @@ describe("changeEvents", () => {
     expect(b.close).toHaveBeenCalledTimes(1);
     expect(countSubscribers(1)).toBe(0);
     expect(countSubscribers(2)).toBe(0);
+  });
+
+  it("closeSessionSubscribers は指定セッションの購読者だけを閉じる", () => {
+    const target = { userId: 1, sessionId: "a", send: vi.fn(), close: vi.fn() };
+    const sameUser = {
+      userId: 1,
+      sessionId: "b",
+      send: vi.fn(),
+      close: vi.fn(),
+    };
+    const otherUser = {
+      userId: 2,
+      sessionId: "a",
+      send: vi.fn(),
+      close: vi.fn(),
+    };
+    subscribeChanges(target);
+    subscribeChanges(sameUser);
+    subscribeChanges(otherUser);
+
+    closeSessionSubscribers(1, "a");
+
+    expect(target.close).toHaveBeenCalledTimes(1);
+    expect(sameUser.close).not.toHaveBeenCalled();
+    expect(otherUser.close).not.toHaveBeenCalled();
+    expect(countSubscribers(1)).toBe(1);
+  });
+
+  it("closeUserSubscribers はユーザーの購読者を閉じ、残すセッションを除く", () => {
+    const keep = { userId: 1, sessionId: "a", send: vi.fn(), close: vi.fn() };
+    const drop = { userId: 1, sessionId: "b", send: vi.fn(), close: vi.fn() };
+    const other = { userId: 2, sessionId: "c", send: vi.fn(), close: vi.fn() };
+    subscribeChanges(keep);
+    subscribeChanges(drop);
+    subscribeChanges(other);
+
+    closeUserSubscribers(1, "a");
+
+    expect(keep.close).not.toHaveBeenCalled();
+    expect(drop.close).toHaveBeenCalledTimes(1);
+    expect(other.close).not.toHaveBeenCalled();
+
+    closeUserSubscribers(1);
+
+    expect(keep.close).toHaveBeenCalledTimes(1);
+    expect(countSubscribers(1)).toBe(0);
+    expect(countSubscribers(2)).toBe(1);
   });
 });

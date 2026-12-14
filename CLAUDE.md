@@ -4,13 +4,13 @@
 
 ## コマンド
 
-| 目的              | コマンド                                                                                                                            |
-| :---------------- | :---------------------------------------------------------------------------------------------------------------------------------- |
-| lint / 型チェック | `pnpm run lint` / `pnpm run typecheck`                                                                                              |
-| 品質チェック一式  | `pnpm run test`。整形チェック・lint・型チェック・単体・ルーターテスト・カバレッジ。E2E は含まない                                   |
-| 個別のテスト      | `pnpm --filter <backend\|frontend\|@kando/types> run test`。backend のルーターテストは `run test:router`                            |
-| 整形              | `pnpm run format` で整形、`pnpm run format:check` でずれを検出 (Claude Code の編集後は hook が対象ファイルだけ Prettier で整形する) |
-| E2E               | `pnpm run test:e2e`。PostgreSQL の起動が前提。専用 DB `kanban_db_e2e` を毎回作り直す                                                |
+| 目的              | コマンド                                                                                                                                              |
+| :---------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------- |
+| lint / 型チェック | `pnpm run lint` / `pnpm run typecheck`                                                                                                                |
+| 品質チェック一式  | `pnpm run test`。整形チェック・lint・型チェック・単体・ルーターテスト・カバレッジ。E2E は含まない                                                     |
+| 個別のテスト      | `pnpm --filter <backend\|frontend\|@kando/types> run test`。backend のルーターテストは `run test:router`、実 DB の結合テストは `run test:integration` |
+| 整形              | `pnpm run format` で整形、`pnpm run format:check` でずれを検出 (Claude Code の編集後は hook が対象ファイルだけ Prettier で整形する)                   |
+| E2E               | `pnpm run test:e2e`。PostgreSQL の起動が前提。専用 DB `kanban_db_e2e` を毎回作り直す                                                                  |
 
 作業の確認は `/check`、マイグレーションの追加は `/migration` を使う (`.claude/skills/`)。
 
@@ -18,7 +18,7 @@
 
 - backend は `routes → services → repositories` の 3 層。ルートは HTTP 入出力とミドルウェアだけ、ロジックと所有権チェック・トランザクションは `services/`、SQL は `repositories/` に置く
 - 入力検証の Zod スキーマは `packages/types/src/validation/` にあり、backend の `validateBody` / `validateQuery`・frontend・OpenAPI が共有する。API の入出力を変えるときはまずここを変える
-- テストの置き場所: backend は `backend/tests/` (`*.router.test.ts` がルーターテスト、それ以外が単体テスト)、frontend は `frontend/src/test/`、共有型はソースと同じ階層の `*.test.ts`
+- テストの置き場所: backend は `backend/tests/` (`*.router.test.ts` がルーターテスト、`integration/` が実 DB の結合テスト、それ以外が単体テスト)、frontend は `frontend/src/test/`、共有型はソースと同じ階層の `*.test.ts`
 
 ## 間違えやすい点
 

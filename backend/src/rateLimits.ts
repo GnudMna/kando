@@ -67,7 +67,11 @@ async function userOrIpKey(req: Request): Promise<string> {
 function usernameKey(req: Request): string {
   const username = (req.body as { username?: unknown } | undefined)?.username;
   if (typeof username !== "string") return ipKey(req);
-  const normalized = username.trim().slice(0, MAX_USERNAME_KEY_LENGTH);
+  // 大文字小文字違いの名前でログイン対象が同じになるため、キーも小文字にそろえる
+  const normalized = username
+    .trim()
+    .slice(0, MAX_USERNAME_KEY_LENGTH)
+    .toLowerCase();
   return normalized ? `name:${normalized}` : ipKey(req);
 }
 

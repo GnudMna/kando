@@ -53,7 +53,7 @@ export async function createSubtask(
 /**
  * サブタスクの本文・開始日・期限・完了状態を更新する。親タスクの `revision` も進める。
  * @param id - 更新対象サブタスク ID
- * @param patch - 更新内容(`content` / `start_date` / `due_date` / `completed`)。含まれるキーだけを変更する
+ * @param patch - 更新内容(`content` / `start_date` / `due_date` / `completed` / `position`)。含まれるキーだけを変更する
  * @param userId - 操作ユーザー ID
  * @returns 更新後サブタスク
  * @throws NotFoundError サブタスクが見つからない場合

@@ -1,11 +1,12 @@
 import express from "express";
 import request from "supertest";
 import { verify } from "@node-rs/bcrypt";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import adminRouter from "../src/routes/admin.js";
 import usersRouter from "../src/routes/users.js";
 import { errorHandler } from "../src/middleware/errorHandler.js";
 import { pool } from "../src/db.js";
+import { closeAllSubscribers, subscribeChanges } from "../src/changeEvents.js";
 import {
   issuedStatements,
   setupTransactionClient,
@@ -62,6 +63,10 @@ function mockActor(isAdmin: boolean) {
 describe("admin router", () => {
   beforeEach(() => {
     vi.resetAllMocks();
+  });
+
+  afterEach(() => {
+    closeAllSubscribers();
   });
 
   it("管理者でなければ 403 を返す", async () => {
@@ -152,6 +157,20 @@ describe("admin router", () => {
 
   it("PUT /api/admin/users/:id/password は再設定して対象ユーザーの全セッションを失効させる", async () => {
     mockActor(true);
+    const target = {
+      userId: 2,
+      sessionId: "t1",
+      send: vi.fn(),
+      close: vi.fn(),
+    };
+    subscribeChanges(target);
+    const actorStream = {
+      userId: ADMIN_ID,
+      sessionId: ADMIN_SESSION_ID,
+      send: vi.fn(),
+      close: vi.fn(),
+    };
+    subscribeChanges(actorStream);
     const client = setupTransactionClient(mockedPool.connect, (sql) => {
       if (sql.includes("UPDATE users SET password_hash")) {
         return { rowCount: 1, rows: [] };
@@ -168,11 +187,27 @@ describe("admin router", () => {
       "DELETE FROM user_sessions WHERE user_id = $1",
       [2],
     ]);
+    expect(target.close).toHaveBeenCalledTimes(1);
+    expect(actorStream.close).not.toHaveBeenCalled();
     expect(transactionControls(client)).toEqual(["BEGIN", "COMMIT"]);
   });
 
   it("PUT /api/admin/users/:id/password は自分を再設定しても今の端末を残す", async () => {
     mockActor(true);
+    const current = {
+      userId: ADMIN_ID,
+      sessionId: ADMIN_SESSION_ID,
+      send: vi.fn(),
+      close: vi.fn(),
+    };
+    subscribeChanges(current);
+    const otherDevice = {
+      userId: ADMIN_ID,
+      sessionId: "other-device",
+      send: vi.fn(),
+      close: vi.fn(),
+    };
+    subscribeChanges(otherDevice);
     const client = setupTransactionClient(mockedPool.connect, (sql) => {
       if (sql.includes("UPDATE users SET password_hash")) {
         return { rowCount: 1, rows: [] };
@@ -188,6 +223,8 @@ describe("admin router", () => {
       ADMIN_ID,
       ADMIN_SESSION_ID,
     ]);
+    expect(current.close).not.toHaveBeenCalled();
+    expect(otherDevice.close).toHaveBeenCalledTimes(1);
   });
 
   it("PUT /api/admin/users/:id/password は存在しないユーザーを 404 で返す", async () => {
@@ -262,6 +299,20 @@ describe("admin router", () => {
 
   it("DELETE /api/admin/users/:id は所有する行を管理者へ移してから削除する", async () => {
     mockActor(true);
+    const target = {
+      userId: 2,
+      sessionId: "t1",
+      send: vi.fn(),
+      close: vi.fn(),
+    };
+    subscribeChanges(target);
+    const actorStream = {
+      userId: ADMIN_ID,
+      sessionId: ADMIN_SESSION_ID,
+      send: vi.fn(),
+      close: vi.fn(),
+    };
+    subscribeChanges(actorStream);
     const client = setupTransactionClient(mockedPool.connect, (sql) => {
       if (sql.includes("WHERE is_admin ORDER BY id FOR UPDATE")) {
         return { rows: [{ id: ADMIN_ID }] };
@@ -286,6 +337,8 @@ describe("admin router", () => {
     ]);
     expect(statements[4]).toEqual(["DELETE FROM users WHERE id = $1", [2]]);
     expect(transactionControls(client)).toEqual(["BEGIN", "COMMIT"]);
+    expect(target.close).toHaveBeenCalledTimes(1);
+    expect(actorStream.close).not.toHaveBeenCalled();
   });
 
   it("DELETE /api/admin/users/:id は自分自身を 400 で拒否する", async () => {

@@ -45,8 +45,9 @@ const FULL_HIERARCHY_SQL = `WITH
           'start_date', s.start_date::text,
           'due_date', s.due_date::text,
           'completed', s.completed,
+          'position', s.position,
           'checklists', COALESCE(sc.checklists, '[]'::json)
-        ) ORDER BY s.id ASC
+        ) ORDER BY s.position ASC, s.id ASC
       ) AS subtasks
     FROM subtasks s
     JOIN target_tasks t ON t.id = s.task_id
@@ -165,7 +166,7 @@ const SUMMARY_HIERARCHY_SQL = `WITH
           'start_date', s.start_date::text,
           'due_date', s.due_date::text,
           'completed', s.completed
-        ) ORDER BY s.id ASC
+        ) ORDER BY s.position ASC, s.id ASC
       ) AS schedule
     FROM subtasks s
     JOIN target_tasks t ON t.id = s.task_id

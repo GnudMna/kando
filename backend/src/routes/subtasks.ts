@@ -42,7 +42,7 @@ router.put(
   validateBody(updateSubtaskBodySchema),
   /**
    * PUT /api/subtasks/:id
-   * サブタスクの内容・開始日・期限・完了状態を更新する。`start_date: null` / `due_date: null` で解除する。
+   * サブタスクの内容・開始日・期限・完了状態・表示順を更新する。`start_date: null` / `due_date: null` で解除する。
    */
   asyncHandler(async (req, res) => {
     const id = parseId(req.params.id);
@@ -56,6 +56,7 @@ router.put(
     if (body.start_date !== undefined) patch.start_date = body.start_date;
     if (body.due_date !== undefined) patch.due_date = body.due_date;
     if (body.completed !== undefined) patch.completed = body.completed;
+    if (body.position !== undefined) patch.position = body.position;
     const subtask = await updateSubtask(id, patch, req.userId!);
     res.json(subtask);
   }),

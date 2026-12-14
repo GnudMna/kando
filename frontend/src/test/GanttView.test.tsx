@@ -216,6 +216,7 @@ describe("GanttView", () => {
       start_date: "2026-11-30",
       due_date: "2026-12-03",
       completed: false,
+      position: 1000,
     });
     vi.mocked(tasksApi.fetchTask).mockResolvedValue({ ...task, revision: 9 });
     const { container } = renderGantt(rowsWith(task));

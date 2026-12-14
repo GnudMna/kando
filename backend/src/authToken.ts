@@ -80,15 +80,32 @@ function extractAuthToken(req: Request): string | undefined {
   );
 }
 
+type VerifiedToken = { userId: number; sessionId: string } | null;
+
+/**
+ * リクエストごとの検証結果。レートリミットと authenticate で JWT 検証を 1 回にする。
+ * 最初に呼んだ時点の Cookie / ヘッダーで決まるため、`cookieParser` より前に呼んではいけない
+ * (server.ts は cookieParser → レートリミット → authenticate の順)
+ */
+const verifiedByRequest = new WeakMap<Request, Promise<VerifiedToken>>();
+
 /**
  * リクエストの JWT を取り出して署名・有効期限・subject を検証する。
+ * 結果はリクエストごとに保持し、同じリクエストでの再呼び出しは検証をやり直さない。
  * セッションの有効性は呼び出し側が DB で照合する。
  * @param req - Express リクエスト
  * @returns 検証済みのユーザー ID とセッション ID。トークンなし・不正・シークレット未設定は `null`
  */
-export async function verifyAuthToken(
-  req: Request,
-): Promise<{ userId: number; sessionId: string } | null> {
+export function verifyAuthToken(req: Request): Promise<VerifiedToken> {
+  let result = verifiedByRequest.get(req);
+  if (!result) {
+    result = verifyAuthTokenUncached(req);
+    verifiedByRequest.set(req, result);
+  }
+  return result;
+}
+
+async function verifyAuthTokenUncached(req: Request): Promise<VerifiedToken> {
   const secret = process.env.AUTH_SECRET;
   const token = extractAuthToken(req);
   if (!secret || !token) return null;

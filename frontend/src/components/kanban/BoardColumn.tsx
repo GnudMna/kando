@@ -137,7 +137,9 @@ export const BoardColumn = memo(function BoardColumn({
           <Trash2 size={16} />
         </button>
       </div>
-      <Droppable droppableId={column.id.toString()} type="task">
+      {/* type を行ごとに分け、別の行のカラムへはドロップできないようにする
+          (サーバーも同じ行内の移動だけを許可する) */}
+      <Droppable droppableId={column.id.toString()} type={`task-${rowId}`}>
         {(taskProvided) => (
           <div
             className="column-body"

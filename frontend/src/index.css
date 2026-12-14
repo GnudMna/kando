@@ -1108,13 +1108,14 @@ select {
     -webkit-user-select: none;
     user-select: none;
     -webkit-touch-callout: none;
-    /* ライブラリの touch-action: manipulation だと長押し後も背面がスクロールする。
+    /* touch-action: none にすると JS で自前スクロールする必要があり、スマホで振動する。
+       スクロールはブラウザに任せ、長押し後のドラッグ中だけ touchmove で止める。
        touch-action は継承されないため、本文ボタンを含む子孫にも指定する。 */
-    touch-action: none !important;
+    touch-action: pan-x pan-y !important;
   }
 
   .task-card * {
-    touch-action: none !important;
+    touch-action: pan-x pan-y !important;
   }
 }
 
@@ -1336,6 +1337,18 @@ select {
 
 .checklist-item:hover .checklist-drag-handle {
   opacity: 1;
+}
+
+.subtask-drag-handle {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  cursor: grab;
+}
+
+.subtask-card.subtask-drag-over {
+  box-shadow: 0 -2px 0 var(--accent);
 }
 
 .checklist-toggle {

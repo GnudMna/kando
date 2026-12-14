@@ -66,6 +66,10 @@ interface SubtaskSectionProps {
     type: "task" | "subtask",
     subtaskId?: number | TempId | null,
   ) => void;
+  subtaskDragRef: MutableRefObject<number | null>;
+  subtaskDragOverIndex: number | null;
+  onSubtaskDragOverIndexChange: (index: number | null) => void;
+  onMoveSubtask: (fromIndex: number, toIndex: number) => void;
 }
 
 /**
@@ -106,14 +110,23 @@ export function SubtaskSection({
   onMoveChecklist,
   onToggleChecklist,
   onRemoveChecklist,
+  subtaskDragRef,
+  subtaskDragOverIndex,
+  onSubtaskDragOverIndexChange,
+  onMoveSubtask,
 }: SubtaskSectionProps) {
   return (
     <div className="modal-section">
       <label className="modal-label">サブタスク</label>
-      {subtasks.map((subtask) => (
+      {subtasks.map((subtask, index) => (
         <SubtaskCard
           key={subtask.id}
           subtask={subtask}
+          index={index}
+          subtaskDragRef={subtaskDragRef}
+          isDragOver={subtaskDragOverIndex === index}
+          onDragOverIndexChange={onSubtaskDragOverIndexChange}
+          onMove={onMoveSubtask}
           editingSubtaskId={editingSubtaskId}
           editingSubtaskContent={editingSubtaskContent}
           onEditingSubtaskContentChange={onEditingSubtaskContentChange}

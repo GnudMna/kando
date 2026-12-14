@@ -132,6 +132,7 @@ export const taskWithSubtasks: Task = {
       start_date: null,
       due_date: null,
       completed: false,
+      position: 1000,
       checklists: [
         {
           id: 301,

@@ -3,7 +3,7 @@ import type { Queryable } from "./rowsRepository.js";
 
 /** サブタスクの返却列。`start_date` / `due_date` は Date 変換を避けて `YYYY-MM-DD` 文字列で返す。 */
 const SUBTASK_RETURNING_COLUMNS =
-  "id, task_id, content, start_date::text AS start_date, due_date::text AS due_date, completed";
+  "id, task_id, content, start_date::text AS start_date, due_date::text AS due_date, completed, position";
 
 /** サブタスク更新で変更できる項目。指定したキーだけを更新する。 */
 export interface SubtaskPatch {
@@ -11,10 +11,13 @@ export interface SubtaskPatch {
   start_date?: string | null;
   due_date?: string | null;
   completed?: boolean;
+  position?: number;
 }
 
+export const SUBTASK_POSITION_INCREMENT = 1000;
+
 /**
- * サブタスクを新規作成する。
+ * サブタスクを新規作成する。表示順は親タスク配下の末尾に採番する(呼び出し元が親タスクをロック済みであること)。
  * @param client - クエリ実行クライアント
  * @param taskId - 親タスク ID
  * @param content - サブタスク本文
@@ -30,7 +33,9 @@ export async function insertSubtask(
   completed: boolean,
 ): Promise<DbSubtask> {
   const result = await client.query<DbSubtask>(
-    `INSERT INTO subtasks (task_id, content, start_date, due_date, completed) VALUES ($1, $2, $3, $4, $5)
+    `INSERT INTO subtasks (task_id, content, start_date, due_date, completed, position)
+     SELECT $1, $2, $3, $4, $5, COALESCE(MAX(position), 0) + ${SUBTASK_POSITION_INCREMENT}
+     FROM subtasks WHERE task_id = $1
      RETURNING ${SUBTASK_RETURNING_COLUMNS}`,
     [taskId, content, dates.start_date, dates.due_date, completed],
   );
@@ -38,7 +43,7 @@ export async function insertSubtask(
 }
 
 /**
- * サブタスクの本文・開始日・期限・完了状態を更新する。`patch` に含まれるキーだけを変更する。
+ * サブタスクの本文・開始日・期限・完了状態・表示順を更新する。`patch` に含まれるキーだけを変更する。
  * @param client - クエリ実行クライアント
  * @param id - 更新対象サブタスク ID
  * @param patch - 更新内容。1 つ以上のキーを含むこと
@@ -69,6 +74,10 @@ export async function updateSubtaskFields(
   if (patch.completed !== undefined) {
     values.push(patch.completed);
     updates.push(`completed = $${values.length}`);
+  }
+  if (patch.position !== undefined) {
+    values.push(patch.position);
+    updates.push(`position = $${values.length}`);
   }
   if (updates.length === 0) {
     throw new Error("updateSubtaskFields requires at least one field");

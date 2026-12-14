@@ -1,6 +1,6 @@
 {
   "name": "kando-backend",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "Kando API",
   "license": "MIT",
   "main": "dist/server.js",
@@ -20,6 +20,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:router": "vitest run --config vitest.router.config.ts",
+    "test:integration": "vitest run --config vitest.integration.config.ts",
     "test:coverage": "vitest run --coverage",
     "test:watch": "vitest"
   },

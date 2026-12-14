@@ -222,7 +222,7 @@ describe("rows router", () => {
   it("POST /api/rows/:id/members は所有者ならメンバーを追加する", async () => {
     const client = setupTransactionClient(mockedPool.connect, (sql) => {
       if (sql.includes("AS is_owner")) return { rows: [{ is_owner: true }] };
-      if (sql.includes("WHERE username = $1")) {
+      if (sql.includes("WHERE lower(username) = lower($1)")) {
         return { rows: [{ id: 5, username: "bob" }] };
       }
       if (sql.includes("JOIN users u ON u.id = r.user_id")) {

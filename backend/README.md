@@ -105,6 +105,14 @@ pnpm run migrate:down
 | `20261213064508_start_date.sql`                     | `tasks.start_date`・`subtasks.start_date` と、開始日 <= 期限日の CHECK 制約を追加                                                       |
 | `20261213110034_trim-usernames.sql`                 | `users.username` の前後の空白を除く（JS の trim と同じ範囲。除去後に重複する行は変更しない）                                            |
 | `20261213142218_multi-user-sharing.sql`             | `users.is_admin`（既存の最初のユーザーを管理者にする）・`row_members`・ビュー `row_access`・`memos.shared` を追加（複数ユーザーと共有） |
+| `20261214000000_username-case-insensitive.sql`      | `lower(username)` の一意インデックスを追加（大文字小文字違いの重複ユーザー名があると失敗するので、先に整理が必要）                      |
+| `20261214090000_subtask_position.sql`               | `subtasks.position` を追加（既存は ID 順で採番し、サブタスクを並べ替え可能にする）                                                      |
+
+`20261214000000_username-case-insensitive.sql` は、大文字小文字だけが異なるユーザー名があると失敗する。更新前に次で確認し、該当があればどちらかを削除するか名前を変える。
+
+```sql
+SELECT lower(username), count(*) FROM users GROUP BY 1 HAVING count(*) > 1;
+```
 
 ### レガシー DB からの移行
 
@@ -121,24 +129,25 @@ pnpm run migrate:down
 
 ## pnpm scripts
 
-| コマンド                    | 説明                                                 |
-| --------------------------- | ---------------------------------------------------- |
-| `pnpm run migrate:dev`      | マイグレーションを TypeScript で実行                 |
-| `pnpm run migrate`          | ビルド済みマイグレーションを実行                     |
-| `pnpm run migrate:create`   | 新しい SQL マイグレーションファイルを作成            |
-| `pnpm run migrate:down`     | 直前のマイグレーションをロールバック                 |
-| `pnpm run dev`              | 開発サーバー起動（`tsx watch src/server.ts`）        |
-| `pnpm run build`            | TypeScript ビルド + OpenAPI JSON 生成 (`dist/` 生成) |
-| `pnpm run openapi:generate` | `backend/openapi/openapi.json` を再生成              |
-| `pnpm run start`            | 本番サーバー起動 (`dist/server.js`)                  |
-| `pnpm run lint`             | ESLint 実行                                          |
-| `pnpm run lint:fix`         | ESLint 自動修正                                      |
-| `pnpm run format`           | Prettier 整形                                        |
-| `pnpm run typecheck`        | TypeScript 型チェック                                |
-| `pnpm run test`             | テスト実行                                           |
-| `pnpm run test:router`      | ルーターテスト実行（DB モック）                      |
-| `pnpm run test:coverage`    | カバレッジ付きテスト実行                             |
-| `pnpm run test:watch`       | Vitest watch                                         |
+| コマンド                    | 説明                                                    |
+| --------------------------- | ------------------------------------------------------- |
+| `pnpm run migrate:dev`      | マイグレーションを TypeScript で実行                    |
+| `pnpm run migrate`          | ビルド済みマイグレーションを実行                        |
+| `pnpm run migrate:create`   | 新しい SQL マイグレーションファイルを作成               |
+| `pnpm run migrate:down`     | 直前のマイグレーションをロールバック                    |
+| `pnpm run dev`              | 開発サーバー起動（`tsx watch src/server.ts`）           |
+| `pnpm run build`            | TypeScript ビルド + OpenAPI JSON 生成 (`dist/` 生成)    |
+| `pnpm run openapi:generate` | `backend/openapi/openapi.json` を再生成                 |
+| `pnpm run start`            | 本番サーバー起動 (`dist/server.js`)                     |
+| `pnpm run lint`             | ESLint 実行                                             |
+| `pnpm run lint:fix`         | ESLint 自動修正                                         |
+| `pnpm run format`           | Prettier 整形                                           |
+| `pnpm run typecheck`        | TypeScript 型チェック                                   |
+| `pnpm run test`             | テスト実行                                              |
+| `pnpm run test:router`      | ルーターテスト実行（DB モック）                         |
+| `pnpm run test:integration` | 結合テスト実行（実際の PostgreSQL。専用 DB を作り直す） |
+| `pnpm run test:coverage`    | カバレッジ付きテスト実行                                |
+| `pnpm run test:watch`       | Vitest watch                                            |
 
 ## ディレクトリ構成
 
@@ -147,7 +156,7 @@ backend/
 ├── migrations/   # バージョン管理された SQL マイグレーション
 ├── openapi/      # ビルド時生成の OpenAPI JSON（`openapi:generate`）
 ├── scripts/      # OpenAPI 生成スクリプト等
-├── tests/        # Vitest テスト（services / middleware / router）
+├── tests/        # Vitest テスト（services / middleware / router。integration/ は実 DB の結合テスト）
 ├── src/
 │   ├── middleware/   # asyncHandler, authenticate, requireAdmin, validateBody/validateQuery, jsonBody, errorHandler, requestLogger, publishChanges
 │   ├── repositories/ # DB アクセス層
@@ -175,6 +184,7 @@ backend/
 │   ├── productionEnv.ts  # 本番環境変数の検査、Cookie / プロキシ設定の解決
 │   ├── rateLimits.ts     # レートリミット設定
 │   ├── server.ts         # Express エントリーポイント
+│   ├── sessionCleanup.ts # 期限切れセッションの定期削除（起動時と 1 時間ごと）
 │   ├── transaction.ts    # `withTransaction`（専用接続で BEGIN / COMMIT / ROLLBACK）
 │   └── types.ts          # @kando/types の再エクスポート
 ├── tsconfig.json         # 型チェック用（scripts・設定ファイルを含む）

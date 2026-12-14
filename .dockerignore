@@ -6,3 +6,16 @@
 **/.dockerignore
 **/pgdata
 **/.devcontainer
+
+# DB バックアップ (ビルドコンテキストに含めない)
+/backups
+
+# 秘密情報・生成物・不要物をビルドコンテキストに含めない
+.git
+**/.env.*
+!**/.env.example
+e2e/.auth
+**/coverage
+test-results
+playwright-report
+.claude

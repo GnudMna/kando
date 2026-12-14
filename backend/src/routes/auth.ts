@@ -19,14 +19,19 @@ import {
   TOKEN_EXPIRY_MS,
   verifyAuthToken,
 } from "../authToken.js";
+import { closeSessionSubscribers } from "../changeEvents.js";
 import { isUniqueViolation } from "../repositories/usersRepository.js";
-import { changeOwnPassword, getCurrentUser } from "../services/usersService.js";
+import {
+  changeOwnPassword,
+  createSession,
+  getCurrentUser,
+} from "../services/usersService.js";
 import { DUMMY_HASH, hashPassword, verifyPassword } from "../password.js";
 
 const router = Router();
 /**
  * この端末用のセッションを作り、JWT を署名して HttpOnly Cookie としてレスポンスにセットする。
- * 期限切れのセッション行は、ここでまとめて削除する。
+ * 上限を超えた分は同じトランザクションで削除する。期限切れ行は定期処理で削除する。
  * @param res - Cookie を設定する Express レスポンス
  * @param userId - JWT の subject となるユーザー ID
  * @returns Cookie 設定完了時に解決される Promise
@@ -36,20 +41,11 @@ async function startSession(
   userId: number,
 ): Promise<void> {
   const sessionId = randomUUID();
-  await pool.query("DELETE FROM user_sessions WHERE expires_at <= NOW()");
-  await pool.query(
-    `INSERT INTO user_sessions (id, user_id, expires_at)
-     VALUES ($1, $2, NOW() + ($3 * INTERVAL '1 millisecond'))`,
-    [sessionId, userId, TOKEN_EXPIRY_MS],
-  );
-  // 上限を超えた分は、期限の近い(古い)ものから削除する
-  await pool.query(
-    `DELETE FROM user_sessions
-     WHERE user_id = $1 AND id NOT IN (
-       SELECT id FROM user_sessions WHERE user_id = $1
-       ORDER BY expires_at DESC, created_at DESC LIMIT $2
-     )`,
-    [userId, MAX_SESSIONS_PER_USER],
+  await createSession(
+    userId,
+    sessionId,
+    TOKEN_EXPIRY_MS,
+    MAX_SESSIONS_PER_USER,
   );
   const token = await signAuthToken(userId, sessionId);
   res.cookie("token", token, authCookieOptions(TOKEN_EXPIRY_MS));
@@ -166,7 +162,10 @@ router.post(
     const result = await pool.query<{
       id: number;
       password_hash: string;
-    }>("SELECT id, password_hash FROM users WHERE username = $1", [username]);
+    }>(
+      "SELECT id, password_hash FROM users WHERE lower(username) = lower($1)",
+      [username],
+    );
 
     const user = result.rows[0];
     // ユーザーが存在しない場合もダミーハッシュで比較し、タイミング攻撃を防ぐ
@@ -200,6 +199,7 @@ router.post(
         "DELETE FROM user_sessions WHERE id = $1 AND user_id = $2",
         [verified.sessionId, verified.userId],
       );
+      closeSessionSubscribers(verified.userId, verified.sessionId);
     }
 
     clearAuthCookie(res);

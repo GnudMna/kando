@@ -8,6 +8,7 @@ import { errorHandler } from "../src/middleware/errorHandler.js";
 import { authenticate } from "../src/middleware/authenticate.js";
 import { pool } from "../src/db.js";
 import { MAX_SESSIONS_PER_USER } from "../src/authToken.js";
+import { subscribeChanges } from "../src/changeEvents.js";
 
 vi.hoisted(() => {
   process.env.AUTH_SECRET = "test-auth-secret-for-integration-tests";
@@ -50,6 +51,19 @@ function createApp() {
   app.use("/api/auth", authRouter);
   app.use(errorHandler);
   return app;
+}
+
+/**
+ * セッション作成のトランザクション用に、全クエリが空結果を返すクライアントを `pool.connect` へ設定する。
+ * @returns モックしたクライアント
+ */
+function mockSessionClient(): MockedClient {
+  const client: MockedClient = {
+    query: vi.fn().mockResolvedValue({ rows: [] }),
+    release: vi.fn(),
+  };
+  mockedPool.connect.mockResolvedValue(client);
+  return client;
 }
 
 /** テスト用のセッション ID。 */
@@ -133,6 +147,12 @@ describe("auth router", () => {
       if (statement.includes("UPDATE rows SET user_id")) {
         return { rowCount: 0, rows: [] };
       }
+      if (
+        statement.includes("user_sessions") ||
+        statement.includes("FOR UPDATE")
+      ) {
+        return { rows: [] };
+      }
       throw new Error(`Unexpected SQL: ${statement}`);
     });
 
@@ -148,7 +168,7 @@ describe("auth router", () => {
       expect.stringContaining("is_admin) VALUES ($1, $2, true)"),
       ["newuser", expect.any(String)],
     );
-    expect(mockedPool.query).toHaveBeenCalledWith(
+    expect(client.query).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO user_sessions"),
       [expect.any(String), 7, expect.any(Number)],
     );
@@ -233,6 +253,7 @@ describe("auth router", () => {
     mockedPool.query.mockResolvedValueOnce({
       rows: [{ id: 3, password_hash: passwordHash }],
     });
+    const client = mockSessionClient();
 
     const res = await request(createApp())
       .post("/api/auth/login")
@@ -241,10 +262,57 @@ describe("auth router", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ ok: true });
     expect(res.headers["set-cookie"]?.[0]).toMatch(/^token=/);
-    expect(mockedPool.query).toHaveBeenCalledWith(
+    expect(client.query).toHaveBeenCalledWith(
       expect.stringContaining("INSERT INTO user_sessions"),
       [expect.any(String), 3, expect.any(Number)],
     );
+  });
+
+  it("POST /api/auth/login はセッション作成を 1 トランザクションで行う", async () => {
+    const passwordHash = await hash("validpassword12", { cost: 12 });
+    mockedPool.query.mockResolvedValueOnce({
+      rows: [{ id: 3, password_hash: passwordHash }],
+    });
+    const client = mockSessionClient();
+
+    await request(createApp())
+      .post("/api/auth/login")
+      .send({ username: "alice", password: "validpassword12" });
+
+    const statements = client.query.mock.calls.map(([sql]) => String(sql));
+    const order = [
+      "BEGIN",
+      "FOR UPDATE",
+      "INSERT INTO user_sessions",
+      "NOT IN (",
+      "COMMIT",
+    ].map((part) => statements.findIndex((sql) => sql.includes(part)));
+    expect(order.every((index) => index >= 0)).toBe(true);
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(client.release).toHaveBeenCalled();
+  });
+
+  it("POST /api/auth/login はセッション作成に失敗したら ROLLBACK して 500 を返す", async () => {
+    const passwordHash = await hash("validpassword12", { cost: 12 });
+    mockedPool.query.mockResolvedValueOnce({
+      rows: [{ id: 3, password_hash: passwordHash }],
+    });
+    const client = mockSessionClient();
+    client.query.mockImplementation(async (sql: unknown) => {
+      if (String(sql).includes("INSERT INTO user_sessions")) {
+        throw new Error("db down");
+      }
+      return { rows: [] };
+    });
+
+    const res = await request(createApp())
+      .post("/api/auth/login")
+      .send({ username: "alice", password: "validpassword12" });
+
+    expect(res.status).toBe(500);
+    expect(res.headers["set-cookie"]).toBeUndefined();
+    expect(client.query).toHaveBeenCalledWith("ROLLBACK");
+    expect(client.query).not.toHaveBeenCalledWith("COMMIT");
   });
 
   it("POST /api/auth/login はユーザー名の前後の空白を除いて照合する", async () => {
@@ -252,6 +320,7 @@ describe("auth router", () => {
     mockedPool.query.mockResolvedValueOnce({
       rows: [{ id: 3, password_hash: passwordHash }],
     });
+    mockSessionClient();
 
     const res = await request(createApp())
       .post("/api/auth/login")
@@ -259,7 +328,7 @@ describe("auth router", () => {
 
     expect(res.status).toBe(200);
     expect(mockedPool.query).toHaveBeenCalledWith(
-      expect.stringContaining("FROM users WHERE username"),
+      expect.stringContaining("FROM users WHERE lower(username) = lower($1)"),
       ["alice"],
     );
   });
@@ -294,6 +363,7 @@ describe("auth router", () => {
     mockedPool.query.mockResolvedValue({
       rows: [{ id: 3, password_hash: passwordHash }],
     });
+    const client = mockSessionClient();
 
     await request(createApp())
       .post("/api/auth/login")
@@ -302,7 +372,7 @@ describe("auth router", () => {
       .post("/api/auth/login")
       .send({ username: "alice", password: "validpassword12" });
 
-    const sessionIds = mockedPool.query.mock.calls
+    const sessionIds = client.query.mock.calls
       .filter(([sql]) => String(sql).includes("INSERT INTO user_sessions"))
       .map(([, params]) => (params as unknown[])[0]);
     expect(sessionIds).toHaveLength(2);
@@ -314,12 +384,13 @@ describe("auth router", () => {
     mockedPool.query.mockResolvedValue({
       rows: [{ id: 3, password_hash: passwordHash }],
     });
+    const client = mockSessionClient();
 
     await request(createApp())
       .post("/api/auth/login")
       .send({ username: "alice", password: "validpassword12" });
 
-    expect(mockedPool.query).toHaveBeenCalledWith(
+    expect(client.query).toHaveBeenCalledWith(
       expect.stringContaining("NOT IN ("),
       [3, MAX_SESSIONS_PER_USER],
     );
@@ -373,6 +444,20 @@ describe("auth router", () => {
 
   it("POST /api/auth/logout は提示されたトークンのセッションだけを削除する", async () => {
     mockedPool.query.mockResolvedValueOnce({ rows: [] });
+    const current = {
+      userId: 5,
+      sessionId: TEST_SESSION_ID,
+      send: vi.fn(),
+      close: vi.fn(),
+    };
+    subscribeChanges(current);
+    const otherDevice = {
+      userId: 5,
+      sessionId: "22222222-2222-4222-8222-222222222222",
+      send: vi.fn(),
+      close: vi.fn(),
+    };
+    subscribeChanges(otherDevice);
     const cookie = await createAuthCookie(5);
 
     const res = await request(createApp())
@@ -380,6 +465,8 @@ describe("auth router", () => {
       .set("Cookie", cookie);
 
     expect(res.status).toBe(200);
+    expect(current.close).toHaveBeenCalledTimes(1);
+    expect(otherDevice.close).not.toHaveBeenCalled();
     expect(mockedPool.query).toHaveBeenCalledWith(
       expect.stringContaining("DELETE FROM user_sessions WHERE id = $1"),
       [TEST_SESSION_ID, 5],
@@ -435,6 +522,20 @@ describe("auth router", () => {
     const client: MockedClient = { query: vi.fn(), release: vi.fn() };
     client.query.mockResolvedValue({ rows: [], rowCount: 1 });
     mockedPool.connect.mockResolvedValue(client);
+    const current = {
+      userId: 5,
+      sessionId: TEST_SESSION_ID,
+      send: vi.fn(),
+      close: vi.fn(),
+    };
+    subscribeChanges(current);
+    const otherDevice = {
+      userId: 5,
+      sessionId: "22222222-2222-4222-8222-222222222222",
+      send: vi.fn(),
+      close: vi.fn(),
+    };
+    subscribeChanges(otherDevice);
     const cookie = await createAuthCookie(5);
 
     const res = await request(createApp())
@@ -443,6 +544,8 @@ describe("auth router", () => {
       .send({ current_password: "old-password", new_password: "new-password" });
 
     expect(res.status).toBe(200);
+    expect(current.close).not.toHaveBeenCalled();
+    expect(otherDevice.close).toHaveBeenCalledTimes(1);
     const statements = client.query.mock.calls.map(
       ([sql, params]) => [String(sql), params] as const,
     );

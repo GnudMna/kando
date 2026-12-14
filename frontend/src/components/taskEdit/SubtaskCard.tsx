@@ -4,6 +4,7 @@ import {
   Circle,
   CircleCheck,
   CornerDownRight,
+  GripVertical,
   Trash2,
   TriangleAlert,
 } from "lucide-react";
@@ -20,6 +21,12 @@ import {
 
 interface SubtaskCardProps {
   subtask: LocalSubtask;
+  /** 一覧内の位置(並べ替えの移動元・移動先に使う) */
+  index: number;
+  subtaskDragRef: MutableRefObject<number | null>;
+  isDragOver: boolean;
+  onDragOverIndexChange: (index: number | null) => void;
+  onMove: (fromIndex: number, toIndex: number) => void;
   editingSubtaskId: number | TempId | null;
   editingSubtaskContent: string;
   onEditingSubtaskContentChange: (value: string) => void;
@@ -77,6 +84,11 @@ interface SubtaskCardProps {
  */
 export function SubtaskCard({
   subtask,
+  index,
+  subtaskDragRef,
+  isDragOver,
+  onDragOverIndexChange,
+  onMove,
   editingSubtaskId,
   editingSubtaskContent,
   onEditingSubtaskContentChange,
@@ -116,7 +128,24 @@ export function SubtaskCard({
   const startAfterDue = isStartAfterDue(subtask.start_date, subtask.due_date);
 
   return (
-    <div className="subtask-card" style={{ marginBottom: "0.5rem" }}>
+    <div
+      className={`subtask-card${isDragOver ? " subtask-drag-over" : ""}`}
+      style={{ marginBottom: "0.5rem" }}
+      // サブタスクのドラッグ中だけ反応する。配下のチェックリストのドラッグ(subtaskDragRef が null)は無視する
+      onDragOver={(e) => {
+        if (subtaskDragRef.current === null) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = "move";
+        onDragOverIndexChange(index);
+      }}
+      onDrop={(e) => {
+        if (subtaskDragRef.current === null) return;
+        e.preventDefault();
+        onMove(subtaskDragRef.current, index);
+        subtaskDragRef.current = null;
+        onDragOverIndexChange(null);
+      }}
+    >
       <div className="subtask-header">
         <div
           style={{
@@ -126,6 +155,26 @@ export function SubtaskCard({
             flex: 1,
           }}
         >
+          <span
+            className="subtask-drag-handle"
+            draggable
+            role="img"
+            aria-label={`サブタスク「${subtask.content}」をドラッグして並べ替え`}
+            title="ドラッグして並べ替え"
+            onDragStart={(e) => {
+              e.dataTransfer.effectAllowed = "move";
+              // 親カードの見た目をドラッグ画像にする
+              const card = e.currentTarget.closest(".subtask-card");
+              if (card) e.dataTransfer.setDragImage(card, 0, 0);
+              subtaskDragRef.current = index;
+            }}
+            onDragEnd={() => {
+              subtaskDragRef.current = null;
+              onDragOverIndexChange(null);
+            }}
+          >
+            <GripVertical size={14} />
+          </span>
           <CornerDownRight size={14} className="text-muted" />
           <button
             type="button"

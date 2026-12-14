@@ -4,12 +4,14 @@
  */
 import {
   installIfRequested,
+  loadRootEnv,
   pnpm,
   spawnPnpm,
   superviseUntilExit,
 } from "./lib.mjs";
 
 console.log("Kando を開発モードで起動します...\n");
+loadRootEnv();
 installIfRequested();
 
 pnpm("バックエンドの DB マイグレーション", [

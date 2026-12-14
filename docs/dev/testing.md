@@ -21,10 +21,29 @@ pnpm --filter ./backend run test
 pnpm --filter ./backend run test:router
 pnpm --filter ./backend run test:coverage
 
+# backend（結合テスト: 実際の PostgreSQL でマイグレーションとサービス・リポジトリを検証）
+pnpm run test:integration
+
 # frontend
 pnpm --filter ./frontend run test
 pnpm --filter ./frontend run test:coverage
 ```
+
+## 結合テスト（実際の PostgreSQL）
+
+```bash
+pnpm run test:integration
+```
+
+単体テストとルーターテストは `pg` をモックするため、SQL の誤り・マイグレーション・制約は確かめられない。結合テストは実際の PostgreSQL に接続して、次を検証する（`backend/tests/integration/`）。
+
+- `migrations.integration.test.ts`: 空の DB への全マイグレーションの適用、1 件ずつの down → up → down、全件の巻き戻しと再適用
+- `services.integration.test.ts`: マイグレーション済みの DB に対する services / repositories の実行。一意制約・CHECK 制約・CASCADE・検索・行の共有・revision による競合検出
+
+- PostgreSQL は事前に起動しておく。`DATABASE_URL` の既定値は Dev Container の `db` ホストを指す。ホストから実行するときは `DATABASE_URL` を指定する。`pnpm run dev` のような `.env` の自動読み込みはないので、シェルで設定しておく（例: `DATABASE_URL=postgres://kando_user:kando_password@localhost:5432/kanban_db pnpm run test:integration`）
+- 専用 DB（`kanban_db_it`、マイグレーションのテストは `kanban_db_migration_it`）を実行のたびに削除して作成し、終了時に削除する。接続先サーバーと認証情報だけを `DATABASE_URL` から使うため、開発用 DB は変更されない。DB を作成できる権限が要る。誤削除防止のため、DB 名は `_it` で終わる名前に限る（`backend/tests/integration/helpers/testDb.ts`）
+- 通常の `test`（`test:coverage`）には含まれない。ファイル名は `*.integration.test.ts` とし、モックを使うテストと混ぜない
+- SQL を組み立てる処理を足したら、モックのテストに加えてここにも実 DB で通るテストを足す
 
 ## E2E テスト（Playwright）
 
@@ -47,4 +66,4 @@ CI は置いていないため、PR 前などに手元で全チェックを通�
 pnpm run test:full
 ```
 
-`check:compliance`（ライセンス・脆弱性）、`test`（整形・lint・型チェック・単体・ルーターテスト・カバレッジ）、`build`（本番が読む `dist/` の確認）、`test:e2e` を続けて実行する。
+`check:compliance`（ライセンス・脆弱性）、`test`（整形・lint・型チェック・単体・ルーターテスト・カバレッジ）、`test:integration`（実 DB の結合テスト）、`build`（本番が読む `dist/` の確認）、`test:e2e` を続けて実行する。

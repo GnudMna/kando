@@ -324,9 +324,50 @@ describe("subtasks router", () => {
     expect(res.status).toBe(400);
     expect(res.body).toEqual({
       error:
-        "At least one of 'content', 'start_date', 'due_date', or 'completed' is required",
+        "At least one of 'content', 'start_date', 'due_date', 'completed', or 'position' is required",
     });
     expect(mockedPool.connect).not.toHaveBeenCalled();
+  });
+
+  it("POST /api/subtasks は親タスク配下の末尾へ position を採番する", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FOR UPDATE")) return { rows: [{ id: 1 }] };
+      if (sql.includes("INSERT INTO subtasks")) {
+        return {
+          rows: [{ id: 10, task_id: 1, content: "サブ", position: 3000 }],
+        };
+      }
+    });
+
+    const res = await request(createApp())
+      .post("/api/subtasks")
+      .send({ task_id: 1, content: "サブ" });
+
+    expect(res.status).toBe(200);
+    const insert = issuedStatements(client).find(([sql]) =>
+      sql.includes("INSERT INTO subtasks"),
+    );
+    expect(insert?.[0]).toContain("COALESCE(MAX(position), 0) + 1000");
+    expect(insert?.[1]).toEqual([1, "サブ", null, null, false]);
+  });
+
+  it("PUT /api/subtasks/:id は position だけを更新できる", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FOR UPDATE OF t")) return { rows: [{ id: 1 }] };
+      if (sql.includes("UPDATE subtasks SET position = $1")) {
+        return {
+          rows: [{ id: 10, task_id: 1, content: "サブ", position: 500 }],
+        };
+      }
+    });
+
+    const res = await request(createApp())
+      .put("/api/subtasks/10")
+      .send({ position: 500 });
+
+    expect(res.status).toBe(200);
+    expect(res.body.position).toBe(500);
+    expect(issuedStatements(client)[1][1]).toEqual([500, 10, 99]);
   });
 
   it("PUT /api/subtasks/:id は完了状態だけを更新できる", async () => {

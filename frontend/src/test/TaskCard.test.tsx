@@ -366,6 +366,7 @@ describe("TaskCard", () => {
       start_date: null,
       due_date: null,
       completed: true,
+      position: 1000,
     };
     vi.mocked(api.updateSubtask).mockResolvedValue(updated);
     const props = renderTaskCard({ task: taskWithSubtasks });

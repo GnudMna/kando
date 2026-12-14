@@ -9,7 +9,7 @@
 | 共有型         | `@kando/types`（型定義・Zod 4・OpenAPI 生成）                                           |
 | DB             | PostgreSQL 18                                                                           |
 | 配信           | Nginx（SPA フォールバック対応。`index.html` は `Cache-Control: no-cache` で毎回再検証） |
-| テスト         | Vitest（単体・ルーター）と Playwright（E2E）                                            |
+| テスト         | Vitest（単体・ルーター・実 DB の結合）と Playwright（E2E）                              |
 
 `compose.yaml` では `db`（PostgreSQL）、`backend`（Node.js API）、`frontend`（Nginx で静的Reactアプリ配信）を起動します。
 `backend` コンテナ内では起動時にマイグレーション（`node-pg-migrate` によるバージョン管理。`node dist/migrate.js`）を実行したあと、API サーバーを開始します。サーバーは `exec` で起動して node を PID 1 にしているため、`docker stop` の SIGTERM が届いて graceful shutdown が動きます。backend コンテナは root ではなく `node` ユーザーで動きます。
@@ -44,7 +44,7 @@ pnpm workspaces で、ルートと 3 つのパッケージを管理していま�
 │   ├── migrations/       # node-pg-migrate の SQL マイグレーション（履歴は backend/README.md）
 │   ├── scripts/          # OpenAPI JSON 生成
 │   ├── src/              # routes / services / repositories / middleware ほか
-│   └── tests/            # 単体テストと *.router.test.ts（ルーターテスト）
+│   └── tests/            # 単体テスト・*.router.test.ts（ルーターテスト）・integration/（実 DB の結合テスト）
 ├── frontend/             # React SPA（詳細は frontend/README.md）
 │   ├── nginx.conf        # 本番配信の設定・CSP
 │   └── src/              # api / components / hooks / context / providers ほか

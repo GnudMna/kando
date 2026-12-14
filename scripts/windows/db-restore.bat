@@ -31,9 +31,6 @@ if not "%DB_RUNNING%"=="db" (
     exit /b 1
 )
 
-if "%POSTGRES_USER%"=="" set POSTGRES_USER=kando_user
-if "%POSTGRES_DB%"=="" set POSTGRES_DB=kanban_db
-
 if /I not "%~2"=="--yes" (
     echo This operation will erase current database contents before restore.
     choice /C YN /M "Continue"
@@ -45,7 +42,7 @@ if /I not "%~2"=="--yes" (
 )
 
 echo Resetting schema...
-docker compose exec -T db psql -v ON_ERROR_STOP=1 -U %POSTGRES_USER% -d %POSTGRES_DB% -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;"
+docker compose exec -T db sh -c "psql -v ON_ERROR_STOP=1 -U $POSTGRES_USER -d $POSTGRES_DB -c \"DROP SCHEMA public CASCADE; CREATE SCHEMA public;\""
 if errorlevel 1 (
     echo Failed to reset schema.
     call "%SCRIPT_DIR%..\common\pause-if-interactive.bat"
@@ -53,7 +50,7 @@ if errorlevel 1 (
 )
 
 echo Restoring from: %BACKUP_FILE%
-docker compose exec -T db psql -v ON_ERROR_STOP=1 -U %POSTGRES_USER% -d %POSTGRES_DB% < "%BACKUP_FILE%"
+docker compose exec -T db sh -c "psql -v ON_ERROR_STOP=1 -U $POSTGRES_USER -d $POSTGRES_DB" < "%BACKUP_FILE%"
 if errorlevel 1 (
     echo Restore failed.
     call "%SCRIPT_DIR%..\common\pause-if-interactive.bat"
