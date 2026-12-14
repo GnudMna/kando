@@ -3,6 +3,7 @@
  * Windows / Linux / macOS で同じ手順を実行するため、シェル固有の構文を使わない。
  */
 import { spawn, spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -13,6 +14,21 @@ export const projectRoot = path.resolve(
 );
 
 const isWindows = process.platform === "win32";
+
+/**
+ * 指定ディレクトリ（既定はプロジェクトルート）の `.env` があれば process.env に読み込む。
+ * すでに設定済みの環境変数は上書きしない（シェルで渡した値が優先される）。
+ * `.env` が無ければ何もしない。
+ * @param {string} [dir] - `.env` を探すディレクトリ
+ * @returns {boolean} 読み込んだ場合は true
+ */
+export function loadRootEnv(dir = projectRoot) {
+  const envPath = path.join(dir, ".env");
+  if (!existsSync(envPath)) return false;
+  process.loadEnvFile(envPath);
+  console.log(".env を読み込みました\n");
+  return true;
+}
 
 /**
  * コマンドライン引数に `--install` / `-i` が含まれるかを返す。

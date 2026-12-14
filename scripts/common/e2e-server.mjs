@@ -11,7 +11,15 @@
 import { createRequire } from "node:module";
 import path from "node:path";
 import { resolveE2eDatabase } from "./e2e-db.mjs";
-import { pnpm, projectRoot, spawnPnpm, superviseUntilExit } from "./lib.mjs";
+import {
+  loadRootEnv,
+  pnpm,
+  projectRoot,
+  spawnPnpm,
+  superviseUntilExit,
+} from "./lib.mjs";
+
+loadRootEnv();
 
 const baseUrl =
   process.env.DATABASE_URL ??

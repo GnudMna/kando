@@ -45,20 +45,26 @@ Docker Compose との違い: frontend / backend / db の 3 サービス構成で
 
 ## 環境変数
 
-ルートの `.env.example` をコピーして利用します。Vite は **`frontend/.env`** を読み込むため、`VITE_*` 変数はそこへ渡してください（`.env.local` も利用可）。
+ルートの `.env.example` をコピーして利用します。
 
 ```bash
 cp .env.example .env
-# バックエンド用（bash / zsh）
-set -a && source .env && set +a
-# フロントエンド用（VITE_* のみ frontend/.env へ）
-grep '^VITE_' .env > frontend/.env
 ```
 
-| ファイル        | 読み込み対象                                  | 用途                        |
-| --------------- | --------------------------------------------- | --------------------------- |
-| ルート `.env`   | Docker Compose、`pnpm run dev` 実行時のシェル | DB 接続・JWT シークレット等 |
-| `frontend/.env` | Vite 開発サーバー                             | `VITE_API_URL` 等           |
+`pnpm run dev` と E2E のサーバー起動（`scripts/common/e2e-server.mjs`）は、ルートの `.env` があれば `process.loadEnvFile()` で自動的に読み込みます（OS を問いません）。`.env` が無ければ何もしません。シェルですでに設定した環境変数は `.env` の値で上書きされません。`VITE_*` も子プロセスの Vite に引き継がれるため、`frontend/.env` へ写す必要はありません。
+
+ルートの `.env` は Docker Compose と共用です。`NODE_ENV=production` や本番用の `AUTH_SECRET`・`COOKIE_SECURE` などを入れたままにすると、`pnpm run dev` でもその値が効きます。開発用と本番用で `.env` を使い分けてください。
+
+スクリプトを使わず backend / frontend を個別に起動する場合は、自分でシェルに読み込ませてください（bash / zsh の例）。
+
+```bash
+set -a && source .env && set +a
+```
+
+| ファイル        | 読み込み対象                                                    | 用途                        |
+| --------------- | --------------------------------------------------------------- | --------------------------- |
+| ルート `.env`   | Docker Compose、`pnpm run dev`、`scripts/common/e2e-server.mjs` | DB 接続・JWT シークレット等 |
+| `frontend/.env` | Vite 開発サーバー（任意。`VITE_*` を個別に上書きするとき）      | `VITE_API_URL` 等           |
 
 最低限必要な変数:
 
