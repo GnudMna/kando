@@ -133,6 +133,74 @@ export async function updatePasswordHash(
 }
 
 /**
+ * ユーザーのセッション作成を直列化するため、ユーザー行をロックする。
+ * 同じユーザーの同時ログインが、上限の判定を同じ状態から行わないようにする。
+ * @param client - トランザクション内のクライアント
+ * @param userId - ユーザー ID
+ */
+export async function lockUserForSession(
+  client: Queryable,
+  userId: number,
+): Promise<void> {
+  await client.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [userId]);
+}
+
+/**
+ * 全ユーザーの期限切れセッションを削除する (定期処理用)。
+ * @param client - クエリ実行クライアント
+ * @returns 削除した件数
+ */
+export async function deleteAllExpiredSessions(
+  client: Queryable,
+): Promise<number> {
+  const result = await client.query(
+    "DELETE FROM user_sessions WHERE expires_at <= NOW()",
+  );
+  return result.rowCount ?? 0;
+}
+
+/**
+ * セッションを 1 件追加する。
+ * @param client - クエリ実行クライアント
+ * @param userId - ユーザー ID
+ * @param sessionId - セッション ID (JWT の jti)
+ * @param expiryMs - 有効期間 (ミリ秒)
+ */
+export async function insertUserSession(
+  client: Queryable,
+  userId: number,
+  sessionId: string,
+  expiryMs: number,
+): Promise<void> {
+  await client.query(
+    `INSERT INTO user_sessions (id, user_id, expires_at)
+     VALUES ($1, $2, NOW() + ($3 * INTERVAL '1 millisecond'))`,
+    [sessionId, userId, expiryMs],
+  );
+}
+
+/**
+ * 上限を超えた分のセッションを、期限の近い(古い)ものから削除する。
+ * @param client - クエリ実行クライアント
+ * @param userId - ユーザー ID
+ * @param maxSessions - 残すセッション数の上限
+ */
+export async function trimUserSessions(
+  client: Queryable,
+  userId: number,
+  maxSessions: number,
+): Promise<void> {
+  await client.query(
+    `DELETE FROM user_sessions
+     WHERE user_id = $1 AND id NOT IN (
+       SELECT id FROM user_sessions WHERE user_id = $1
+       ORDER BY expires_at DESC, created_at DESC LIMIT $2
+     )`,
+    [userId, maxSessions],
+  );
+}
+
+/**
  * ユーザーのセッションを削除する (ログイン中の端末を強制的にログアウトさせる)。
  * @param client - クエリ実行クライアント
  * @param userId - ユーザー ID

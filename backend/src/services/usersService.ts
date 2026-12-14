@@ -10,15 +10,49 @@ import { withTransaction } from "../transaction.js";
 import type { Queryable } from "../repositories/rowsRepository.js";
 import type { AdminUser, CurrentUser, UserRef } from "../types.js";
 import {
+  deleteAllExpiredSessions,
   deleteUserSessions,
   fetchAdminUsers,
   fetchCurrentUser,
   fetchPasswordHash,
   fetchUserRefs,
   insertUser,
+  insertUserSession,
   isUniqueViolation,
+  lockUserForSession,
+  trimUserSessions,
   updatePasswordHash,
 } from "../repositories/usersRepository.js";
+
+/**
+ * 全ユーザーの期限切れセッションを削除する。
+ * @returns 削除した件数
+ */
+export async function purgeExpiredSessions(): Promise<number> {
+  return deleteAllExpiredSessions(pool);
+}
+
+/**
+ * ユーザーのセッションを 1 件作る。
+ * ユーザー行をロックしたうえで「追加 → 上限超過削除」を
+ * 1 トランザクションで行い、同じユーザーの同時ログインでも上限を保つ。
+ * @param userId - ユーザー ID
+ * @param sessionId - セッション ID (JWT の jti)
+ * @param expiryMs - 有効期間 (ミリ秒)
+ * @param maxSessions - 1 ユーザーあたりのセッション数の上限
+ */
+export async function createSession(
+  userId: number,
+  sessionId: string,
+  expiryMs: number,
+  maxSessions: number,
+): Promise<void> {
+  await withTransaction(async (client) => {
+    await lockUserForSession(client, userId);
+    await insertUserSession(client, userId, sessionId, expiryMs);
+    await trimUserSessions(client, userId, maxSessions);
+  });
+}
 
 /**
  * ログイン中のユーザーを取得する。

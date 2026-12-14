@@ -175,6 +175,7 @@ backend/
 │   ├── productionEnv.ts  # 本番環境変数の検査、Cookie / プロキシ設定の解決
 │   ├── rateLimits.ts     # レートリミット設定
 │   ├── server.ts         # Express エントリーポイント
+│   ├── sessionCleanup.ts # 期限切れセッションの定期削除（起動時と 1 時間ごと）
 │   ├── transaction.ts    # `withTransaction`（専用接続で BEGIN / COMMIT / ROLLBACK）
 │   └── types.ts          # @kando/types の再エクスポート
 ├── tsconfig.json         # 型チェック用（scripts・設定ファイルを含む）

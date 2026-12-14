@@ -30,6 +30,7 @@ import {
   trustProxyHops,
 } from "./productionEnv.js";
 import { applyRateLimits } from "./rateLimits.js";
+import { startSessionCleanup } from "./sessionCleanup.js";
 
 const app = express();
 const isProduction = process.env.NODE_ENV === "production";
@@ -214,6 +215,9 @@ async function startServer(): Promise<void> {
       console.log(`Backend listening on port ${PORT}`);
     });
 
+    // 二度とログインしないユーザーの分も含め、期限切れセッションを定期的に削除する
+    const stopSessionCleanup = startSessionCleanup();
+
     // 接続を追跡して強制終了時に破棄できるようにする
     server.on("connection", (socket: Socket) => {
       connections.add(socket);
@@ -228,6 +232,8 @@ async function startServer(): Promise<void> {
       }
       isShuttingDown = true;
       console.log(`Received ${signal} - starting graceful shutdown`);
+
+      stopSessionCleanup();
 
       // SSE 接続は開いたままのため、先に閉じて server.close が完了できるようにする
       closeAllSubscribers();
