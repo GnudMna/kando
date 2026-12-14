@@ -95,6 +95,7 @@ type TaskPatch = {
  * @param patch - 更新するフィールド(`content` / `start_date` / `due_date` / `completed`)
  * @param userId - 操作ユーザーの ID
  * @returns 更新後タスク
+ * @throws HttpError 更新するフィールドが 1 つもない場合 (400)
  * @throws NotFoundError タスクがユーザーのものでない場合
  */
 export async function updateTask(
@@ -123,9 +124,11 @@ export async function updateTask(
     updates.push(`completed = $${values.length + 1}`);
     values.push(patch.completed as boolean);
   }
-  if (updates.length > 0) {
-    updates.push("revision = revision + 1");
+  // 空のパッチは `UPDATE tasks SET  WHERE` の構文エラー (500) になるため、SQL を組み立てる前に弾く
+  if (updates.length === 0) {
+    throw new HttpError(400, "No fields to update");
   }
+  updates.push("revision = revision + 1");
 
   values.push(id);
   values.push(userId);

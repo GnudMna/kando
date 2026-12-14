@@ -23,7 +23,7 @@ vi.mock("../src/db.js", () => ({
 import * as repository from "../src/repositories/tasksRepository.js";
 import * as service from "../src/services/tasksService.js";
 import { pool } from "../src/db.js";
-import { NotFoundError } from "../src/errors.js";
+import { HttpError, NotFoundError } from "../src/errors.js";
 import type { Task, TaskSnapshotPayload } from "@kando/types";
 
 type MockFn = ReturnType<typeof vi.fn>;
@@ -262,6 +262,14 @@ describe("tasksService", () => {
       await expect(
         service.updateTask(1, { content: "更新" }, 99),
       ).rejects.toThrow(NotFoundError);
+    });
+
+    it("更新フィールドが空のパッチは 400 を投げ、SQL を実行しない", async () => {
+      await expect(service.updateTask(1, {}, 99)).rejects.toMatchObject({
+        status: 400,
+      });
+      await expect(service.updateTask(1, {}, 99)).rejects.toThrow(HttpError);
+      expect(mockedPool.query).not.toHaveBeenCalled();
     });
   });
 
