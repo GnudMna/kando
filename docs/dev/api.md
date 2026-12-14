@@ -143,7 +143,7 @@ Docker Compose 起動時:
 | `POST`   | `/api/tasks`              | タスク作成（子要素も同時に作成可）           |
 | `PUT`    | `/api/tasks/:id`          | タスク本文・開始日・期限・完了状態を部分更新 |
 | `PUT`    | `/api/tasks/:id/snapshot` | タスク詳細を一括保存                         |
-| `PUT`    | `/api/tasks/:id/move`     | 所属カラム・並び順更新                       |
+| `PUT`    | `/api/tasks/:id/move`     | 所属カラム・並び順更新（同じ行内のみ）       |
 | `POST`   | `/api/tasks/:id/copy`     | タスクを複製（配下データ含む）               |
 | `DELETE` | `/api/tasks/:id`          | タスク削除（配下は CASCADE）                 |
 

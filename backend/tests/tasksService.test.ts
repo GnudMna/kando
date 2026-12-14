@@ -433,6 +433,27 @@ describe("tasksService", () => {
       );
     });
 
+    it("移動先を移動元と同じ行のカラムに限定して検索する", async () => {
+      const client = createMockClient();
+      mockedPool.connect.mockResolvedValueOnce(client);
+      client.query.mockImplementation(async (sql: unknown) => {
+        const statement = String(sql);
+        if (statement.includes("SELECT t.column_id")) {
+          return { rows: [{ column_id: 10 }] };
+        }
+        return { rows: [] };
+      });
+
+      await expect(service.moveTask(1, 11, 2000, 99)).rejects.toThrow(
+        "Column not found",
+      );
+      const destCall = client.query.mock.calls.find(([sql]) =>
+        String(sql).includes("SELECT c.id"),
+      );
+      expect(String(destCall?.[0])).toContain("sc.row_id");
+      expect(destCall?.[1]).toEqual([11, 99, 1]);
+    });
+
     it("タスクが無い場合 NotFoundError を投げる", async () => {
       const client = createMockClient();
       mockedPool.connect.mockResolvedValueOnce(client);

@@ -353,7 +353,8 @@ export async function saveTaskSnapshot(
 }
 
 /**
- * タスクを別カラムへ移動する。
+ * タスクを別カラムへ移動する。移動先は移動元と同じ行のカラムに限る
+ * (共有行から別の行へタスクを持ち出せないようにするため)。
  * @param id - 移動対象タスク ID
  * @param column_id - 移動先カラム ID
  * @param position - 移動先カラム内の表示順
@@ -374,15 +375,6 @@ export async function moveTask(
     // 移動先の所有確認も、やり直しのたびに行う。
     let locked: Awaited<ReturnType<typeof lockTasksInColumns>>;
     for (let attempt = 0; ; attempt++) {
-      const destCheck = await client.query<{ id: number }>(
-        `SELECT c.id FROM columns c
-         JOIN rows r ON r.id = c.row_id
-         WHERE c.id = $1 AND r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)`,
-        [column_id, userId],
-      );
-      if (!destCheck.rows[0]) {
-        throw new NotFoundError("Column not found");
-      }
       const source = await client.query<{ column_id: number }>(
         `SELECT t.column_id FROM tasks t
          JOIN columns c ON c.id = t.column_id
@@ -392,6 +384,18 @@ export async function moveTask(
       );
       if (!source.rows[0]) {
         throw new NotFoundError("Task not found");
+      }
+      const destCheck = await client.query<{ id: number }>(
+        `SELECT c.id FROM columns c
+         JOIN rows r ON r.id = c.row_id
+         WHERE c.id = $1 AND r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)
+           AND r.id = (SELECT sc.row_id FROM tasks st
+                       JOIN columns sc ON sc.id = st.column_id
+                       WHERE st.id = $3)`,
+        [column_id, userId, id],
+      );
+      if (!destCheck.rows[0]) {
+        throw new NotFoundError("Column not found");
       }
       const sourceColumnId = source.rows[0].column_id;
 
