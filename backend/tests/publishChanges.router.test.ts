@@ -53,6 +53,10 @@ describe("changeScopeForPath", () => {
     ["/api/admin/users/2", "board"],
     ["/api/auth/logout", null],
     ["/api/memosx", null],
+    ["/api/Tasks/1", "board"],
+    ["/API/Task-Comments/2", "board"],
+    ["/api/Admin/Users/2", "board"],
+    ["/api/Memos/1", "memos"],
   ])("%s → %s", (path, scope) => {
     expect(changeScopeForPath(path)).toBe(scope);
   });
@@ -83,6 +87,15 @@ describe("changeTargetsForRequest", () => {
     ["/api/memos/6", undefined, [{ kind: "memo", id: 6 }]],
     [
       "/api/memos/6/tasks/8",
+      undefined,
+      [
+        { kind: "memo", id: 6 },
+        { kind: "task", id: 8 },
+      ],
+    ],
+    ["/api/Tasks/4/snapshot", undefined, [{ kind: "task", id: 4 }]],
+    [
+      "/API/Memos/6/Tasks/8",
       undefined,
       [
         { kind: "memo", id: 6 },

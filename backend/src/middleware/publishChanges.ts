@@ -27,10 +27,11 @@ const EXTRA_RECIPIENTS_KEY = "changeRecipients";
  * @returns 変更範囲。通知対象外のパスは `null`
  */
 export function changeScopeForPath(path: string): ChangeScope | null {
+  // Express のルーティングは大文字小文字を区別しないので、ここも区別しない
   const pathname = path.split("?")[0];
-  if (/^\/api\/memos(\/|$)/.test(pathname)) return "memos";
+  if (/^\/api\/memos(\/|$)/i.test(pathname)) return "memos";
   if (
-    /^\/api\/(board|rows|columns|tasks|subtasks|checklist-items|task-comments|admin\/users)(\/|$)/.test(
+    /^\/api\/(board|rows|columns|tasks|subtasks|checklist-items|task-comments|admin\/users)(\/|$)/i.test(
       pathname,
     )
   ) {
@@ -64,10 +65,12 @@ export function changeTargetsForRequest(
   path: string,
   body: unknown,
 ): ChangeTarget[] | null {
-  const [resource, idPart, sub, subId] = path
+  const [rawResource, idPart, rawSub, subId] = path
     .split("?")[0]
-    .replace(/^\/api\//, "")
+    .replace(/^\/api\//i, "")
     .split("/");
+  const resource = rawResource?.toLowerCase();
+  // サブリソース名も Express では大文字小文字を区別しない
   const fields = (
     typeof body === "object" && body !== null ? body : {}
   ) as Record<string, unknown>;
@@ -103,7 +106,7 @@ export function changeTargetsForRequest(
       break;
     case "memos":
       add("memo", idPart);
-      if (sub === "tasks") {
+      if (rawSub?.toLowerCase() === "tasks") {
         add("task", fields.task_id);
         add("task", subId);
       }
