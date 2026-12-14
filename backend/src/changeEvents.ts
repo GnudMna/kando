@@ -16,9 +16,11 @@ export interface ChangeEvent {
 export interface ChangeSubscriber {
   /** 購読するユーザーの ID */
   userId: number;
+  /** 接続を開いたセッションの ID。セッションを失効させたときに該当の接続を閉じるために使う */
+  sessionId: string;
   /** 変更通知を送る */
   send: (event: ChangeEvent) => void;
-  /** 接続を閉じる (シャットダウン時に使う) */
+  /** 接続を閉じる (シャットダウンやセッションの失効時に使う) */
   close: () => void;
 }
 
@@ -83,11 +85,14 @@ export function publishChange(userId: number, event: ChangeEvent): void {
 }
 
 /**
- * 全購読者の接続を閉じる。graceful shutdown で、SSE 接続が `server.close` を
- * 待たせ続けないようにするために使う。
+ * 条件に合う購読者の登録を外して接続を閉じる。
+ * @param predicate - 閉じる購読者の条件
  */
-export function closeAllSubscribers(): void {
+function closeSubscribersWhere(
+  predicate: (subscriber: ChangeSubscriber) => boolean,
+): void {
   for (const subscriber of [...subscribers]) {
+    if (!predicate(subscriber)) continue;
     subscribers.delete(subscriber);
     try {
       subscriber.close();
@@ -95,4 +100,42 @@ export function closeAllSubscribers(): void {
       console.error("Failed to close change event stream:", err);
     }
   }
+}
+
+/**
+ * 全購読者の接続を閉じる。graceful shutdown で、SSE 接続が `server.close` を
+ * 待たせ続けないようにするために使う。
+ */
+export function closeAllSubscribers(): void {
+  closeSubscribersWhere(() => true);
+}
+
+/**
+ * 1 つのセッションの購読者の接続を閉じる。ログアウトの直後に使う。
+ * @param userId - ユーザー ID
+ * @param sessionId - 失効させたセッションの ID
+ */
+export function closeSessionSubscribers(
+  userId: number,
+  sessionId: string,
+): void {
+  closeSubscribersWhere(
+    (subscriber) =>
+      subscriber.userId === userId && subscriber.sessionId === sessionId,
+  );
+}
+
+/**
+ * ユーザーの購読者の接続を閉じる。そのユーザーのセッションを失効させた直後に使う。
+ * @param userId - ユーザー ID
+ * @param exceptSessionId - 閉じずに残すセッションの ID。省略時はすべて閉じる
+ */
+export function closeUserSubscribers(
+  userId: number,
+  exceptSessionId?: string,
+): void {
+  closeSubscribersWhere(
+    (subscriber) =>
+      subscriber.userId === userId && subscriber.sessionId !== exceptSessionId,
+  );
 }

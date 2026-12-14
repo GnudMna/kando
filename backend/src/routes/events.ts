@@ -22,7 +22,8 @@ const RECONNECT_DELAY_MS = 5_000;
  * GET /api/events
  * Server-Sent Events で、同じユーザーのほかのブラウザでのデータ変更を通知する。
  * `change` イベントの data は `{ scope: "board" | "memos", origin: string | null }`。
- * ログアウト・期限切れでセッションが無効になると、次の接続確認で接続を閉じる。
+ * ログアウト・パスワード変更・ユーザー削除でセッションを消すときは、その場で接続を閉じる
+ * (`closeSessionSubscribers` / `closeUserSubscribers`)。期限切れは次の接続確認で閉じる。
  */
 router.get("/", (req, res) => {
   const userId = req.userId;
@@ -55,6 +56,7 @@ router.get("/", (req, res) => {
 
   const unsubscribe = subscribeChanges({
     userId,
+    sessionId,
     send: (event: ChangeEvent) => {
       res.write(`event: change\ndata: ${JSON.stringify(event)}\n\n`);
     },

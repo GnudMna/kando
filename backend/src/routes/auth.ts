@@ -19,6 +19,7 @@ import {
   TOKEN_EXPIRY_MS,
   verifyAuthToken,
 } from "../authToken.js";
+import { closeSessionSubscribers } from "../changeEvents.js";
 import { isUniqueViolation } from "../repositories/usersRepository.js";
 import {
   changeOwnPassword,
@@ -198,6 +199,7 @@ router.post(
         "DELETE FROM user_sessions WHERE id = $1 AND user_id = $2",
         [verified.sessionId, verified.userId],
       );
+      closeSessionSubscribers(verified.userId, verified.sessionId);
     }
 
     clearAuthCookie(res);

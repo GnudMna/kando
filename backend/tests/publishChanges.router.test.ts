@@ -117,6 +117,7 @@ describe("publishChanges middleware", () => {
     received.length = 0;
     subscribeChanges({
       userId: 1,
+      sessionId: "s1",
       send: (event) => received.push(event),
       close: () => undefined,
     });
@@ -177,6 +178,7 @@ describe("publishChanges middleware (共有相手への通知)", () => {
     receivedBy.set(userId, []);
     subscribeChanges({
       userId,
+      sessionId: `s${userId}`,
       send: (event) => receivedBy.get(userId)!.push(event),
       close: () => undefined,
     });

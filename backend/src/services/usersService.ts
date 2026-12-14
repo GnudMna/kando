@@ -7,6 +7,7 @@ import {
   NotFoundError,
 } from "../errors.js";
 import { withTransaction } from "../transaction.js";
+import { closeUserSubscribers } from "../changeEvents.js";
 import type { Queryable } from "../repositories/rowsRepository.js";
 import type { AdminUser, CurrentUser, UserRef } from "../types.js";
 import {
@@ -107,6 +108,7 @@ export async function changeOwnPassword(
     await updatePasswordHash(client, userId, newHash);
     await deleteUserSessions(client, userId, sessionId);
   });
+  closeUserSubscribers(userId, sessionId);
 }
 
 /**
@@ -167,6 +169,10 @@ export async function resetPassword(
       targetId === actorId ? actorSessionId : undefined,
     );
   });
+  closeUserSubscribers(
+    targetId,
+    targetId === actorId ? actorSessionId : undefined,
+  );
 }
 
 /**
@@ -263,4 +269,5 @@ export async function deleteUser(
     ]);
     await client.query("DELETE FROM users WHERE id = $1", [targetId]);
   });
+  closeUserSubscribers(targetId);
 }

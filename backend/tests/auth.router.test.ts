@@ -8,6 +8,7 @@ import { errorHandler } from "../src/middleware/errorHandler.js";
 import { authenticate } from "../src/middleware/authenticate.js";
 import { pool } from "../src/db.js";
 import { MAX_SESSIONS_PER_USER } from "../src/authToken.js";
+import { closeAllSubscribers, subscribeChanges } from "../src/changeEvents.js";
 
 vi.hoisted(() => {
   process.env.AUTH_SECRET = "test-auth-secret-for-integration-tests";
@@ -443,6 +444,20 @@ describe("auth router", () => {
 
   it("POST /api/auth/logout は提示されたトークンのセッションだけを削除する", async () => {
     mockedPool.query.mockResolvedValueOnce({ rows: [] });
+    const current = {
+      userId: 5,
+      sessionId: TEST_SESSION_ID,
+      send: vi.fn(),
+      close: vi.fn(),
+    };
+    subscribeChanges(current);
+    const otherDevice = {
+      userId: 5,
+      sessionId: "22222222-2222-4222-8222-222222222222",
+      send: vi.fn(),
+      close: vi.fn(),
+    };
+    subscribeChanges(otherDevice);
     const cookie = await createAuthCookie(5);
 
     const res = await request(createApp())
@@ -450,6 +465,8 @@ describe("auth router", () => {
       .set("Cookie", cookie);
 
     expect(res.status).toBe(200);
+    expect(current.close).toHaveBeenCalledTimes(1);
+    expect(otherDevice.close).not.toHaveBeenCalled();
     expect(mockedPool.query).toHaveBeenCalledWith(
       expect.stringContaining("DELETE FROM user_sessions WHERE id = $1"),
       [TEST_SESSION_ID, 5],
@@ -505,6 +522,20 @@ describe("auth router", () => {
     const client: MockedClient = { query: vi.fn(), release: vi.fn() };
     client.query.mockResolvedValue({ rows: [], rowCount: 1 });
     mockedPool.connect.mockResolvedValue(client);
+    const current = {
+      userId: 5,
+      sessionId: TEST_SESSION_ID,
+      send: vi.fn(),
+      close: vi.fn(),
+    };
+    subscribeChanges(current);
+    const otherDevice = {
+      userId: 5,
+      sessionId: "22222222-2222-4222-8222-222222222222",
+      send: vi.fn(),
+      close: vi.fn(),
+    };
+    subscribeChanges(otherDevice);
     const cookie = await createAuthCookie(5);
 
     const res = await request(createApp())
@@ -513,6 +544,8 @@ describe("auth router", () => {
       .send({ current_password: "old-password", new_password: "new-password" });
 
     expect(res.status).toBe(200);
+    expect(current.close).not.toHaveBeenCalled();
+    expect(otherDevice.close).toHaveBeenCalledTimes(1);
     const statements = client.query.mock.calls.map(
       ([sql, params]) => [String(sql), params] as const,
     );
