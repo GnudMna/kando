@@ -129,24 +129,25 @@ SELECT lower(username), count(*) FROM users GROUP BY 1 HAVING count(*) > 1;
 
 ## pnpm scripts
 
-| コマンド                    | 説明                                                 |
-| --------------------------- | ---------------------------------------------------- |
-| `pnpm run migrate:dev`      | マイグレーションを TypeScript で実行                 |
-| `pnpm run migrate`          | ビルド済みマイグレーションを実行                     |
-| `pnpm run migrate:create`   | 新しい SQL マイグレーションファイルを作成            |
-| `pnpm run migrate:down`     | 直前のマイグレーションをロールバック                 |
-| `pnpm run dev`              | 開発サーバー起動（`tsx watch src/server.ts`）        |
-| `pnpm run build`            | TypeScript ビルド + OpenAPI JSON 生成 (`dist/` 生成) |
-| `pnpm run openapi:generate` | `backend/openapi/openapi.json` を再生成              |
-| `pnpm run start`            | 本番サーバー起動 (`dist/server.js`)                  |
-| `pnpm run lint`             | ESLint 実行                                          |
-| `pnpm run lint:fix`         | ESLint 自動修正                                      |
-| `pnpm run format`           | Prettier 整形                                        |
-| `pnpm run typecheck`        | TypeScript 型チェック                                |
-| `pnpm run test`             | テスト実行                                           |
-| `pnpm run test:router`      | ルーターテスト実行（DB モック）                      |
-| `pnpm run test:coverage`    | カバレッジ付きテスト実行                             |
-| `pnpm run test:watch`       | Vitest watch                                         |
+| コマンド                    | 説明                                                    |
+| --------------------------- | ------------------------------------------------------- |
+| `pnpm run migrate:dev`      | マイグレーションを TypeScript で実行                    |
+| `pnpm run migrate`          | ビルド済みマイグレーションを実行                        |
+| `pnpm run migrate:create`   | 新しい SQL マイグレーションファイルを作成               |
+| `pnpm run migrate:down`     | 直前のマイグレーションをロールバック                    |
+| `pnpm run dev`              | 開発サーバー起動（`tsx watch src/server.ts`）           |
+| `pnpm run build`            | TypeScript ビルド + OpenAPI JSON 生成 (`dist/` 生成)    |
+| `pnpm run openapi:generate` | `backend/openapi/openapi.json` を再生成                 |
+| `pnpm run start`            | 本番サーバー起動 (`dist/server.js`)                     |
+| `pnpm run lint`             | ESLint 実行                                             |
+| `pnpm run lint:fix`         | ESLint 自動修正                                         |
+| `pnpm run format`           | Prettier 整形                                           |
+| `pnpm run typecheck`        | TypeScript 型チェック                                   |
+| `pnpm run test`             | テスト実行                                              |
+| `pnpm run test:router`      | ルーターテスト実行（DB モック）                         |
+| `pnpm run test:integration` | 結合テスト実行（実際の PostgreSQL。専用 DB を作り直す） |
+| `pnpm run test:coverage`    | カバレッジ付きテスト実行                                |
+| `pnpm run test:watch`       | Vitest watch                                            |
 
 ## ディレクトリ構成
 

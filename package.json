@@ -32,8 +32,9 @@
     "check:licenses": "node scripts/common/check-licenses.mjs",
     "check:audit": "pnpm audit --prod --audit-level moderate",
     "check:compliance": "pnpm run check:licenses && pnpm run check:audit",
-    "test:full": "pnpm run check:compliance && pnpm run test && pnpm run build && pnpm run test:e2e",
+    "test:full": "pnpm run check:compliance && pnpm run test && pnpm run test:integration && pnpm run build && pnpm run test:e2e",
     "release": "node scripts/common/release.mjs",
+    "test:integration": "pnpm --filter ./backend run test:integration",
     "test:e2e": "playwright test",
     "test:e2e:install": "playwright install chromium --with-deps"
   }

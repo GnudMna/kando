@@ -1,5 +1,5 @@
 import { defaultServerConditions } from "vite";
-import { defineConfig } from "vitest/config";
+import { configDefaults, defineConfig } from "vitest/config";
 
 /** バックエンド単体テスト向け Vitest 設定。 */
 export default defineConfig({
@@ -11,6 +11,8 @@ export default defineConfig({
     globals: true,
     environment: "node",
     include: ["tests/**/*.test.ts"],
+    // 実際の DB を使う結合テストは test:integration で別に実行する
+    exclude: [...configDefaults.exclude, "tests/integration/**"],
     coverage: {
       provider: "v8",
       reporter: ["text", "html"],
