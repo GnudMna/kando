@@ -225,13 +225,21 @@ async function startServer(): Promise<void> {
     });
 
     // シグナルハンドラ
-    const handleSignal = (signal: NodeJS.Signals) => {
+    // 正常終了時の終了コード。異常起因の shutdown では 1 にする
+    let shutdownExitCode = 0;
+    const handleSignal = (signal: NodeJS.Signals, exitCode = 0) => {
+      // 終了処理中に異常が起きた場合も、終了コードは異常側へ寄せる
+      if (exitCode !== 0) shutdownExitCode = exitCode;
       if (isShuttingDown) {
         console.log(`Already shutting down (signal: ${signal})`);
         return;
       }
       isShuttingDown = true;
-      console.log(`Received ${signal} - starting graceful shutdown`);
+      console.log(
+        exitCode === 0
+          ? `Received ${signal} - starting graceful shutdown`
+          : `Fatal error (exit code ${exitCode}) - starting graceful shutdown`,
+      );
 
       stopSessionCleanup();
 
@@ -251,7 +259,7 @@ async function startServer(): Promise<void> {
             await pool.end();
             console.log("DB pool closed");
             if (forceShutdownTimer) clearTimeout(forceShutdownTimer);
-            process.exit(0);
+            process.exit(shutdownExitCode);
           } catch (e) {
             console.error("Error closing DB pool:", e);
             process.exit(1);
@@ -263,7 +271,7 @@ async function startServer(): Promise<void> {
           .end()
           .then(() => {
             console.log("DB pool closed");
-            process.exit(0);
+            process.exit(shutdownExitCode);
           })
           .catch((e) => {
             console.error("Error closing DB pool:", e);
@@ -293,10 +301,10 @@ async function startServer(): Promise<void> {
     process.on("SIGINT", () => handleSignal("SIGINT"));
     process.on("SIGTERM", () => handleSignal("SIGTERM"));
 
-    // 予期せぬ例外はログ出力して shutdown を開始する
+    // 予期せぬ例外はログ出力して shutdown を開始する。障害なので終了コードは 1 にする
     process.on("uncaughtException", (err) => {
       console.error("Uncaught exception:", err);
-      handleSignal("SIGTERM");
+      handleSignal("SIGTERM", 1);
     });
     // uncaughtException と異なり rejection はログのみ。進行中リクエストを優先してプロセスを継続する
     process.on("unhandledRejection", (reason) => {
