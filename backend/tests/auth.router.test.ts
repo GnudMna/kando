@@ -8,7 +8,7 @@ import { errorHandler } from "../src/middleware/errorHandler.js";
 import { authenticate } from "../src/middleware/authenticate.js";
 import { pool } from "../src/db.js";
 import { MAX_SESSIONS_PER_USER } from "../src/authToken.js";
-import { closeAllSubscribers, subscribeChanges } from "../src/changeEvents.js";
+import { subscribeChanges } from "../src/changeEvents.js";
 
 vi.hoisted(() => {
   process.env.AUTH_SECRET = "test-auth-secret-for-integration-tests";
