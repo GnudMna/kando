@@ -469,6 +469,27 @@ describe("useTaskEditForm", () => {
     expect(result.current.localTask.checklists[1].id).toBe(101);
   });
 
+  it("moveSubtask がサブタスクの順序を変更し position を振り直す", () => {
+    const { result } = renderForm({
+      ...taskWithSubtasks,
+      subtasks: [
+        ...taskWithSubtasks.subtasks,
+        { ...taskWithSubtasks.subtasks[0], id: 202, position: 2000 },
+      ],
+    });
+
+    act(() => {
+      result.current.moveSubtask(0, 1);
+    });
+
+    expect(result.current.localTask.subtasks.map((s) => s.id)).toEqual([
+      202, 201,
+    ]);
+    expect(result.current.localTask.subtasks.map((s) => s.position)).toEqual([
+      1000, 2000,
+    ]);
+  });
+
   it("saveSubtaskEdit がサブタスク内容を更新する", () => {
     const { result } = renderForm(taskWithSubtasks);
 

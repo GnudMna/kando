@@ -99,6 +99,8 @@ export interface DbSubtask {
   due_date: string | null;
   /** 完了済みフラグ */
   completed: boolean;
+  /** 表示順を表す浮動小数点値 */
+  position: number;
 }
 
 /** DB の `checklist_items` テーブルに対応するチェックリスト項目レコード。 */

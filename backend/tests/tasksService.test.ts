@@ -532,6 +532,7 @@ describe("tasksService", () => {
         null,
         null,
         false,
+        1000,
       ]);
       expect(repository.syncChecklists).toHaveBeenCalled();
       expect(repository.syncTaskComments).toHaveBeenCalledWith(
@@ -707,6 +708,7 @@ describe("tasksService", () => {
         "サブ",
         "2026-05-10",
         "2026-05-20",
+        1000,
       ]);
       expect(client.query).toHaveBeenCalledWith("COMMIT");
       expect(client.release).toHaveBeenCalledTimes(1);
@@ -825,10 +827,13 @@ describe("tasksService", () => {
         sql.includes("UPDATE subtasks SET"),
       );
       expect(subtaskUpdate?.[1][1]).toEqual(["既存サブ"]);
+      // 並び順は配列の順(既存 = 1 番目、新規 = 2 番目)
+      expect(subtaskUpdate?.[1][5]).toEqual([1000]);
       const subtaskInsert = calls.find(([sql]) =>
         sql.includes("INSERT INTO subtasks"),
       );
       expect(subtaskInsert?.[1][1]).toBe("新規サブ");
+      expect(subtaskInsert?.[1][5]).toBe(2000);
       expect(repository.syncChecklists).toHaveBeenNthCalledWith(
         1,
         client,

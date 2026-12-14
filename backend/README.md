@@ -106,6 +106,7 @@ pnpm run migrate:down
 | `20261213110034_trim-usernames.sql`                 | `users.username` の前後の空白を除く（JS の trim と同じ範囲。除去後に重複する行は変更しない）                                            |
 | `20261213142218_multi-user-sharing.sql`             | `users.is_admin`（既存の最初のユーザーを管理者にする）・`row_members`・ビュー `row_access`・`memos.shared` を追加（複数ユーザーと共有） |
 | `20261214000000_username-case-insensitive.sql`      | `lower(username)` の一意インデックスを追加（大文字小文字違いの重複ユーザー名があると失敗するので、先に整理が必要）                      |
+| `20261214090000_subtask_position.sql`               | `subtasks.position` を追加（既存は ID 順で採番し、サブタスクを並べ替え可能にする）                                                      |
 
 `20261214000000_username-case-insensitive.sql` は、大文字小文字だけが異なるユーザー名があると失敗する。更新前に次で確認し、該当があればどちらかを削除するか名前を変える。
 

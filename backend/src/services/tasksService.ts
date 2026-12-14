@@ -217,6 +217,12 @@ async function applyTaskSnapshot(
     checklists: (typeof payload.subtasks)[0]["checklists"];
   }> = [];
 
+  // 並び順は配列の順。既存・新規を問わず index から position を採番する
+  const positionOf = new Map<number, number>();
+  for (const [index, subtask] of payload.subtasks.entries()) {
+    if (subtask.id !== undefined)
+      positionOf.set(subtask.id, calcPosition(index));
+  }
   const subtasksToUpdate = payload.subtasks.filter(
     (s): s is typeof s & { id: number } => s.id !== undefined,
   );
@@ -231,8 +237,8 @@ async function applyTaskSnapshot(
   }
   if (subtasksToUpdate.length > 0) {
     await client.query(
-      `UPDATE subtasks SET content = updates.content, start_date = updates.start_date, due_date = updates.due_date, completed = updates.completed
-       FROM unnest($1::int[], $2::text[], $3::date[], $4::date[], $5::boolean[]) AS updates(id, content, start_date, due_date, completed)
+      `UPDATE subtasks SET content = updates.content, start_date = updates.start_date, due_date = updates.due_date, completed = updates.completed, position = updates.position
+       FROM unnest($1::int[], $2::text[], $3::date[], $4::date[], $5::boolean[], $6::float8[]) AS updates(id, content, start_date, due_date, completed, position)
        WHERE subtasks.id = updates.id`,
       [
         subtasksToUpdate.map((s) => s.id),
@@ -240,11 +246,12 @@ async function applyTaskSnapshot(
         subtasksToUpdate.map((s) => s.start_date ?? null),
         subtasksToUpdate.map((s) => s.due_date ?? null),
         subtasksToUpdate.map((s) => s.completed ?? false),
+        subtasksToUpdate.map((s) => positionOf.get(s.id)!),
       ],
     );
   }
 
-  for (const subtask of payload.subtasks) {
+  for (const [index, subtask] of payload.subtasks.entries()) {
     if (subtask.id !== undefined) {
       resolvedSubtasks.push({
         id: subtask.id,
@@ -254,13 +261,14 @@ async function applyTaskSnapshot(
     }
 
     const createdSubtaskResult = await client.query<{ id: number }>(
-      "INSERT INTO subtasks (task_id, content, start_date, due_date, completed) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+      "INSERT INTO subtasks (task_id, content, start_date, due_date, completed, position) VALUES ($1, $2, $3, $4, $5, $6) RETURNING id",
       [
         id,
         subtask.content,
         subtask.start_date ?? null,
         subtask.due_date ?? null,
         subtask.completed ?? false,
+        calcPosition(index),
       ],
     );
     const createdSubtaskId = createdSubtaskResult.rows[0]?.id;
@@ -518,10 +526,16 @@ export async function copyTask(id: number, userId: number): Promise<Task> {
       );
     }
 
-    for (const subtask of srcTask.subtasks) {
+    for (const [subIndex, subtask] of srcTask.subtasks.entries()) {
       const newSubtaskResult = await client.query<{ id: number }>(
-        "INSERT INTO subtasks (task_id, content, start_date, due_date) VALUES ($1, $2, $3, $4) RETURNING id",
-        [newTask.id, subtask.content, subtask.start_date, subtask.due_date],
+        "INSERT INTO subtasks (task_id, content, start_date, due_date, position) VALUES ($1, $2, $3, $4, $5) RETURNING id",
+        [
+          newTask.id,
+          subtask.content,
+          subtask.start_date,
+          subtask.due_date,
+          calcPosition(subIndex),
+        ],
       );
       const newSubtaskId = newSubtaskResult.rows[0]?.id;
       if (!newSubtaskId) throw new Error("Failed to copy subtask");

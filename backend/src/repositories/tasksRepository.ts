@@ -359,8 +359,9 @@ export async function fetchTaskSnapshot(
              'start_date', s.start_date::text,
              'due_date', s.due_date::text,
              'completed', s.completed,
+             'position', s.position,
              'checklists', COALESCE(sc.checklists, '[]'::json)
-           ) ORDER BY s.id ASC
+           ) ORDER BY s.position ASC, s.id ASC
          ) AS subtasks
          FROM subtasks s
          LEFT JOIN sub_cl sc ON sc.subtask_id = s.id

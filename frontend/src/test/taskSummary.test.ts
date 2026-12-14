@@ -69,6 +69,7 @@ describe("getNextSubtaskDueDate", () => {
     start_date: null,
     due_date,
     completed,
+    position: id * 1000,
     checklists: [],
   });
 

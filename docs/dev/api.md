@@ -157,14 +157,15 @@ Docker Compose 起動時:
 
 ## サブタスク (`/api/subtasks`)
 
-| メソッド | パス                | 説明                                           |
-| -------- | ------------------- | ---------------------------------------------- |
-| `POST`   | `/api/subtasks`     | サブタスク作成                                 |
-| `PUT`    | `/api/subtasks/:id` | サブタスクの本文・開始日・期限・完了状態の更新 |
-| `DELETE` | `/api/subtasks/:id` | サブタスク削除（配下チェックリストは CASCADE） |
+| メソッド | パス                | 説明                                                   |
+| -------- | ------------------- | ------------------------------------------------------ |
+| `POST`   | `/api/subtasks`     | サブタスク作成                                         |
+| `PUT`    | `/api/subtasks/:id` | サブタスクの本文・開始日・期限・完了状態・表示順の更新 |
+| `DELETE` | `/api/subtasks/:id` | サブタスク削除（配下チェックリストは CASCADE）         |
 
-- `start_date` / `due_date` は `YYYY-MM-DD` 形式の文字列か `null`（未設定）。`completed` は boolean で、作成時に省略すると `false`
-- `PUT` は `content` / `start_date` / `due_date` / `completed` のいずれか 1 つ以上が必須で、指定した項目だけを更新する。`start_date: null` / `due_date: null` で解除する
+- `start_date` / `due_date` は `YYYY-MM-DD` 形式の文字列か `null`（未設定）。`completed` は boolean で、作成時に省略すると `false`。作成したサブタスクは親タスクの末尾に並ぶ
+- サブタスクは `position` の昇順（同値は ID 順）で返す。`PUT` の `position` は正の数で、チェックリストと同じ扱い
+- `PUT` は `content` / `start_date` / `due_date` / `completed` / `position` のいずれか 1 つ以上が必須で、指定した項目だけを更新する。`start_date: null` / `due_date: null` で解除する
 
 ## チェックリスト (`/api/checklist-items`)
 
@@ -232,7 +233,7 @@ Docker Compose 起動時:
 
 サブタスク・チェックリスト項目・コメントの個別 API（`/api/subtasks`、`/api/checklist-items`、`/api/task-comments` の作成・更新・削除）も、親タスクを `FOR UPDATE` でロックしたうえで同じトランザクション内で `revision` を 1 進めます。これらのレスポンスは子要素だけで `revision` を含まないため、クライアントは `GET /api/tasks/:id` でタスクを取り直して `revision` を更新します。
 
-`id` を持つ子要素は更新、`id` のない子要素は新規作成、リクエストに含まれない既存の子要素は削除されます。並び順は配列の順になります。そのタスクに属さない `id` を指定すると 400 を返します。タスク・サブタスクの `start_date` とサブタスクの `due_date` を省略すると未設定、`completed` を省略すると未完了として保存します。
+`id` を持つ子要素は更新、`id` のない子要素は新規作成、リクエストに含まれない既存の子要素は削除されます。並び順は配列の順になります（サブタスク・チェックリスト・コメントとも、保存時に `position` を 1000 刻みで振り直します）。そのタスクに属さない `id` を指定すると 400 を返します。タスク・サブタスクの `start_date` とサブタスクの `due_date` を省略すると未設定、`completed` を省略すると未完了として保存します。
 
 リクエスト例:
 

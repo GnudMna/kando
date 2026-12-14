@@ -149,7 +149,7 @@ export const createSubtaskBodySchema = z
   .superRefine((body, ctx) => ensureStartNotAfterDue(body, ctx));
 
 /**
- * サブタスク更新リクエストボディ。`content` / `start_date` / `due_date` / `completed` のいずれか 1 つ以上を指定する。
+ * サブタスク更新リクエストボディ。`content` / `start_date` / `due_date` / `completed` / `position` のいずれか 1 つ以上を指定する。
  * `start_date: null` / `due_date: null` で開始日・期限を解除する。
  */
 export const updateSubtaskBodySchema = z
@@ -158,18 +158,20 @@ export const updateSubtaskBodySchema = z
     start_date: optionalDateField("start_date"),
     due_date: optionalDateField("due_date"),
     completed: optionalBooleanField("completed"),
+    position: optionalPositiveNumberField("position"),
   })
   .superRefine((body, ctx) => {
     if (
       body.content === undefined &&
       body.start_date === undefined &&
       body.due_date === undefined &&
-      body.completed === undefined
+      body.completed === undefined &&
+      body.position === undefined
     ) {
       ctx.addIssue({
         code: "custom",
         message:
-          "At least one of 'content', 'start_date', 'due_date', or 'completed' is required",
+          "At least one of 'content', 'start_date', 'due_date', 'completed', or 'position' is required",
       });
     }
     ensureStartNotAfterDue(body, ctx);

@@ -99,6 +99,11 @@ export function useTaskEditForm({
     parentKey: "task" | number | TempId;
     index: number;
   } | null>(null);
+  // サブタスク自体の並べ替え用。チェックリストのドラッグ(dragStateRef)とは別に持ち、互いに干渉させない
+  const subtaskDragRef = useRef<number | null>(null);
+  const [subtaskDragOverIndex, setSubtaskDragOverIndex] = useState<
+    number | null
+  >(null);
   const [newChecklistContent, setNewChecklistContent] = useState("");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
@@ -294,9 +299,16 @@ export function useTaskEditForm({
       start_date: null,
       due_date: null,
       completed: false,
+      position: 0,
       checklists: [],
     };
-    setLocalTask((prev) => ({ ...prev, subtasks: [...prev.subtasks, newSub] }));
+    setLocalTask((prev) => ({
+      ...prev,
+      subtasks: [
+        ...prev.subtasks,
+        { ...newSub, position: (prev.subtasks.length + 1) * POSITION_GAP },
+      ],
+    }));
     setNewSubtaskContent("");
     setAddingSubtask(false);
   };
@@ -367,6 +379,28 @@ export function useTaskEditForm({
       ...prev,
       subtasks: prev.subtasks.filter((s) => s.id !== subId),
     }));
+  };
+
+  /**
+   * サブタスクを並べ替える。保存はモーダルの一括保存で行い、順序は配列の順で送る。
+   * @param fromIndex - 移動元の位置
+   * @param toIndex - 移動先の位置
+   */
+  const moveSubtask = (fromIndex: number, toIndex: number) => {
+    if (fromIndex === toIndex) return;
+    setLocalTask((prev) => {
+      if (!prev.subtasks[fromIndex] || toIndex < 0) return prev;
+      const subtasks = [...prev.subtasks];
+      const [item] = subtasks.splice(fromIndex, 1);
+      subtasks.splice(toIndex, 0, item);
+      return {
+        ...prev,
+        subtasks: subtasks.map((s, i) => ({
+          ...s,
+          position: (i + 1) * POSITION_GAP,
+        })),
+      };
+    });
   };
 
   const addChecklistItem = (
@@ -508,6 +542,9 @@ export function useTaskEditForm({
     dragStateRef,
     dragOverKey,
     setDragOverKey,
+    subtaskDragRef,
+    subtaskDragOverIndex,
+    setSubtaskDragOverIndex,
     newChecklistContent,
     setNewChecklistContent,
     saveError,
@@ -530,6 +567,7 @@ export function useTaskEditForm({
     setSubtaskDueDate,
     toggleSubtaskCompleted,
     removeSubtask,
+    moveSubtask,
     addChecklistItem,
     moveChecklistItem,
     toggleChecklist,

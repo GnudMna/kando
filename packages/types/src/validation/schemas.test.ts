@@ -446,7 +446,7 @@ describe("サブタスクの期限", () => {
 
   it("更新項目が無ければ拒否する", () => {
     expect(errorOf(updateSubtaskBodySchema.safeParse({}))).toBe(
-      "At least one of 'content', 'start_date', 'due_date', or 'completed' is required",
+      "At least one of 'content', 'start_date', 'due_date', 'completed', or 'position' is required",
     );
   });
 

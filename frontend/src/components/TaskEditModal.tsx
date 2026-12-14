@@ -204,6 +204,10 @@ export function TaskEditModal({
             onMoveChecklist={form.moveChecklistItem}
             onToggleChecklist={form.toggleChecklist}
             onRemoveChecklist={form.removeChecklist}
+            subtaskDragRef={form.subtaskDragRef}
+            subtaskDragOverIndex={form.subtaskDragOverIndex}
+            onSubtaskDragOverIndexChange={form.setSubtaskDragOverIndex}
+            onMoveSubtask={form.moveSubtask}
           />
 
           <MemoLinkSection

@@ -1339,6 +1339,18 @@ select {
   opacity: 1;
 }
 
+.subtask-drag-handle {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  cursor: grab;
+}
+
+.subtask-card.subtask-drag-over {
+  box-shadow: 0 -2px 0 var(--accent);
+}
+
 .checklist-toggle {
   display: inline-flex;
   align-items: center;
