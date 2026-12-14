@@ -156,7 +156,7 @@ backend/
 ├── migrations/   # バージョン管理された SQL マイグレーション
 ├── openapi/      # ビルド時生成の OpenAPI JSON（`openapi:generate`）
 ├── scripts/      # OpenAPI 生成スクリプト等
-├── tests/        # Vitest テスト（services / middleware / router）
+├── tests/        # Vitest テスト（services / middleware / router。integration/ は実 DB の結合テスト）
 ├── src/
 │   ├── middleware/   # asyncHandler, authenticate, requireAdmin, validateBody/validateQuery, jsonBody, errorHandler, requestLogger, publishChanges
 │   ├── repositories/ # DB アクセス層
