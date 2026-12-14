@@ -508,7 +508,7 @@ export async function copyTask(id: number, userId: number): Promise<Task> {
       await client.query(
         `INSERT INTO checklist_items (task_id, subtask_id, content, completed, position)
          SELECT $1, NULL, content, false, position
-         FROM unnest($2::text[], $3::int[]) AS t(content, position)`,
+         FROM unnest($2::text[], $3::float8[]) AS t(content, position)`,
         [
           newTask.id,
           srcTask.checklists.map((cl) => cl.content),
@@ -521,7 +521,7 @@ export async function copyTask(id: number, userId: number): Promise<Task> {
       await client.query(
         `INSERT INTO task_comments (task_id, content, position)
          SELECT $1, content, position
-         FROM unnest($2::text[], $3::int[]) AS t(content, position)`,
+         FROM unnest($2::text[], $3::float8[]) AS t(content, position)`,
         [
           newTask.id,
           srcTask.comments.map((cm) => cm.content),
@@ -548,7 +548,7 @@ export async function copyTask(id: number, userId: number): Promise<Task> {
         await client.query(
           `INSERT INTO checklist_items (task_id, subtask_id, content, completed, position)
            SELECT NULL, $1, content, false, position
-           FROM unnest($2::text[], $3::int[]) AS t(content, position)`,
+           FROM unnest($2::text[], $3::float8[]) AS t(content, position)`,
           [
             newSubtaskId,
             subtask.checklists.map((cl) => cl.content),

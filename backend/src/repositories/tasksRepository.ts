@@ -187,7 +187,7 @@ export async function syncChecklists(
          content   = updates.content,
          completed = updates.completed,
          position  = updates.position
-       FROM unnest($1::int[], $2::text[], $3::bool[], $4::int[])
+       FROM unnest($1::int[], $2::text[], $3::bool[], $4::float8[])
          AS updates(id, content, completed, position)
        WHERE checklist_items.id = updates.id`,
       [
@@ -204,7 +204,7 @@ export async function syncChecklists(
       await client.query(
         `INSERT INTO checklist_items (task_id, subtask_id, content, completed, position)
          SELECT $1, NULL, content, completed, position
-         FROM unnest($2::text[], $3::bool[], $4::int[])
+         FROM unnest($2::text[], $3::bool[], $4::float8[])
            AS t(content, completed, position)`,
         [
           parent.id,
@@ -217,7 +217,7 @@ export async function syncChecklists(
       await client.query(
         `INSERT INTO checklist_items (task_id, subtask_id, content, completed, position)
          SELECT NULL, $1, content, completed, position
-         FROM unnest($2::text[], $3::bool[], $4::int[])
+         FROM unnest($2::text[], $3::bool[], $4::float8[])
            AS t(content, completed, position)`,
         [
           parent.id,
@@ -291,7 +291,7 @@ export async function syncTaskComments(
       `UPDATE task_comments SET
          content  = updates.content,
          position = updates.position
-       FROM unnest($1::int[], $2::text[], $3::int[])
+       FROM unnest($1::int[], $2::text[], $3::float8[])
          AS updates(id, content, position)
        WHERE task_comments.id = updates.id`,
       [
@@ -306,7 +306,7 @@ export async function syncTaskComments(
     await client.query(
       `INSERT INTO task_comments (task_id, content, position)
        SELECT $1, content, position
-       FROM unnest($2::text[], $3::int[])
+       FROM unnest($2::text[], $3::float8[])
          AS t(content, position)`,
       [taskId, toInsert.map((i) => i.content), toInsert.map((i) => i.position)],
     );
