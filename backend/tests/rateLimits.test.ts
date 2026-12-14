@@ -92,6 +92,20 @@ describe("applyRateLimits", () => {
       .expect(401);
   });
 
+  it("大文字小文字だけが違うユーザー名は同じ制限として数える", async () => {
+    const app = createApp();
+    for (let i = 0; i < AUTH_FAILURE_LIMIT; i++) {
+      await request(app)
+        .post("/api/auth/login")
+        .send({ username: "alice" })
+        .expect(401);
+    }
+    await request(app)
+      .post("/api/auth/login")
+      .send({ username: "ALICE" })
+      .expect(429);
+  });
+
   it("他の IP から失敗を重ねられても、別の IP の同じユーザー名は止まらない", async () => {
     const app = createApp();
     for (let i = 0; i < AUTH_FAILURE_LIMIT; i++) {

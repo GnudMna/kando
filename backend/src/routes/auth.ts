@@ -161,7 +161,10 @@ router.post(
     const result = await pool.query<{
       id: number;
       password_hash: string;
-    }>("SELECT id, password_hash FROM users WHERE username = $1", [username]);
+    }>(
+      "SELECT id, password_hash FROM users WHERE lower(username) = lower($1)",
+      [username],
+    );
 
     const user = result.rows[0];
     // ユーザーが存在しない場合もダミーハッシュで比較し、タイミング攻撃を防ぐ

@@ -327,7 +327,7 @@ describe("auth router", () => {
 
     expect(res.status).toBe(200);
     expect(mockedPool.query).toHaveBeenCalledWith(
-      expect.stringContaining("FROM users WHERE username"),
+      expect.stringContaining("FROM users WHERE lower(username) = lower($1)"),
       ["alice"],
     );
   });

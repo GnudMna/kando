@@ -33,7 +33,7 @@ export async function fetchCurrentUser(
 }
 
 /**
- * ユーザー名からユーザーを取得する。
+ * ユーザー名からユーザーを取得する。大文字小文字は区別しない。
  * @param client - クエリ実行クライアント
  * @param username - ユーザー名 (前後の空白は除いておく)
  * @returns ユーザー。存在しなければ `null`
@@ -43,7 +43,7 @@ export async function fetchUserByUsername(
   username: string,
 ): Promise<UserRef | null> {
   const result = await client.query<UserRef>(
-    "SELECT id, username FROM users WHERE username = $1",
+    "SELECT id, username FROM users WHERE lower(username) = lower($1)",
     [username],
   );
   return result.rows[0] ?? null;

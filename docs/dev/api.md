@@ -105,6 +105,7 @@ Docker Compose 起動時:
 
 - 行の所有者は `rows.user_id`、共有メンバーは `row_members` に持つ。アクセスの判定は、両者をまとめたビュー `row_access (row_id, user_id)` で `r.id IN (SELECT row_id FROM row_access WHERE user_id = $n)` と書く
 - メンバーは行の中身 (カラム・タスク・サブタスク・チェックリスト・コメント) を所有者と同じく作成・更新・削除できる。行タイトルの更新・行の削除・メンバーの追加は所有者だけで、メンバーが行うと 403
+- ユーザー名は大文字小文字を区別せずに一意で、ログイン・登録・共有相手の指定は `lower(username)` で照合する
 - `POST /api/rows/:id/members` は存在しないユーザー名なら 404、所有者自身なら 409。すでにメンバーなら何もしない
 - `DELETE /api/rows/:id/members/:userId` は、所有者なら誰でも外せる。メンバーは自分だけを外せ (共有から抜ける)、ほかのメンバーを外すと 403。メンバーでないユーザーは 404
 - 共有相手の選択には `GET /api/users`（全ユーザーの `id`・`username`。認証済みなら誰でも取得できる）を使う
