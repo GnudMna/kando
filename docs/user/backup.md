@@ -2,7 +2,7 @@
 
 Docker Compose で起動している Kando のデータを、SQL ファイルとしてバックアップ・復元する手順です。どちらも `db` サービスが起動している必要があります (`docker compose up -d db`)。
 
-`POSTGRES_USER` / `POSTGRES_DB` を既定値から変えている場合は、スクリプトを実行するシェルにも同じ値を設定してください。
+DB ユーザー名・DB 名 (`POSTGRES_USER` / `POSTGRES_DB`) は `db` コンテナに渡された値を使うため、`.env` で変えていても追加の設定は要りません。
 
 ## バックアップ
 
