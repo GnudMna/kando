@@ -174,9 +174,7 @@ describe("TaskDetailsFields", () => {
     );
 
     expect(screen.getByText("開始日が期限より後です")).toBeInTheDocument();
-    expect(screen.getByLabelText("開始日")).toHaveAttribute(
-      "max",
-      "2026-12-25",
-    );
+    expect(screen.getByLabelText("開始日")).not.toHaveAttribute("max");
+    expect(screen.getByLabelText("期限")).not.toHaveAttribute("min");
   });
 });

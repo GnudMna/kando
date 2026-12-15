@@ -73,7 +73,6 @@ export function TaskDetailsFields({
           type="date"
           className="task-content-input due-date-input"
           value={localTask.start_date ?? ""}
-          max={localTask.due_date ?? undefined}
           onChange={(e) =>
             onLocalTaskChange((prev) => ({
               ...prev,
@@ -103,7 +102,6 @@ export function TaskDetailsFields({
           type="date"
           className="task-content-input due-date-input"
           value={localTask.due_date ?? ""}
-          min={localTask.start_date ?? undefined}
           onChange={(e) =>
             onLocalTaskChange((prev) => ({
               ...prev,
