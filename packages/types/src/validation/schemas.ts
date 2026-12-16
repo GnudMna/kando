@@ -83,6 +83,11 @@ export const updateRowTitleBodySchema = z.object({
   title: requiredString("title", 200),
 });
 
+/** 行移動リクエストボディ */
+export const moveRowBodySchema = z.object({
+  position: positiveNumberField("position"),
+});
+
 /** カラム作成リクエストボディ */
 export const createColumnBodySchema = z.object({
   title: requiredString("title", 200),
@@ -412,6 +417,7 @@ export type UpdateRowTitleBody = z.infer<typeof updateRowTitleBodySchema>;
 export type CreateColumnBody = z.infer<typeof createColumnBodySchema>;
 export type UpdateColumnTitleBody = z.infer<typeof updateColumnTitleBodySchema>;
 export type MoveColumnBody = z.infer<typeof moveColumnBodySchema>;
+export type MoveRowBody = z.infer<typeof moveRowBodySchema>;
 export type CreateTaskBody = z.infer<typeof createTaskBodySchema>;
 export type UpdateTaskBody = z.infer<typeof updateTaskBodySchema>;
 export type MoveTaskBody = z.infer<typeof moveTaskBodySchema>;

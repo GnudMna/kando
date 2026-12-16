@@ -160,6 +160,27 @@ export function applyColumnPositions(
 }
 
 /**
+ * 行の position を反映し、表示順に並べ直す。
+ * @param rows - 現在の行配列
+ * @param updates - 反映する行 ID と position
+ * @returns 並べ直した行配列。変更が無い要素は同一参照を保つ
+ */
+export function applyRowPositions(
+  rows: Row[],
+  updates: PositionUpdate[],
+): Row[] {
+  const positionById = new Map(updates.map((u) => [u.id, u.position]));
+  return rows
+    .map((row) => {
+      const position = positionById.get(row.id);
+      return position === undefined || position === row.position
+        ? row
+        : { ...row, position };
+    })
+    .sort((a, b) => a.position - b.position || a.id - b.id);
+}
+
+/**
  * `useState` 互換の setter を React Query キャッシュ更新に橋渡しする。
  * @param queryClient - React Query クライアント
  * @returns `useState` 互換の行配列 setter

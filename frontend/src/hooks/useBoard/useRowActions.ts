@@ -3,11 +3,20 @@ import { useCallback, useState } from "react";
 import {
   createRowWithDefaultColumns,
   deleteRow,
+  moveRow as moveRowApi,
   updateRow,
 } from "../../api/rows";
 import { queryKeys } from "../../api/queryKeys";
 import { POSITION_GAP } from "../../utils/constants";
-import { addLocalBoardRow, removeBoardRow } from "./boardCache";
+import {
+  addLocalBoardRow,
+  applyRowPositions,
+  removeBoardRow,
+} from "./boardCache";
+import {
+  computeMoveRowPosition,
+  type RowMoveDirection,
+} from "./boardOptimisticUpdates";
 import type { BoardActionContext } from "./types";
 import { useBoardMutationContext } from "./useBoardMutationContext";
 
@@ -55,6 +64,32 @@ export function useRowActions({ rowsRef }: BoardActionContext) {
     onError: onMutationError("行の削除に失敗しました"),
   });
 
+  const moveRowMutation = useMutation({
+    mutationFn: ({ rowId, position }: { rowId: number; position: number }) =>
+      moveRowApi(rowId, position),
+    onMutate: ({ rowId, position }) => {
+      const prevPositions = rowsRef.current.map((r) => ({
+        id: r.id,
+        position: r.position,
+      }));
+      setBoardRows((rows) =>
+        applyRowPositions(rows, [{ id: rowId, position }]),
+      );
+      return { prevPositions };
+    },
+    onSuccess: ({ id, position, rebalanced = [] }) => {
+      setBoardRows((rows) =>
+        applyRowPositions(rows, [{ id, position }, ...rebalanced]),
+      );
+    },
+    onError: (err, _variables, context) => {
+      if (context) {
+        setBoardRows((rows) => applyRowPositions(rows, context.prevPositions));
+      }
+      onMutationError("行の移動に失敗しました")(err);
+    },
+  });
+
   const addRow = useCallback(
     async (title: string) => {
       const rows = rowsRef.current;
@@ -93,5 +128,29 @@ export function useRowActions({ rowsRef }: BoardActionContext) {
     [removeRowMutation],
   );
 
-  return { addRow, renameRow, removeRow, lastAddedRowId };
+  const moveRow = useCallback(
+    async (rowId: number, direction: RowMoveDirection) => {
+      const position = computeMoveRowPosition(
+        rowsRef.current,
+        rowId,
+        direction,
+      );
+      if (position === null) return;
+      try {
+        await moveRowMutation.mutateAsync({ rowId, position });
+      } catch {
+        /* mutation onError が UI エラーを処理する */
+      }
+    },
+    [moveRowMutation, rowsRef],
+  );
+
+  return {
+    addRow,
+    renameRow,
+    removeRow,
+    moveRow,
+    isMovingRow: moveRowMutation.isPending,
+    lastAddedRowId,
+  };
 }

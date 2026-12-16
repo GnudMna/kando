@@ -23,8 +23,10 @@ import {
 } from "../../src/services/memosService.js";
 import {
   addRowMember,
+  createRow,
   createRowWithDefaultColumns,
   deleteRow,
+  moveRow,
   removeRowMember,
   setRowMemberPermission,
 } from "../../src/services/rowsService.js";
@@ -130,6 +132,42 @@ describe("行・カラム・タスク (実 DB)", () => {
       column_count: row.columns.length,
       task_count: 1,
     });
+  });
+
+  it("moveRow: 並び順は利用者ごとに保存し、目次とボードに反映する", async () => {
+    const owner = await newUser("order");
+    const member = await newUser("ordermember");
+    const first = await createRow("first", 1000, owner.id);
+    const second = await createRow("second", 2000, owner.id);
+    await addRowMember(first.id, member.username, owner.id);
+    await addRowMember(second.id, member.username, owner.id);
+
+    await moveRow(second.id, 500, member.id);
+
+    const ids = async (userId: number) =>
+      (await getRowSummaries(userId)).map((row) => row.id);
+    expect(await ids(member.id)).toEqual([second.id, first.id]);
+    expect(await ids(owner.id)).toEqual([first.id, second.id]);
+    const board = await getBoard(member.id, {
+      row_id: null,
+      row_ids: null,
+      limit: 1,
+      offset: null,
+      detail: "full",
+      q: null,
+    });
+    expect(board.rows.map((row) => row.id)).toEqual([second.id]);
+    expect(board.rows[0].position).toBe(500);
+  });
+
+  it("moveRow: 閲覧できない行は動かせない", async () => {
+    const owner = await newUser("orderowner");
+    const stranger = await newUser("orderstranger");
+    const row = await createRow("row", 1000, owner.id);
+
+    await expect(moveRow(row.id, 500, stranger.id)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
   });
 
   it("updateTask: 空のパッチは SQL を発行せず 400 になる (#64)", async () => {

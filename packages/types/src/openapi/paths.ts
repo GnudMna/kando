@@ -12,6 +12,7 @@ import {
   pathUserIdParam,
   Column,
   ColumnWithRebalance,
+  RowPositionWithRebalance,
   DbChecklistItem,
   DbSubtask,
   DbTaskComment,
@@ -52,6 +53,7 @@ import {
   linkMemoTaskBodySchema,
   loginBodySchema,
   moveColumnBodySchema,
+  moveRowBodySchema,
   moveTaskBodySchema,
   registerBodySchema,
   taskSnapshotBodySchema,
@@ -423,6 +425,28 @@ export function registerPaths(registry: OpenAPIRegistry): void {
       400: standardErrors[400],
       401: standardErrors[401],
       403: standardErrors[403],
+      404: standardErrors[404],
+    },
+  });
+
+  registry.registerPath({
+    method: "put",
+    path: "/api/rows/{id}/move",
+    summary: "行の並び替え",
+    description:
+      "リクエストしたユーザーから見た表示順だけを変える。閲覧できる行なら、所有者でなくても並べ替えられる。",
+    tags: ["Rows"],
+    security: authenticatedSecurity,
+    request: {
+      params: z.object({ id: pathIdParam }),
+      body: {
+        content: { "application/json": { schema: moveRowBodySchema } },
+      },
+    },
+    responses: {
+      200: jsonResponse(RowPositionWithRebalance, "移動後の行の position"),
+      400: standardErrors[400],
+      401: standardErrors[401],
       404: standardErrors[404],
     },
   });

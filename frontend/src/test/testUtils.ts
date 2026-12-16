@@ -181,6 +181,8 @@ export const createMockUseBoardReturn = (
   unloadedCounts: { columns: 0, tasks: 0 },
   loadVisibleRows: vi.fn(),
   lastAddedRowId: null,
+  moveRow: vi.fn(),
+  isMovingRow: false,
   operationError: null,
   clearError: vi.fn(),
   addRow: vi.fn().mockResolvedValue(undefined),

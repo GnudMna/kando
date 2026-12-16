@@ -7,15 +7,19 @@ import {
   deleteRow as deleteRowQuery,
   deleteRowMember,
   fetchRowMembers,
+  fetchRowPositionsForUpdate,
   fetchRowRole,
   insertRow,
   insertRowMember,
+  lockUserRowOrder,
   updateRowMemberPermission,
   updateRowTitle as updateRowTitleQuery,
+  upsertRowPositions,
   type Queryable,
 } from "../repositories/rowsRepository.js";
 import { insertColumn } from "../repositories/columnsRepository.js";
 import { fetchUserByUsername } from "../repositories/usersRepository.js";
+import { assignPosition, type PositionSlot } from "../utils/positionSlot.js";
 
 const DEFAULT_COLUMN_TITLES = ["未着手", "進行中", "完了"];
 const DEFAULT_COLUMN_POSITION_GAP = 1000;
@@ -107,6 +111,33 @@ export async function updateRowTitle(
   await assertRowOwner(pool, id, userId);
   // 確認の間に所有者になった・行が消えたなどの競合は、見つからない扱いにする
   throw new NotFoundError("Row not found");
+}
+
+/**
+ * ユーザーから見た行の表示順を更新する。ほかのユーザーの表示順は変わらない。
+ * 閲覧できる行なら、権限や所有者かどうかを問わず並べ替えられる。
+ * @param id - 行 ID
+ * @param position - 新しい表示順
+ * @param userId - リクエストユーザー ID
+ * @returns 移動した行の position と、振り直された他の行の position
+ * @throws NotFoundError 行が見つからない、またはアクセスできない場合
+ */
+export async function moveRow(
+  id: number,
+  position: number,
+  userId: number,
+): Promise<{ row: PositionSlot; rebalanced: PositionSlot[] }> {
+  return withTransaction(async (client) => {
+    await lockUserRowOrder(client, userId);
+    const slots = await fetchRowPositionsForUpdate(client, userId);
+    if (!slots.some((slot) => slot.id === id)) {
+      throw new NotFoundError("Row not found");
+    }
+    const placed = assignPosition(slots, id, position);
+    const row = { id, position: placed.position };
+    await upsertRowPositions(client, userId, [row, ...placed.rebalance]);
+    return { row, rebalanced: placed.rebalance };
+  });
 }
 
 /**

@@ -273,4 +273,44 @@ describe("rows router", () => {
 
     expect(res.status).toBe(403);
   });
+
+  it("PUT /api/rows/:id/move は自分の並び順を保存する", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (statement) => ({
+      rows: statement.includes("FOR KEY SHARE")
+        ? [
+            { id: 1, position: 1000 },
+            { id: 2, position: 2000 },
+          ]
+        : [],
+    }));
+
+    const res = await request(createApp())
+      .put("/api/rows/2/move")
+      .send({ position: 500 });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: 2, position: 500 });
+    expect(client.query).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO row_positions"),
+      [99, [2], [500]],
+    );
+  });
+
+  it("PUT /api/rows/:id/move は閲覧できない行なら 404", async () => {
+    setupTransactionClient(mockedPool.connect, () => ({ rows: [] }));
+
+    const res = await request(createApp())
+      .put("/api/rows/2/move")
+      .send({ position: 500 });
+
+    expect(res.status).toBe(404);
+  });
+
+  it("PUT /api/rows/:id/move は position が正でなければ 400", async () => {
+    const res = await request(createApp())
+      .put("/api/rows/2/move")
+      .send({ position: 0 });
+
+    expect(res.status).toBe(400);
+  });
 });

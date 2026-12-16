@@ -14,6 +14,7 @@ import {
   linkMemoTaskBodySchema,
   loginBodySchema,
   moveColumnBodySchema,
+  moveRowBodySchema,
   moveTaskBodySchema,
   registerBodySchema,
   taskSnapshotBodySchema,
@@ -172,6 +173,10 @@ export const ColumnWithRebalance = Column.extend({
   rebalanced: rebalancedField,
 }).openapi("ColumnWithRebalance");
 
+export const RowPositionWithRebalance = PositionUpdate.extend({
+  rebalanced: rebalancedField,
+}).openapi("RowPositionWithRebalance");
+
 export const Row = z
   .object({
     id: z.number().int(),
@@ -317,6 +322,7 @@ const requestBodySchemas = {
   CreateColumnBody: createColumnBodySchema,
   UpdateColumnTitleBody: updateColumnTitleBodySchema,
   MoveColumnBody: moveColumnBodySchema,
+  MoveRowBody: moveRowBodySchema,
   CreateTaskBody: createTaskBodySchema,
   UpdateTaskBody: updateTaskBodySchema,
   MoveTaskBody: moveTaskBodySchema,
