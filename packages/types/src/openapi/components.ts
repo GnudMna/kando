@@ -274,7 +274,7 @@ export const Memo = z
     }),
     shared_permission: z.enum(MEMO_PERMISSIONS).openapi({
       description:
-        "共有相手の権限。view は閲覧のみ、edit はタイトル・本文の編集、manage は編集に加えて削除・共有設定・関連タスクの変更ができる",
+        "共有相手の権限。view は閲覧のみ、edit はタイトル・本文の編集、manage は編集に加えて削除・共有設定の変更ができる",
     }),
     owner_username: z.string().openapi({ description: "作成者のユーザー名" }),
     created_at: z.string().datetime(),

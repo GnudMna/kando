@@ -434,7 +434,7 @@ describe("memos router", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual(ownMemo);
     expect(issuedStatements(client)[0][0]).toContain("FOR UPDATE");
-    expect(issuedStatements(client)[2][0]).toContain(
+    expect(issuedStatements(client)[1][0]).toContain(
       "DELETE FROM task_memo_links WHERE task_id = $1 AND memo_id = $2",
     );
     expect(transactionControls(client)).toEqual(["BEGIN", "COMMIT"]);
@@ -455,18 +455,25 @@ describe("memos router", () => {
     expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
   });
 
-  it("DELETE /api/memos/:id/tasks/:taskId は作成者以外がアクセスできないタスクを 404 で返す", async () => {
+  it.each([
+    ["POST", "/api/memos/1/tasks"],
+    ["DELETE", "/api/memos/1/tasks/10"],
+  ])("%s %s は作成者以外を 403 で拒否する", async (method, url) => {
     const client = setupTransactionClient(mockedPool.connect, (sql) => {
-      if (sql.includes("FROM tasks t\n     JOIN columns")) {
+      // 作成者の確認は該当なし、閲覧できるかの確認は該当あり
+      if (sql.includes("m.user_id = $2 FOR UPDATE")) {
         return { rowCount: 0, rows: [] };
       }
-      return { rowCount: 1, rows: [{ ...sampleMemo, user_id: 1 }] };
+      return { rowCount: 1, rows: [{ id: 1 }] };
     });
 
-    const res = await request(createApp()).delete("/api/memos/1/tasks/10");
+    const app = createApp();
+    const res =
+      method === "POST"
+        ? await request(app).post(url).send({ task_id: 10 })
+        : await request(app).delete(url);
 
-    expect(res.status).toBe(404);
-    expect(res.body).toEqual({ error: "Task not found" });
+    expect(res.status).toBe(403);
     expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
   });
 

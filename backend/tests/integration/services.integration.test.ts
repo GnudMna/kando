@@ -453,13 +453,13 @@ describe("メモ (実 DB)", () => {
     ).rejects.toBeInstanceOf(ForbiddenError);
 
     await setMemoShared(memo.id, owner.id, true, "manage");
-    // 根拠のタスクを外すと以後は見えないが、操作は成功する
-    const unlinked = await unlinkTaskFromMemo(memo.id, task.id, member.id);
-    expect(unlinked.tasks).toEqual([]);
-    await expect(getMemo(memo.id, member.id)).rejects.toBeInstanceOf(
-      NotFoundError,
-    );
-    await linkTaskToMemo(memo.id, task.id, owner.id);
+    // 関連付けは見られる人を決めるため、管理権限でも変えられない
+    await expect(
+      linkTaskToMemo(memo.id, task.id, member.id),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      unlinkTaskFromMemo(memo.id, task.id, member.id),
+    ).rejects.toBeInstanceOf(ForbiddenError);
     expect((await setMemoShared(memo.id, member.id, false)).shared).toBe(false);
     await setMemoShared(memo.id, owner.id, true);
     await deleteMemo(memo.id, member.id);

@@ -3,7 +3,7 @@ import { Plus, FileText, X } from "lucide-react";
 import type { MemoSummary } from "../../api";
 import { useAppNavigation } from "../../context/useAppNavigation";
 import { useCurrentUser } from "../../context/useCurrentUser";
-import { canManageMemo } from "../../utils/ownership";
+import { isOwnedBy } from "../../utils/ownership";
 
 interface MemoLinkSectionProps {
   allMemos: MemoSummary[] | null;
@@ -20,7 +20,7 @@ interface MemoLinkSectionProps {
 /**
  * タスクに関連付けられたメモの表示・追加・解除 UI。
  * 選択状態のみを更新し、サーバーへの反映はモーダル保存時に呼び出し側が行う。
- * 関連付けを変えられるのは自分のメモと管理権限を持つメモで、それ以外の共有されたメモは表示のみ。
+ * 関連付けを変えられるのは自分のメモだけで、共有されたメモは表示のみ。
  * @param props - `MemoLinkSectionProps`(同ファイル interface を参照)
  * @returns メモ連携セクションの JSX 要素
  */
@@ -36,10 +36,11 @@ export function MemoLinkSection({
   const { openMemo } = useAppNavigation();
   const me = useCurrentUser();
   const pickerRef = useRef<HTMLDivElement>(null);
-  // 関連付けの追加候補は、自分のメモと管理権限を持つ共有メモ
+  // 関連付けの追加候補は自分のメモ
   const pickableMemos =
-    allMemos?.filter((m) => !linkedMemoIds.has(m.id) && canManageMemo(m, me)) ??
-    [];
+    allMemos?.filter(
+      (m) => !linkedMemoIds.has(m.id) && isOwnedBy(m.user_id, me),
+    ) ?? [];
 
   useEffect(() => {
     if (!showMemoPicker) return;
@@ -143,7 +144,7 @@ export function MemoLinkSection({
                     {memo.title.trim() || "（タイトルなし）"}
                   </span>
                 </button>
-                {!readOnly && canManageMemo(memo, me) && (
+                {!readOnly && isOwnedBy(memo.user_id, me) && (
                   <button
                     type="button"
                     className="memo-linked-chip-remove"

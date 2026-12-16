@@ -79,7 +79,7 @@ const PERMISSION_LABELS: Record<MemoPermission, string> = {
 const PERMISSION_NOTES: Record<MemoPermission, string> = {
   view: "閲覧のみできます。",
   edit: "編集できますが、削除と関連タスクの変更はできません。",
-  manage: "編集・削除と、共有設定・関連タスクの変更ができます。",
+  manage: "編集・削除と、共有設定の変更ができます。",
 };
 
 /** `MemoShareControl` コンポーネントの props。 */

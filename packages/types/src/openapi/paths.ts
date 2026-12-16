@@ -1042,8 +1042,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     method: "post",
     path: "/api/memos/{id}/tasks",
     summary: "メモとタスクの関連付け",
-    description:
-      "メモの作成者と、管理権限を持つ共有先のユーザーが行える。それ以外の共有先は 403。",
+    description: "メモの作成者だけが行える。共有先は 403。",
     tags: ["Memos"],
     security: authenticatedSecurity,
     request: {
@@ -1065,8 +1064,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     method: "delete",
     path: "/api/memos/{id}/tasks/{taskId}",
     summary: "メモとタスクの関連付け解除",
-    description:
-      "メモの作成者と、管理権限を持つ共有先のユーザーが行える。それ以外の共有先は 403。",
+    description: "メモの作成者だけが行える。共有先は 403。",
     tags: ["Memos"],
     security: authenticatedSecurity,
     request: {

@@ -146,3 +146,25 @@ export async function verifyMemoAccessibleByUser(
   );
   return (result.rowCount ?? 0) > 0;
 }
+
+/**
+ * ユーザーがメモの作成者かを確認する。
+ * @param client - クエリ実行クライアント
+ * @param memoId - 確認対象メモ ID
+ * @param userId - 操作ユーザー ID
+ * @param options.forUpdate - `true` のとき `FOR UPDATE` でメモの行をロックする
+ * @returns 作成者の場合は `true`
+ */
+export async function verifyMemoOwnedByUser(
+  client: Queryable,
+  memoId: number,
+  userId: number,
+  options?: { forUpdate?: boolean },
+): Promise<boolean> {
+  const lock = options?.forUpdate ? " FOR UPDATE" : "";
+  const result = await client.query(
+    `SELECT m.id FROM memos m WHERE m.id = $1 AND m.user_id = $2${lock}`,
+    [memoId, userId],
+  );
+  return (result.rowCount ?? 0) > 0;
+}

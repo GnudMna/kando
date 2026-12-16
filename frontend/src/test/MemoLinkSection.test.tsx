@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent } from "@testing-library/react";
 import { MemoLinkSection } from "../components/taskEdit/MemoLinkSection";
 import type { Memo } from "../api";
+import { CurrentUserContext } from "../context/currentUserContext";
 import { createQueryWrapper } from "./testUtils";
 
 const sampleMemos: Memo[] = [
@@ -104,6 +105,37 @@ describe("MemoLinkSection", () => {
     expect(onLinkedMemoIdsChange).toHaveBeenCalledTimes(1);
     const updater = onLinkedMemoIdsChange.mock.calls[0][0];
     expect([...updater(new Set([1, 2]))]).toEqual([2]);
+  });
+
+  it("管理権限があっても、他の人のメモの関連付けは変えられない", () => {
+    const othersMemos = sampleMemos.map((m) => ({
+      ...m,
+      user_id: 2,
+      shared: true,
+      shared_permission: "manage" as const,
+    }));
+    render(
+      <CurrentUserContext.Provider
+        value={{ id: 1, username: "alice", is_admin: false }}
+      >
+        <MemoLinkSection
+          allMemos={othersMemos}
+          linkedMemoIds={new Set([1])}
+          onLinkedMemoIdsChange={onLinkedMemoIdsChange}
+          memoLinkError={null}
+          showMemoPicker={false}
+          onShowMemoPickerChange={onShowMemoPickerChange}
+        />
+      </CurrentUserContext.Provider>,
+      { wrapper: createQueryWrapper() },
+    );
+
+    expect(
+      screen.queryByRole("button", { name: "メモを追加" }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "「メモA」の関連付けを解除" }),
+    ).not.toBeInTheDocument();
   });
 
   it("エラー文言を表示する", () => {
