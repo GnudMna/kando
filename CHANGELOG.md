@@ -8,9 +8,19 @@
 
 ## Unreleased
 
+### Breaking changes
+
+- frontend コンテナの待ち受けポートを 80 から 8080 に変更
+  - `compose.yaml` の `frontend` の `ports` を独自に変えている場合は、コンテナ側を `8080` にする (例: `"9000:8080"`)。変えていなければ作業は不要
+
 ### Changed
 
+- `docker compose ps` で frontend の状態 (`healthy`) を確認できるように、frontend にヘルスチェックを追加
 - 編集画面で、開始日に期限より後の日付を入力できるように変更 (保存時にメッセージを表示し、保存はできない)
+
+### Security
+
+- frontend のコンテナを root ではなく一般ユーザーで動かすように変更
 
 ## 2.1.0 - 2026-12-14
 

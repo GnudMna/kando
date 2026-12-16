@@ -18,13 +18,13 @@ COPY frontend ./frontend
 RUN pnpm --filter @kando/types run build && pnpm --filter ./frontend run build
 
 # ---- ステージ2: 配信 ----
-# ビルド成果物のみを軽量な nginx (alpine-slim) イメージにコピーして静的ファイルを配信する
-FROM nginx:alpine-slim
+# ビルド成果物のみを非 root で動く nginx (unprivileged, alpine-slim) イメージにコピーして静的ファイルを配信する
+FROM nginxinc/nginx-unprivileged:alpine-slim
 # カスタム nginx 設定を配置する
 COPY frontend/nginx.conf /etc/nginx/conf.d/default.conf
 # ビルド済み静的ファイルを nginx の配信ディレクトリにコピーする
 COPY --from=build /app/frontend/dist /usr/share/nginx/html
 # HTTP ポートを公開する
-EXPOSE 80
+EXPOSE 8080
 # nginx をフォアグラウンドで起動する（デーモンモードを無効化）
 CMD ["nginx", "-g", "daemon off;"]

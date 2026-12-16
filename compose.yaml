@@ -58,8 +58,15 @@ services:
       dockerfile: frontend/Dockerfile
     container_name: kando-frontend
     ports:
-      - "8080:80"
+      - "8080:8080"
     depends_on:
       backend:
         condition: service_healthy
+    healthcheck:
+      # localhost は IPv6 (::1) に解決されることがあり、nginx は IPv4 でしか待ち受けていない
+      test: ["CMD-SHELL", "wget -qO /dev/null http://127.0.0.1:8080/ || exit 1"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
     restart: unless-stopped
