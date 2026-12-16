@@ -43,6 +43,8 @@ export const updateTask = (
     start_date?: string | null;
     due_date?: string | null;
     completed?: boolean;
+    /** 指定すると現在値と照合し、違えば 409。省略時は後勝ち。 */
+    revision?: number;
   },
 ): Promise<Task> =>
   apiClient.request<Task>(

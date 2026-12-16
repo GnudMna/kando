@@ -101,6 +101,7 @@ router.post(
 /**
  * PUT /api/tasks/:id
  * タスクの内容・開始日・期限・完了状態を部分更新する。
+ * `revision` を指定すると現在値と照合し、違えば 409 を返す。省略すると後勝ちで更新する。
  */
 router.put(
   "/:id",
@@ -117,6 +118,7 @@ router.put(
       start_date?: string | null;
       due_date?: string | null;
       completed?: boolean;
+      revision?: number;
     };
     const contentProvided = Object.prototype.hasOwnProperty.call(
       body,
@@ -164,7 +166,7 @@ router.put(
     if (dueDateProvided) patch.due_date = body.due_date ?? null;
     if (completedProvided) patch.completed = body.completed as boolean;
 
-    const task = await updateTask(id, patch, req.userId!);
+    const task = await updateTask(id, patch, req.userId!, body.revision);
     res.json(task);
   }),
 );

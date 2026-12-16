@@ -128,6 +128,7 @@ export const updateTaskBodySchema = z
     start_date: optionalDateField("start_date"),
     due_date: optionalDateField("due_date"),
     completed: optionalBooleanField("completed"),
+    revision: idField("revision", { required: false }).optional(),
   })
   .superRefine((body, ctx) => ensureStartNotAfterDue(body, ctx));
 

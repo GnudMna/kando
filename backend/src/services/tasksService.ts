@@ -94,14 +94,17 @@ type TaskPatch = {
  * @param id - 更新対象タスク ID
  * @param patch - 更新するフィールド(`content` / `start_date` / `due_date` / `completed`)
  * @param userId - 操作ユーザーの ID
+ * @param revision - クライアントが読み込んだ改訂番号。指定したときだけ現在値と照合する (省略時は後勝ち)
  * @returns 更新後タスク
  * @throws HttpError 更新するフィールドが 1 つもない場合 (400)
  * @throws NotFoundError タスクがユーザーのものでない場合
+ * @throws ConflictError `revision` が現在値と一致しない場合
  */
 export async function updateTask(
   id: number,
   patch: TaskPatch,
   userId: number,
+  revision?: number,
 ): Promise<Task> {
   const updates: string[] = [];
   const values: Array<string | number | boolean | null> = [];
@@ -132,19 +135,42 @@ export async function updateTask(
 
   values.push(id);
   values.push(userId);
+  const userParam = values.length;
+  // revision 指定時は照合を WHERE に含め、確認と更新の間に別の更新が入る隙をなくす
+  let revisionCondition = "";
+  if (revision !== undefined) {
+    values.push(revision);
+    revisionCondition = `AND revision = $${values.length}`;
+  }
 
   const result = await pool.query<DbTask>(
     `UPDATE tasks SET ${updates.join(", ")}
-     WHERE id = $${values.length - 1}
+     WHERE id = $${userParam - 1}
+       ${revisionCondition}
        AND column_id IN (
          SELECT c.id FROM columns c
          JOIN rows r ON r.id = c.row_id
-         WHERE r.id IN (SELECT row_id FROM row_access WHERE user_id = $${values.length})
+         WHERE r.id IN (SELECT row_id FROM row_access WHERE user_id = $${userParam})
        )
      RETURNING ${TASK_RETURNING_COLUMNS}`,
     values,
   );
   if (!result.rows[0]) {
+    // 更新 0 件は「対象なし」と「別の更新が先に入った」のどちらか
+    if (revision !== undefined) {
+      const exists = await pool.query(
+        `SELECT 1 FROM tasks t
+         JOIN columns c ON c.id = t.column_id
+         WHERE t.id = $1
+           AND c.row_id IN (SELECT row_id FROM row_access WHERE user_id = $2)`,
+        [id, userId],
+      );
+      if (exists.rows[0]) {
+        throw new ConflictError(
+          "他の変更が先に保存されています。開き直してから保存してください。",
+        );
+      }
+    }
     throw new NotFoundError("Task not found");
   }
   return result.rows[0] as Task;

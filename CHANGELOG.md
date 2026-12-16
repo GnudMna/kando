@@ -13,6 +13,10 @@
 - frontend コンテナの待ち受けポートを 80 から 8080 に変更
   - `compose.yaml` の `frontend` の `ports` を独自に変えている場合は、コンテナ側を `8080` にする (例: `"9000:8080"`)。変えていなければ作業は不要
 
+### Added
+
+- `PUT /api/tasks/:id` に任意の `revision` を追加。指定すると現在値と照合し、他の更新が先に入っていれば 409 を返す (省略時は従来どおり後勝ち)
+
 ### Changed
 
 - `docker compose ps` で frontend の状態 (`healthy`) を確認できるように、frontend にヘルスチェックを追加

@@ -630,7 +630,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     path: "/api/tasks/{id}",
     summary: "タスクの部分更新",
     description:
-      "content / start_date / due_date / completed のいずれか1つ以上を指定する。",
+      "content / start_date / due_date / completed のいずれか1つ以上を指定する。revision を指定すると現在値と照合し、違う場合は 409 を返す(省略時は後勝ちで更新する)。",
     tags: ["Tasks"],
     security: authenticatedSecurity,
     request: {
@@ -644,6 +644,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
       400: standardErrors[400],
       401: standardErrors[401],
       404: standardErrors[404],
+      409: standardErrors[409],
     },
   });
 

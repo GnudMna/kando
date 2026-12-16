@@ -23,7 +23,7 @@ vi.mock("../src/db.js", () => ({
 import * as repository from "../src/repositories/tasksRepository.js";
 import * as service from "../src/services/tasksService.js";
 import { pool } from "../src/db.js";
-import { HttpError, NotFoundError } from "../src/errors.js";
+import { ConflictError, HttpError, NotFoundError } from "../src/errors.js";
 import type { Task, TaskSnapshotPayload } from "@kando/types";
 
 type MockFn = ReturnType<typeof vi.fn>;
@@ -261,6 +261,37 @@ describe("tasksService", () => {
 
       await expect(
         service.updateTask(1, { content: "更新" }, 99),
+      ).rejects.toThrow(NotFoundError);
+    });
+
+    it("revision を指定すると WHERE で照合する", async () => {
+      mockedPool.query.mockResolvedValueOnce({ rows: [baseTask] });
+
+      await service.updateTask(1, { completed: true }, 99, 5);
+
+      expect(mockedPool.query).toHaveBeenCalledWith(
+        expect.stringContaining("AND revision = $4"),
+        [true, 1, 99, 5],
+      );
+    });
+
+    it("revision が一致せずタスクは存在する場合 ConflictError を投げる", async () => {
+      mockedPool.query
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [{ "?column?": 1 }] });
+
+      await expect(
+        service.updateTask(1, { completed: true }, 99, 5),
+      ).rejects.toThrow(ConflictError);
+    });
+
+    it("revision 指定でもタスクが無ければ NotFoundError を投げる", async () => {
+      mockedPool.query
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [] });
+
+      await expect(
+        service.updateTask(1, { completed: true }, 99, 5),
       ).rejects.toThrow(NotFoundError);
     });
 
