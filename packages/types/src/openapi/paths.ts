@@ -15,7 +15,7 @@ import {
   RowPositionWithRebalance,
   DbChecklistItem,
   DbSubtask,
-  DbTaskComment,
+  TaskComment,
   ErrorResponse,
   HealthResponse,
   LivenessResponse,
@@ -842,7 +842,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
       },
     },
     responses: {
-      200: jsonResponse(DbTaskComment, "作成したコメント"),
+      200: jsonResponse(TaskComment, "作成したコメント"),
       400: standardErrors[400],
       401: standardErrors[401],
       404: standardErrors[404],
@@ -864,7 +864,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
       },
     },
     responses: {
-      200: jsonResponse(DbTaskComment, "更新後のコメント"),
+      200: jsonResponse(TaskComment, "更新後のコメント"),
       400: standardErrors[400],
       401: standardErrors[401],
       404: standardErrors[404],

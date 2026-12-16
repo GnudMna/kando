@@ -114,6 +114,16 @@ describe("tasks snapshot router", () => {
           return { rows: [{ id: 41 }] };
         }
 
+        if (
+          statement.startsWith("SELECT id, user_id, content FROM task_comments")
+        ) {
+          return { rows: [{ id: 41, user_id: null, content: "旧コメント" }] };
+        }
+
+        if (statement.startsWith("SELECT 1 FROM tasks t")) {
+          return { rows: [], rowCount: 0 };
+        }
+
         if (statement.startsWith("UPDATE task_comments SET\n")) {
           return { rows: [] };
         }

@@ -2363,6 +2363,12 @@ select {
   cursor: grab;
 }
 
+.task-comment-author {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .task-comment-time {
   font-size: 0.6875rem;
   color: var(--text-muted);

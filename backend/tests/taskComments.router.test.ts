@@ -42,6 +42,11 @@ function createApp() {
   return app;
 }
 
+/** 自分 (id=99) が投稿したコメントに対する権限確認の結果。 */
+const OWN_COMMENT = {
+  rows: [{ author_id: 99, permission: "edit", is_row_owner: false }],
+};
+
 describe("task-comments router", () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -103,7 +108,7 @@ describe("task-comments router", () => {
       [10],
     ]);
     expect(statements[2][0]).toContain("INSERT INTO task_comments");
-    expect(statements[2][1]).toEqual([10, "最初のコメント", 1000]);
+    expect(statements[2][1]).toEqual([10, "最初のコメント", 1000, 99]);
     expect(statements[3]).toEqual([BUMP_REVISION_SQL, [10]]);
     expect(transactionControls(client)).toEqual(["BEGIN", "COMMIT"]);
     expect(client.release).toHaveBeenCalledTimes(1);
@@ -125,12 +130,13 @@ describe("task-comments router", () => {
       .send({ task_id: 10, content: "  本文\n" });
 
     expect(res.status).toBe(200);
-    expect(issuedStatements(client)[2][1]).toEqual([10, "本文", 1000]);
+    expect(issuedStatements(client)[2][1]).toEqual([10, "本文", 1000, 99]);
   });
 
   it("PUT /api/task-comments/:id は本文の前後の空白を除いて更新する", async () => {
     const client = setupTransactionClient(mockedPool.connect, (sql) => {
       if (sql.includes("FOR UPDATE OF t")) return { rows: [{ id: 10 }] };
+      if (sql.startsWith("SELECT tc.user_id")) return OWN_COMMENT;
       if (sql.includes("UPDATE task_comments SET")) {
         return { rows: [{ id: 3, task_id: 10, content: "本文" }] };
       }
@@ -141,7 +147,7 @@ describe("task-comments router", () => {
       .send({ content: "  本文  " });
 
     expect(res.status).toBe(200);
-    expect(issuedStatements(client)[1][1]).toEqual(["本文", 3, 99]);
+    expect(issuedStatements(client)[2][1]).toEqual(["本文", 3, 99]);
   });
 
   it("PUT /api/task-comments/:id は更新対象が存在しない場合 404 で revision を進めない", async () => {
@@ -161,6 +167,7 @@ describe("task-comments router", () => {
   it("PUT /api/task-comments/:id は有効入力なら更新して親タスクの revision を進める", async () => {
     const client = setupTransactionClient(mockedPool.connect, (sql) => {
       if (sql.includes("FOR UPDATE OF t")) return { rows: [{ id: 10 }] };
+      if (sql.startsWith("SELECT tc.user_id")) return OWN_COMMENT;
       if (sql.includes("UPDATE task_comments SET")) {
         return {
           rows: [
@@ -191,15 +198,16 @@ describe("task-comments router", () => {
 
     const statements = issuedStatements(client);
     expect(statements[0][1]).toEqual([3, 99]);
-    expect(statements[1][0]).toContain("UPDATE task_comments SET content = $1");
-    expect(statements[1][1]).toEqual(["更新後コメント", 3, 99]);
-    expect(statements[2]).toEqual([BUMP_REVISION_SQL, [10]]);
+    expect(statements[2][0]).toContain("UPDATE task_comments SET content = $1");
+    expect(statements[2][1]).toEqual(["更新後コメント", 3, 99]);
+    expect(statements[3]).toEqual([BUMP_REVISION_SQL, [10]]);
     expect(transactionControls(client)).toEqual(["BEGIN", "COMMIT"]);
   });
 
   it("PUT /api/task-comments/:id は position のみ更新できる", async () => {
     const client = setupTransactionClient(mockedPool.connect, (sql) => {
       if (sql.includes("FOR UPDATE OF t")) return { rows: [{ id: 10 }] };
+      if (sql.startsWith("SELECT tc.user_id")) return OWN_COMMENT;
       if (sql.includes("UPDATE task_comments SET")) {
         return {
           rows: [
@@ -229,11 +237,11 @@ describe("task-comments router", () => {
     });
 
     const statements = issuedStatements(client);
-    expect(statements[1][0]).toContain(
+    expect(statements[2][0]).toContain(
       "UPDATE task_comments SET position = $1",
     );
-    expect(statements[1][1]).toEqual([2500, 3, 99]);
-    expect(statements[2]).toEqual([BUMP_REVISION_SQL, [10]]);
+    expect(statements[2][1]).toEqual([2500, 3, 99]);
+    expect(statements[3]).toEqual([BUMP_REVISION_SQL, [10]]);
   });
 
   it("PUT /api/task-comments/:id は更新対象が空なら 400 を返す", async () => {
@@ -247,6 +255,7 @@ describe("task-comments router", () => {
   it("DELETE /api/task-comments/:id は削除して親タスクの revision を進める", async () => {
     const client = setupTransactionClient(mockedPool.connect, (sql) => {
       if (sql.includes("FOR UPDATE OF t")) return { rows: [{ id: 10 }] };
+      if (sql.startsWith("SELECT tc.user_id")) return OWN_COMMENT;
       if (sql.includes("DELETE FROM task_comments")) return { rowCount: 1 };
     });
 
@@ -255,15 +264,16 @@ describe("task-comments router", () => {
     expect(res.status).toBe(200);
     expect(res.body).toEqual({ success: true });
     const statements = issuedStatements(client);
+    expect(statements[0][0]).toContain("permission IN ('comment', 'edit')");
     expect(statements[0][1]).toEqual([3, 99]);
-    expect(statements[1][0]).toContain(
+    expect(statements[2][0]).toContain(
       "DELETE FROM task_comments WHERE id = $1",
     );
-    expect(statements[1][0]).toContain(
+    expect(statements[2][0]).toContain(
       "r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)",
     );
-    expect(statements[1][1]).toEqual([3, 99]);
-    expect(statements[2]).toEqual([BUMP_REVISION_SQL, [10]]);
+    expect(statements[2][1]).toEqual([3, 99]);
+    expect(statements[3]).toEqual([BUMP_REVISION_SQL, [10]]);
     expect(transactionControls(client)).toEqual(["BEGIN", "COMMIT"]);
   });
 
@@ -296,14 +306,48 @@ describe("task-comments router", () => {
     expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
   });
 
-  it("DELETE /api/task-comments/:id はコメント権限では 403 を返す", async () => {
+  /**
+   * 他人 (id=1) が投稿したコメントを返すトランザクションのモックを用意する。
+   * @param access - 自分の権限と、行の所有者かどうか
+   */
+  const mockOthersComment = (access: {
+    permission: "comment" | "edit";
+    is_row_owner: boolean;
+  }) =>
     setupTransactionClient(mockedPool.connect, (sql) => {
-      if (sql.startsWith("SELECT ra.permission")) {
-        return { rows: [{ permission: "comment" }] };
+      if (sql.includes("FOR UPDATE OF t")) return { rows: [{ id: 10 }] };
+      if (sql.startsWith("SELECT tc.user_id")) {
+        return { rows: [{ author_id: 1, ...access }] };
       }
+      if (sql.includes("DELETE FROM task_comments")) return { rowCount: 1 };
     });
 
+  it.each(["comment", "edit"] as const)(
+    "DELETE /api/task-comments/:id は %s 権限でも他人のコメントなら 403 を返す",
+    async (permission) => {
+      const client = mockOthersComment({ permission, is_row_owner: false });
+
+      const res = await request(createApp()).delete("/api/task-comments/3");
+
+      expect(res.status).toBe(403);
+      expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
+    },
+  );
+
+  it("DELETE /api/task-comments/:id は行の所有者なら他人のコメントを削除できる", async () => {
+    mockOthersComment({ permission: "edit", is_row_owner: true });
+
     const res = await request(createApp()).delete("/api/task-comments/3");
+
+    expect(res.status).toBe(200);
+  });
+
+  it("PUT /api/task-comments/:id は行の所有者でも他人の本文は 403 を返す", async () => {
+    mockOthersComment({ permission: "edit", is_row_owner: true });
+
+    const res = await request(createApp())
+      .put("/api/task-comments/3")
+      .send({ content: "書き換え" });
 
     expect(res.status).toBe(403);
   });

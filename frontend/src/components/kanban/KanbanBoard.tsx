@@ -6,6 +6,7 @@ import { BoardToolbar } from "./BoardToolbar";
 import { BoardEmptyState } from "./BoardEmptyState";
 import { KanbanRowsView } from "./KanbanRowsView";
 import { ConfirmDialog } from "../ConfirmDialog";
+import { useCurrentUser } from "../../context/useCurrentUser";
 
 const TaskEditModal = lazy(() =>
   import("../TaskEditModal").then((m) => ({ default: m.TaskEditModal })),
@@ -84,6 +85,7 @@ export function KanbanBoard() {
     handleConfirm,
     renderRowHeader,
   } = useKanbanBoardState(board);
+  const currentUser = useCurrentUser();
 
   // 検索結果はボードとは別に取得済みのため、行の読み込みは通常の表示のときだけ行う
   const rowLoadingProps = isDeferredSearchActive
@@ -111,6 +113,12 @@ export function KanbanBoard() {
   if (isLoading) {
     return <div className="kanban-wrapper kanban-loading">読み込み中…</div>;
   }
+
+  const taskRow = editingTask
+    ? activeRows.find((row) =>
+        row.columns.some((column) => column.id === editingTask.colId),
+      )
+    : undefined;
 
   return (
     <div className="kanban-wrapper" ref={boardWrapperRef}>
@@ -226,9 +234,13 @@ export function KanbanBoard() {
             dueSoonDays={dueSoonDays}
             permission={
               // 中身を未取得の行のタスクはボード上に無いため、取得結果の権限を使う
-              activeRows.find((row) =>
-                row.columns.some((column) => column.id === editingTask.colId),
-              )?.permission ?? editingTask.task.permission
+              taskRow?.permission ?? editingTask.task.permission
+            }
+            isRowOwner={
+              // 権限と同じく、行がボード上に無ければ取得結果を使う
+              taskRow
+                ? taskRow.user_id === currentUser?.id
+                : editingTask.task.is_row_owner
             }
           />
         </Suspense>

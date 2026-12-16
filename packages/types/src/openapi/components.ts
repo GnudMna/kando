@@ -108,6 +108,8 @@ export const TaskComment = z
     content: z.string(),
     created_at: z.string().datetime(),
     position: z.number(),
+    user_id: z.number().int().nullable(),
+    author_name: z.string().nullable(),
   })
   .openapi("TaskComment");
 
@@ -128,6 +130,10 @@ export const Task = z
   .object({
     permission: z.enum(ROW_PERMISSIONS).optional().openapi({
       description: "取得したユーザーの行の権限。GET /api/tasks/{id} だけが返す",
+    }),
+    is_row_owner: z.boolean().optional().openapi({
+      description:
+        "取得したユーザーが行の所有者かどうか。GET /api/tasks/{id} だけが返す",
     }),
     id: z.number().int(),
     column_id: z.number().int(),
@@ -248,16 +254,6 @@ export const DbChecklistItem = z
     position: z.number(),
   })
   .openapi("DbChecklistItem");
-
-export const DbTaskComment = z
-  .object({
-    id: z.number().int(),
-    task_id: z.number().int(),
-    content: z.string(),
-    created_at: z.string().datetime(),
-    position: z.number(),
-  })
-  .openapi("DbTaskComment");
 
 export const MemoTaskLink = z
   .object({

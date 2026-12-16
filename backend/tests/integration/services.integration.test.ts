@@ -1,6 +1,7 @@
 import {
   createTaskComment,
   deleteTaskComment,
+  updateTaskComment,
 } from "../../src/services/taskCommentsService.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { pool } from "../../src/db.js";
@@ -535,14 +536,89 @@ describe("メモ (実 DB)", () => {
 
     await setRowMemberPermission(row.id, member.id, "comment", owner.id);
     const posted = await comment();
-    await forbidden(deleteTaskComment(posted.id, member.id));
+    await deleteTaskComment(posted.id, member.id);
     await forbidden(edit());
 
     await setRowMemberPermission(row.id, member.id, "edit", owner.id);
     expect((await edit()).content).toBe("x");
-    await deleteTaskComment(posted.id, member.id);
     await forbidden(
       setRowMemberPermission(row.id, member.id, "edit", member.id),
     );
+  });
+
+  it("コメントは投稿者だけが書き換えられ、行の所有者は削除できる", async () => {
+    const owner = await newUser("cmtowner");
+    const member = await newUser("cmtmember");
+    const { row, task } = await newBoard(owner.id);
+    await addRowMember(row.id, member.username, owner.id);
+    await setRowMemberPermission(row.id, member.id, "edit", owner.id);
+    const byOwner = await createTaskComment(task.id, "owner", owner.id);
+    const byMember = await createTaskComment(task.id, "member", member.id);
+    expect(byMember).toMatchObject({
+      user_id: member.id,
+      author_name: member.username,
+    });
+
+    expect((await getTask(task.id, owner.id)).is_row_owner).toBe(true);
+    expect((await getTask(task.id, member.id)).is_row_owner).toBe(false);
+
+    const forbidden = async (operation: Promise<unknown>) =>
+      expect(operation).rejects.toBeInstanceOf(ForbiddenError);
+    await forbidden(updateTaskComment(byOwner.id, { content: "x" }, member.id));
+    await forbidden(deleteTaskComment(byOwner.id, member.id));
+    await forbidden(updateTaskComment(byMember.id, { content: "x" }, owner.id));
+
+    const save = async (
+      userId: number,
+      comments: { id?: number; content: string }[],
+    ) => {
+      const current = await getTask(task.id, userId);
+      return saveTaskSnapshot(
+        task.id,
+        {
+          content: current.content,
+          due_date: null,
+          completed: false,
+          checklists: [],
+          subtasks: [],
+          comments,
+          revision: current.revision,
+        },
+        null,
+        userId,
+      );
+    };
+    const mine = { id: byMember.id, content: "member" };
+    // 一括保存でも同じ制限がかかる
+    await forbidden(save(member.id, [mine]));
+    await forbidden(save(member.id, [{ id: byOwner.id, content: "x" }, mine]));
+    const saved = await save(member.id, [
+      { id: byOwner.id, content: "owner" },
+      { id: byMember.id, content: "edited" },
+      { content: "new" },
+    ]);
+    expect(saved.comments.map((c) => c.author_name)).toEqual([
+      owner.username,
+      member.username,
+      member.username,
+    ]);
+
+    const copied = await copyTask(task.id, owner.id);
+    expect(copied.comments.map((c) => c.user_id)).toEqual([
+      owner.id,
+      member.id,
+      member.id,
+    ]);
+
+    await deleteTaskComment(byMember.id, owner.id);
+
+    // ユーザーを削除したコメントは投稿者不明になる
+    await pool.query("DELETE FROM users WHERE id = $1", [member.id]);
+    const after = await getTask(task.id, owner.id);
+    expect(after.comments.at(-1)).toMatchObject({
+      content: "new",
+      user_id: null,
+      author_name: null,
+    });
   });
 });

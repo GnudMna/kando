@@ -118,7 +118,7 @@ export function lockTaskOfComment(
     "SELECT tc.task_id FROM task_comments tc WHERE tc.id = $1",
     commentId,
     userId,
-    "edit",
+    "comment",
   );
 }
 

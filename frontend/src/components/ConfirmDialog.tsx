@@ -44,8 +44,9 @@ export function ConfirmDialog({
       e.preventDefault();
       onCancel();
     };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
+    // 下にあるモーダルより先に受け取り、Esc でそちらまで閉じないようにする
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
   }, [onCancel]);
 
   return createPortal(

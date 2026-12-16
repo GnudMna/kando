@@ -84,6 +84,8 @@ const FULL_HIERARCHY_SQL = `WITH
           'id', tc.id,
           'task_id', tc.task_id,
           'content', tc.content,
+          'user_id', tc.user_id,
+          'author_name', (SELECT u.username FROM users u WHERE u.id = tc.user_id),
           'created_at', tc.created_at,
           'position', tc.position
         ) ORDER BY tc.position ASC, tc.created_at ASC, tc.id ASC

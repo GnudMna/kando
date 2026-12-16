@@ -28,6 +28,15 @@ import {
   syncTaskComments,
   updateTaskPositions,
 } from "../repositories/tasksRepository.js";
+import {
+  isTaskRowOwner,
+  lockTaskComments,
+} from "../repositories/taskCommentsRepository.js";
+import {
+  assertCanDeleteComment,
+  assertCanEditComment,
+  type CommentActor,
+} from "./commentPermission.js";
 
 /** moveTask が移動元カラムのずれを検出したときに、ロックをやり直す最大回数。 */
 const MOVE_LOCK_MAX_ATTEMPTS = 3;
@@ -80,6 +89,7 @@ export async function createTask(
           created.id,
           { ...snapshot, ...dates, content: trimmedContent },
           dates.due_date,
+          userId,
         )
       : created;
     return { task, rebalanced: placed.rebalance };
@@ -206,6 +216,39 @@ function trimSnapshotContent(payload: SnapshotContent): SnapshotContent {
 }
 
 /**
+ * 保存内容に含まれるコメントの書き換えと削除が許されるかを確かめる。
+ * 呼び出し元が行の編集権限を確認している前提。
+ * @param client - トランザクション中の DB クライアント
+ * @param taskId - 対象タスク ID
+ * @param comments - 保存後のコメント内容 (trim 済み)
+ * @param userId - 操作ユーザー ID
+ * @throws ForbiddenError 他人のコメントを書き換えるか、削除する権限がない場合
+ */
+async function assertCommentChangesAllowed(
+  client: PoolClient,
+  taskId: number,
+  comments: SnapshotContent["comments"],
+  userId: number,
+): Promise<void> {
+  const existing = await lockTaskComments(client, taskId);
+  if (existing.length === 0) return;
+  const actor: CommentActor = {
+    userId,
+    permission: "edit",
+    isRowOwner: await isTaskRowOwner(client, taskId, userId),
+  };
+  const incoming = new Map(comments.map((c) => [c.id, c.content]));
+  for (const comment of existing) {
+    const content = incoming.get(comment.id);
+    if (content === undefined) {
+      assertCanDeleteComment(comment.user_id, actor);
+    } else if (content !== comment.content.trim()) {
+      assertCanEditComment(comment.user_id, actor);
+    }
+  }
+}
+
+/**
  * 既存トランザクション内でタスク本体・サブタスク・チェックリスト・コメントを保存する。
  * 呼び出し元が BEGIN/COMMIT と対象タスクの所有権・排他確認を行う前提。
  * @param client - トランザクション中の DB クライアント
@@ -220,8 +263,10 @@ async function applyTaskSnapshot(
   id: number,
   payload: SnapshotContent,
   due_date: string | null,
+  userId: number,
 ): Promise<Task> {
   payload = trimSnapshotContent(payload);
+  await assertCommentChangesAllowed(client, id, payload.comments, userId);
   await client.query(
     `UPDATE tasks
      SET content = $1, start_date = $2, due_date = $3, completed = $4, revision = revision + 1
@@ -330,7 +375,7 @@ async function applyTaskSnapshot(
     );
   }
 
-  await syncTaskComments(client, id, payload.comments);
+  await syncTaskComments(client, id, payload.comments, userId);
 
   const savedTask = await fetchTaskSnapshot(client, id);
   if (!savedTask) {
@@ -378,7 +423,13 @@ export async function saveTaskSnapshot(
       );
     }
 
-    const savedTask = await applyTaskSnapshot(client, id, payload, due_date);
+    const savedTask = await applyTaskSnapshot(
+      client,
+      id,
+      payload,
+      due_date,
+      userId,
+    );
 
     return savedTask;
   });
@@ -553,13 +604,14 @@ export async function copyTask(id: number, userId: number): Promise<Task> {
 
     if (srcTask.comments.length > 0) {
       await client.query(
-        `INSERT INTO task_comments (task_id, content, position)
-         SELECT $1, content, position
-         FROM unnest($2::text[], $3::float8[]) AS t(content, position)`,
+        `INSERT INTO task_comments (task_id, content, position, user_id)
+         SELECT $1, content, position, user_id
+         FROM unnest($2::text[], $3::float8[], $4::int[]) AS t(content, position, user_id)`,
         [
           newTask.id,
           srcTask.comments.map((cm) => cm.content),
           srcTask.comments.map((_, i) => calcPosition(i)),
+          srcTask.comments.map((cm) => cm.user_id),
         ],
       );
     }
@@ -610,9 +662,11 @@ export async function getTask(id: number, userId: number): Promise<Task> {
     const ownerCheck = await client.query<{
       id: number;
       permission?: RowPermission;
+      is_row_owner?: boolean;
     }>(
       `SELECT t.id, (SELECT ra.permission FROM row_access ra
-         WHERE ra.row_id = r.id AND ra.user_id = $2) AS permission
+         WHERE ra.row_id = r.id AND ra.user_id = $2) AS permission,
+         COALESCE(r.user_id = $2, false) AS is_row_owner
        FROM tasks t
        JOIN columns c ON c.id = t.column_id
        JOIN rows r ON r.id = c.row_id
@@ -627,7 +681,8 @@ export async function getTask(id: number, userId: number): Promise<Task> {
     if (!task) {
       throw new NotFoundError("Task not found");
     }
-    return { ...task, permission: ownerCheck.rows[0].permission };
+    const { permission, is_row_owner } = ownerCheck.rows[0];
+    return { ...task, permission, is_row_owner };
   } finally {
     client.release();
   }

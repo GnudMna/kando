@@ -20,7 +20,6 @@ exports[`generateOpenApiDocument > スキーマ名一覧がスナップショッ
   "CurrentUser",
   "DbChecklistItem",
   "DbSubtask",
-  "DbTaskComment",
   "ErrorResponse",
   "HealthResponse",
   "LinkMemoTaskBody",

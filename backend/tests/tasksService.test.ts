@@ -13,6 +13,11 @@ vi.mock("../src/repositories/tasksRepository.js", () => ({
   updateTaskPositions: vi.fn(),
 }));
 
+vi.mock("../src/repositories/taskCommentsRepository.js", () => ({
+  isTaskRowOwner: vi.fn(async () => false),
+  lockTaskComments: vi.fn(async () => []),
+}));
+
 vi.mock("../src/db.js", () => ({
   pool: {
     query: vi.fn(),
@@ -149,6 +154,7 @@ describe("tasksService", () => {
         client,
         baseTask.id,
         comments,
+        99,
       );
       const statements = client.query.mock.calls.map(([sql]) => String(sql));
       expect(statements.at(-1)).toBe("COMMIT");
@@ -596,6 +602,7 @@ describe("tasksService", () => {
         client,
         1,
         payload.comments,
+        99,
       );
       expect(client.query).toHaveBeenCalledWith("COMMIT");
       expect(client.release).toHaveBeenCalledTimes(1);
@@ -685,6 +692,8 @@ describe("tasksService", () => {
             content: "コメント",
             created_at: "2026-01-01T00:00:00.000Z",
             position: 1000,
+            user_id: 5,
+            author_name: "bob",
           },
         ],
         subtasks: [
@@ -911,9 +920,12 @@ describe("tasksService", () => {
         { type: "subtask", id: 50 },
         [{ content: "新規サブ項目" }],
       );
-      expect(repository.syncTaskComments).toHaveBeenCalledWith(client, 1, [
-        { content: "コメント" },
-      ]);
+      expect(repository.syncTaskComments).toHaveBeenCalledWith(
+        client,
+        1,
+        [{ content: "コメント" }],
+        99,
+      );
     });
   });
 });

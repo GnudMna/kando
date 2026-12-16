@@ -239,12 +239,14 @@ export async function syncChecklists(
  * @param client - トランザクション中の DB クライアント
  * @param taskId - 対象タスク ID
  * @param comments - 同期後のコメント内容
+ * @param userId - 新規コメントの投稿者にするユーザー ID
  * @returns 同期完了時に解決される Promise
  */
 export async function syncTaskComments(
   client: PoolClient,
   taskId: number,
   comments: TaskSnapshotCommentPayload[],
+  userId: number,
 ): Promise<void> {
   // FOR UPDATE: 同一トランザクション内の並行更新を直列化し、削除対象の判定を安定させる
   const existingResult = await client.query<{ id: number }>(
@@ -304,11 +306,16 @@ export async function syncTaskComments(
 
   if (toInsert.length > 0) {
     await client.query(
-      `INSERT INTO task_comments (task_id, content, position)
-       SELECT $1, content, position
+      `INSERT INTO task_comments (task_id, content, position, user_id)
+       SELECT $1, content, position, $4
        FROM unnest($2::text[], $3::float8[])
          AS t(content, position)`,
-      [taskId, toInsert.map((i) => i.content), toInsert.map((i) => i.position)],
+      [
+        taskId,
+        toInsert.map((i) => i.content),
+        toInsert.map((i) => i.position),
+        userId,
+      ],
     );
   }
 }
@@ -387,6 +394,8 @@ export async function fetchTaskSnapshot(
              'id', tc.id,
              'task_id', tc.task_id,
              'content', tc.content,
+             'user_id', tc.user_id,
+             'author_name', (SELECT u.username FROM users u WHERE u.id = tc.user_id),
              'created_at', tc.created_at,
              'position', tc.position
            ) ORDER BY tc.position ASC, tc.created_at ASC, tc.id ASC

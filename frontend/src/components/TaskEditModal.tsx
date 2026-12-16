@@ -1,11 +1,15 @@
 import type { RowPermission } from "@kando/types";
-import { createTaskComment } from "../api/taskComments";
+import {
+  createTaskComment,
+  deleteTaskComment,
+  updateTaskComment,
+} from "../api/taskComments";
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useDraggable } from "../hooks/useDraggable";
 import { useTaskEditForm } from "../hooks/useTaskEditForm";
-import type { Task } from "../types";
+import type { LocalTaskComment, Task } from "../types";
 import type { TaskSnapshotPayload } from "../api/tasks";
 import { CommentSection } from "./CommentSection";
 import { TaskDetailsFields } from "./taskEdit/TaskDetailsFields";
@@ -26,6 +30,8 @@ interface Props {
   dueSoonDays?: number;
   /** 行の権限。`edit` 以外は閲覧用の表示にする (`comment` はコメントを投稿できる) */
   permission?: RowPermission;
+  /** ログインユーザーがタスクのある行の所有者か。所有者は他人のコメントも削除できる */
+  isRowOwner?: boolean;
 }
 
 /**
@@ -37,6 +43,7 @@ interface Props {
  * @param onTaskUpdated - 保存後のタスク更新コールバック
  * @param onCreate - 新規タスクの作成関数(指定時は保存まで何もサーバーへ作成しない)
  * @param dueSoonDays - サブタスク期限の「期限が近い」判定日数
+ * @param isRowOwner - ログインユーザーが行の所有者か
  * @returns タスク編集モーダルの JSX 要素
  */
 export function TaskEditModal({
@@ -46,6 +53,7 @@ export function TaskEditModal({
   onCreate,
   dueSoonDays = DEFAULT_DUE_SOON_DAYS,
   permission = "edit",
+  isRowOwner = false,
 }: Props) {
   const canEdit = permission === "edit";
   const form = useTaskEditForm({ task, onClose, onTaskUpdated, onCreate });
@@ -71,6 +79,30 @@ export function TaskEditModal({
       comments: [...prev.comments, comment],
     }));
     onTaskUpdated({ ...form.localTask, comments } as Task);
+  };
+
+  /**
+   * コメントだけの変更を、表示中のタスクとボードへ反映する (`comment` 権限)。
+   * @param change - コメント配列の変更
+   */
+  const applyComments = (
+    change: (comments: LocalTaskComment[]) => LocalTaskComment[],
+  ) => {
+    const comments = change(form.localTask.comments);
+    form.setLocalTask((prev) => ({ ...prev, comments: change(prev.comments) }));
+    onTaskUpdated({ ...form.localTask, comments } as Task);
+  };
+
+  const updateComment = async (id: number, content: string) => {
+    const updated = await updateTaskComment(id, { content });
+    applyComments((comments) =>
+      comments.map((c) => (c.id === id ? updated : c)),
+    );
+  };
+
+  const deleteComment = async (id: number) => {
+    await deleteTaskComment(id);
+    applyComments((comments) => comments.filter((c) => c.id !== id));
   };
 
   const requestClose = () => {
@@ -163,6 +195,9 @@ export function TaskEditModal({
             }
             permission={permission}
             onPostComment={postComment}
+            onUpdateComment={updateComment}
+            onDeleteComment={deleteComment}
+            isRowOwner={isRowOwner}
           />
 
           <fieldset className="modal-fieldset" disabled={!canEdit}>

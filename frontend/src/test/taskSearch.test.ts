@@ -56,6 +56,8 @@ const baseTask: Task = {
       content: "Shared with stakeholders",
       created_at: "2026-04-10T10:00:00.000Z",
       position: 1000,
+      user_id: null,
+      author_name: null,
     },
   ],
 };

@@ -146,6 +146,8 @@ describe("TaskCard", () => {
           content: "他の人のコメント",
           created_at: "2026-12-16T00:00:00Z",
           position: 1000,
+          user_id: null,
+          author_name: null,
         },
       ],
     };

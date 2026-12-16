@@ -89,6 +89,8 @@ export interface DbTaskComment {
   created_at: string;
   /** 表示順を表す浮動小数点値 */
   position: number;
+  /** 投稿者のユーザー ID。投稿者の記録がないか、削除されたユーザーの場合は `null` */
+  user_id: number | null;
 }
 
 /** DB の `subtasks` テーブルに対応するサブタスクレコード。 */
@@ -128,7 +130,10 @@ export interface DbChecklistItem {
 /** API レスポンスで使用するチェックリスト項目型。 */
 export interface ChecklistItem extends DbChecklistItem {}
 /** API レスポンスで使用するタスクコメント型。 */
-export interface TaskComment extends DbTaskComment {}
+export interface TaskComment extends DbTaskComment {
+  /** 投稿者のユーザー名。投稿者不明の場合は `null` */
+  author_name: string | null;
+}
 
 /** チェックリスト項目を含むサブタスク型。 */
 export interface Subtask extends DbSubtask {
@@ -140,6 +145,8 @@ export interface Subtask extends DbSubtask {
 export interface Task extends DbTask {
   /** 取得したユーザーの行の権限。`GET /api/tasks/:id` だけが返す */
   permission?: RowPermission;
+  /** 取得したユーザーが行の所有者かどうか。`GET /api/tasks/:id` だけが返す */
+  is_row_owner?: boolean;
   /** 配下のサブタスク */
   subtasks: Subtask[];
   /** タスク直下のチェックリスト項目 */
