@@ -364,7 +364,7 @@ export async function saveTaskSnapshot(
       `SELECT t.id, t.revision FROM tasks t
        JOIN columns c ON c.id = t.column_id
        JOIN rows r ON r.id = c.row_id
-       WHERE t.id = $1 AND r.id IN (${accessibleRowIds("$2", "edit")}) FOR UPDATE`,
+       WHERE t.id = $1 AND r.id IN (${accessibleRowIds("$2", "edit")}) FOR UPDATE OF t`,
       [id, userId],
     );
     const lockedTask = taskLockResult.rows[0];

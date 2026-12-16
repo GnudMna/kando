@@ -300,6 +300,46 @@ describe("サブタスク・スナップショット (実 DB)", () => {
     ).rejects.toBeInstanceOf(ConflictError);
   });
 
+  it("スナップショット保存はカラム・行をロックせず、移動と同じ順のロックとデッドロックしない", async () => {
+    const user = await newUser("lockorder");
+    const { row, columns, task } = await newBoard(user.id);
+    const payload = {
+      content: "x",
+      due_date: null,
+      completed: false,
+      revision: task.revision,
+      checklists: [],
+      subtasks: [],
+      comments: [],
+    };
+    const holder = await pool.connect();
+    let saving: Promise<unknown> | undefined;
+    try {
+      await holder.query("BEGIN");
+      await holder.query("SELECT id FROM rows WHERE id = $1 FOR UPDATE", [
+        row.id,
+      ]);
+      await holder.query("SELECT id FROM columns WHERE id = $1 FOR UPDATE", [
+        columns[0].id,
+      ]);
+      saving = saveTaskSnapshot(task.id, payload, null, user.id);
+      // 保存がカラムを待つ場合に、タスクロックを取った状態になるまで待つ
+      await Promise.race([
+        saving,
+        new Promise((resolve) => setTimeout(resolve, 500)),
+      ]);
+      await holder.query("SELECT id FROM tasks WHERE id = $1 FOR UPDATE", [
+        task.id,
+      ]);
+      await holder.query("COMMIT");
+    } finally {
+      await holder.query("ROLLBACK");
+      holder.release();
+    }
+
+    await expect(saving).resolves.toMatchObject({ content: "x" });
+  });
+
   it("チェックリストの親が両方 NULL の行は CHECK 制約で拒否される", async () => {
     await expect(
       pool.query(
