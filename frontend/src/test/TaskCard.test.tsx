@@ -116,8 +116,8 @@ describe("TaskCard", () => {
       }),
     );
 
-    // 各トグルの反映と、そのあとの revision 取り直しで合計 4 回
-    await waitFor(() => expect(onTaskPatched).toHaveBeenCalledTimes(4));
+    // 各トグルの反映 2 回と、最後の要求の取り直し 1 回 (古い要求の応答は捨てる)
+    await waitFor(() => expect(onTaskPatched).toHaveBeenCalledTimes(3));
     // クリック時点の task ではなく、直前の更新結果に対して順に適用する
     const result = onTaskPatched.mock.calls.reduce(
       (acc: Task, [, updater]) => (updater as (prev: Task) => Task)(acc),
@@ -126,7 +126,7 @@ describe("TaskCard", () => {
     expect(result.checklists.map((c) => c.completed)).toEqual([true, false]);
   });
 
-  it("チェックリストのトグル後にタスクを取り直して最新の revision を反映すること", async () => {
+  it("チェックリストのトグル後にタスクを取り直して子要素ごと反映すること", async () => {
     vi.mocked(api.updateChecklistItem).mockResolvedValue({
       id: 101,
       task_id: 1,
@@ -136,10 +136,20 @@ describe("TaskCard", () => {
       position: 1000,
     });
     // 個別 API がサーバー側で revision を進めた後の最新タスク
-    vi.mocked(api.fetchTask).mockResolvedValue({
+    const fetched: Task = {
       ...taskWithChecklists,
       revision: 5,
-    });
+      comments: [
+        {
+          id: 201,
+          task_id: 1,
+          content: "他の人のコメント",
+          created_at: "2026-12-16T00:00:00Z",
+          position: 1000,
+        },
+      ],
+    };
+    vi.mocked(api.fetchTask).mockResolvedValue(fetched);
 
     const onTaskPatched = vi.fn();
     renderTaskCard({ task: taskWithChecklists, onTaskPatched });
@@ -152,11 +162,12 @@ describe("TaskCard", () => {
     await waitFor(() => expect(onTaskPatched).toHaveBeenCalledTimes(2));
     expect(api.fetchTask).toHaveBeenCalledWith(taskWithChecklists.id);
     const refresh = onTaskPatched.mock.calls[1][1] as (prev: Task) => Task;
-    // revision だけを進め、直前までの子要素の更新は保持する
+    // 他の人の変更を含む詳細に置き換える
     const current = { ...taskWithChecklists, revision: 3 };
-    expect(refresh(current)).toEqual({ ...current, revision: 5 });
-    // 応答が前後しても revision は古い値へ戻らない
-    expect(refresh({ ...current, revision: 7 }).revision).toBe(7);
+    expect(refresh(current)).toEqual(fetched);
+    // 応答が前後しても古い内容へ戻らない
+    const newer = { ...current, revision: 7 };
+    expect(refresh(newer)).toBe(newer);
   });
 
   it("revision の取り直しに失敗してもトグル結果は残りエラーを出さないこと", async () => {
@@ -220,6 +231,34 @@ describe("TaskCard", () => {
       completed: true,
       revision: 2,
     });
+  });
+
+  it("完了トグルの応答の revision が飛んでいたら詳細を取り直すこと", async () => {
+    vi.mocked(api.updateTask).mockResolvedValue({
+      ...baseTask,
+      completed: true,
+      revision: baseTask.revision + 2,
+    });
+    const fetched: Task = {
+      ...taskWithChecklists,
+      completed: true,
+      checklists: [],
+      revision: baseTask.revision + 2,
+    };
+    vi.mocked(api.fetchTask).mockResolvedValue(fetched);
+
+    const onTaskPatched = vi.fn();
+    renderTaskCard({ task: taskWithChecklists, onTaskPatched });
+    fireEvent.click(
+      screen.getByRole("button", {
+        name: "タスク「テストタスク」を完了にする",
+      }),
+    );
+
+    await waitFor(() => expect(onTaskPatched).toHaveBeenCalledTimes(2));
+    expect(api.fetchTask).toHaveBeenCalledWith(taskWithChecklists.id);
+    const reload = onTaskPatched.mock.calls[1][1] as (prev: Task) => Task;
+    expect(reload(taskWithChecklists)).toEqual(fetched);
   });
 
   it("API エラー時に onTaskPatched が呼ばれないこと", async () => {

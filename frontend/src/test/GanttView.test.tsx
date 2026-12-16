@@ -161,7 +161,12 @@ describe("GanttView", () => {
   });
 
   it("タスクのバーをドラッグすると期間を保ったまま日付をずらして保存する", async () => {
-    vi.mocked(tasksApi.updateTask).mockResolvedValue({ ...task, revision: 5 });
+    vi.mocked(tasksApi.updateTask).mockResolvedValue({
+      ...task,
+      start_date: "2026-12-03",
+      due_date: "2026-12-12",
+      revision: task.revision + 1,
+    });
     const { container } = renderGantt(rowsWith(task));
 
     dragBy(container.querySelector(".gantt-bar-task")!, 2);
@@ -176,7 +181,7 @@ describe("GanttView", () => {
       expect(applyPatches(task)).toMatchObject({
         start_date: "2026-12-03",
         due_date: "2026-12-12",
-        revision: 5,
+        revision: task.revision + 1,
       }),
     );
     expect(onTaskClick).not.toHaveBeenCalled();
@@ -208,7 +213,7 @@ describe("GanttView", () => {
     expect(tasksApi.updateTask).not.toHaveBeenCalled();
   });
 
-  it("サブタスクのバーをドラッグすると保存し、親タスクの revision を取り直す", async () => {
+  it("サブタスクのバーをドラッグすると保存し、親タスクを取り直す", async () => {
     vi.mocked(subtasksApi.updateSubtask).mockResolvedValue({
       id: 51,
       task_id: task.id,
@@ -218,7 +223,20 @@ describe("GanttView", () => {
       completed: false,
       position: 1000,
     });
-    vi.mocked(tasksApi.fetchTask).mockResolvedValue({ ...task, revision: 9 });
+    vi.mocked(tasksApi.fetchTask).mockResolvedValue({
+      ...task,
+      revision: 9,
+      subtask_schedule: task.subtask_schedule?.map((s) =>
+        s.id === 51
+          ? { ...s, start_date: "2026-11-30", due_date: "2026-12-03" }
+          : s,
+      ),
+      subtasks: task.subtasks.map((s) =>
+        s.id === 51
+          ? { ...s, start_date: "2026-11-30", due_date: "2026-12-03" }
+          : s,
+      ),
+    });
     const { container } = renderGantt(rowsWith(task));
 
     dragBy(container.querySelector(".gantt-bar-subtask.gantt-bar-range")!, -1);
