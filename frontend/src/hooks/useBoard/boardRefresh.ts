@@ -35,6 +35,7 @@ function rowHeaderOf(summary: RowSummary): Omit<Row, "columns"> {
     user_id: summary.user_id,
     owner_username: summary.owner_username,
     member_count: summary.member_count,
+    permission: summary.permission,
   };
 }
 
@@ -50,7 +51,8 @@ function sameRowHeader(row: Row, summary: RowSummary): boolean {
     row.position === summary.position &&
     row.user_id === summary.user_id &&
     row.owner_username === summary.owner_username &&
-    row.member_count === summary.member_count
+    row.member_count === summary.member_count &&
+    row.permission === summary.permission
   );
 }
 

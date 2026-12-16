@@ -123,6 +123,8 @@ describe("DELETE API response consistency", () => {
       rowCount: found ? 1 : 0,
       rows: [],
     });
+    // 削除できなかったときは、403 にするかを決める権限の確認が続く
+    if (!found) mockedPool.query.mockResolvedValueOnce({ rows: [] });
   }
 
   for (const testCase of cases) {

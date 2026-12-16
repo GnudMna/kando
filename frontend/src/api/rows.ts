@@ -1,4 +1,4 @@
-import type { Row, RowMembers } from "@kando/types";
+import type { Row, RowMembers, RowPermission } from "@kando/types";
 import { API_URL, apiClient } from "./client.js";
 
 /**
@@ -81,3 +81,20 @@ export const removeRowMember = (id: number, userId: number): Promise<void> =>
       method: "DELETE",
     })
     .then(() => undefined);
+
+/**
+ * 共有メンバーの権限を変える (所有者のみ)。
+ * @param id - 行 ID
+ * @param userId - 対象のメンバーのユーザー ID
+ * @param permission - 新しい権限
+ * @returns 変更後の所有者とメンバー
+ */
+export const updateRowMember = (
+  id: number,
+  userId: number,
+  permission: RowPermission,
+): Promise<RowMembers> =>
+  apiClient.request<RowMembers>(
+    `${API_URL}/rows/${id}/members/${userId}`,
+    apiClient.json("PUT", { permission }),
+  );

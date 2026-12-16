@@ -21,6 +21,7 @@ const makeRow = (id: number): Row => ({
   user_id: 1,
   owner_username: "alice",
   member_count: 0,
+  permission: "edit",
   columns: [],
 });
 
@@ -36,6 +37,7 @@ const rowWithTask = (task: Task): Row => ({
   user_id: 1,
   owner_username: "alice",
   member_count: 0,
+  permission: "edit",
   columns: [
     { id: 10, row_id: 1, title: "カラム", position: 1000, tasks: [task] },
   ],
@@ -54,6 +56,7 @@ const summary = (id: number, title = `行${id}`): RowSummary => ({
   user_id: 1,
   owner_username: "alice",
   member_count: 0,
+  permission: "edit",
   column_count: 1,
   task_count: 2,
 });
@@ -90,6 +93,7 @@ describe("applyRowSummaries", () => {
       user_id: 2,
       owner_username: "bob",
       member_count: 3,
+      permission: "edit",
     });
     expect(next.rows[0].columns).toEqual(loadedRow(1).columns);
   });

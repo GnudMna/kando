@@ -1,5 +1,5 @@
 import type { DbRow, Row, RowSummary } from "../types.js";
-import { ROW_SHARING_COLUMNS, type Queryable } from "./rowsRepository.js";
+import { rowSharingColumns, type Queryable } from "./rowsRepository.js";
 
 /** ボード取得の詳細度。`summary` は子要素を件数のみ返し、表示時に遅延読み込みする。 */
 export type BoardDetailLevel = "summary" | "full";
@@ -133,7 +133,7 @@ SELECT
   r.id,
   r.title,
   r.position,
-  ${ROW_SHARING_COLUMNS},
+  ${rowSharingColumns("$3")},
   COALESCE(ac.columns, '[]'::json) AS columns
 FROM rows r
 LEFT JOIN agg_cols ac ON ac.row_id = r.id
@@ -239,7 +239,7 @@ SELECT
   r.id,
   r.title,
   r.position,
-  ${ROW_SHARING_COLUMNS},
+  ${rowSharingColumns("$2")},
   COALESCE(ac.columns, '[]'::json) AS columns
 FROM rows r
 LEFT JOIN agg_cols ac ON ac.row_id = r.id
@@ -327,6 +327,7 @@ export async function fetchRowsForTaskIds(
  * 行 ID 群に対するボード階層を DB から取得する。
  * @param client - クエリ実行クライアント
  * @param rowIds - 取得対象の行 ID 配列
+ * @param userId - 見る人のユーザー ID (行の `permission` に使う)
  * @param detail - 詳細度
  * @param taskIdsFilter - タスク ID で絞り込む場合の配列(検索時)
  * @returns ネスト済み行配列
@@ -334,19 +335,24 @@ export async function fetchRowsForTaskIds(
 export async function fetchBoardHierarchy(
   client: Queryable,
   rowIds: number[],
+  userId: number,
   detail: BoardDetailLevel,
   taskIdsFilter: number[] | null = null,
 ): Promise<Row[]> {
   if (rowIds.length === 0) return [];
 
   if (detail === "summary") {
-    const result = await client.query<Row>(SUMMARY_HIERARCHY_SQL, [rowIds]);
+    const result = await client.query<Row>(SUMMARY_HIERARCHY_SQL, [
+      rowIds,
+      userId,
+    ]);
     return result.rows;
   }
 
   const result = await client.query<Row>(FULL_HIERARCHY_SQL, [
     rowIds,
     taskIdsFilter,
+    userId,
   ]);
   return result.rows;
 }
@@ -426,7 +432,7 @@ export async function fetchUserRowSummaries(
   userId: number,
 ): Promise<RowSummary[]> {
   const result = await client.query<RowSummary>(
-    `SELECT r.id, r.title, r.position, ${ROW_SHARING_COLUMNS},
+    `SELECT r.id, r.title, r.position, ${rowSharingColumns("$1")},
             COUNT(DISTINCT c.id)::int AS column_count,
             COUNT(t.id)::int AS task_count
      FROM rows r

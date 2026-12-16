@@ -125,7 +125,7 @@ describe("board router", () => {
     expect(cteSql).toContain("WITH");
     expect(cteSql).toContain("agg_cols");
     expect(cteSql).toContain("ANY($1::int[])");
-    expect(cteParams).toEqual([[2]]);
+    expect(cteParams).toEqual([[2], 99]);
   });
 
   it("GET /api/board?row_ids は指定した行だけをユーザーで絞って取得する", async () => {
@@ -152,7 +152,7 @@ describe("board router", () => {
     expect(rowsSql).toContain("AND id = ANY($2::int[])");
     expect(rowsParams).toEqual([99, [5, 3]]);
     const [, cteParams] = mockedPool.query.mock.calls[1] as [string, unknown[]];
-    expect(cteParams).toEqual([[3, 5]]);
+    expect(cteParams).toEqual([[3, 5], 99]);
   });
 
   it("GET /api/board は不正な row_ids を 400 で拒否する", async () => {

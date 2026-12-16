@@ -45,6 +45,7 @@ const sampleMemos: Memo[] = [
     content: "内容A",
     revision: 1,
     shared: false,
+    shared_permission: "edit",
     owner_username: "alice",
     created_at: "2026-01-01T00:00:00.000Z",
     updated_at: "2026-01-01T00:00:00.000Z",
@@ -57,6 +58,7 @@ const sampleMemos: Memo[] = [
     content: "内容B",
     revision: 1,
     shared: false,
+    shared_permission: "edit",
     owner_username: "alice",
     created_at: "2026-01-02T00:00:00.000Z",
     updated_at: "2026-01-02T00:00:00.000Z",
@@ -135,6 +137,7 @@ describe("MemoPanel", () => {
       content: "",
       revision: 1,
       shared: false,
+      shared_permission: "edit",
       owner_username: "alice",
       created_at: "2026-01-03T00:00:00.000Z",
       updated_at: "2026-01-03T00:00:00.000Z",
@@ -644,6 +647,7 @@ describe("MemoPanel", () => {
       user_id: 2,
       title: "bobのメモ",
       shared: true,
+      shared_permission: "edit",
       owner_username: "bob",
     };
 
@@ -664,6 +668,7 @@ describe("MemoPanel", () => {
       vi.mocked(setMemoShared).mockResolvedValue({
         ...sampleMemos[0],
         shared: true,
+        shared_permission: "edit",
       });
       renderAsAlice();
 
@@ -671,7 +676,9 @@ describe("MemoPanel", () => {
       expect(toggle).not.toBeChecked();
       fireEvent.click(toggle);
 
-      await waitFor(() => expect(setMemoShared).toHaveBeenCalledWith(1, true));
+      await waitFor(() =>
+        expect(setMemoShared).toHaveBeenCalledWith(1, true, undefined),
+      );
       await waitFor(() =>
         expect(
           screen.getByRole("checkbox", { name: /共有する/ }),
@@ -700,6 +707,68 @@ describe("MemoPanel", () => {
       await waitFor(() =>
         expect(screen.getByLabelText("メモ内容")).not.toBeDisabled(),
       );
+    });
+
+    /** 指定した権限の共有メモだけを一覧に持つ状態にする。 */
+    const shareBobMemo = (shared_permission: "view" | "manage") => {
+      const memo: Memo = { ...bobMemo, shared_permission };
+      vi.mocked(fetchMemos).mockResolvedValue(
+        [memo].map(({ content: _content, ...summary }) => summary),
+      );
+      vi.mocked(fetchMemo).mockResolvedValue(memo);
+    };
+
+    it("閲覧のみのメモは本文を編集できない", async () => {
+      shareBobMemo("view");
+      renderAsAlice();
+
+      await waitFor(() =>
+        expect(screen.getByLabelText("メモ内容")).not.toBeDisabled(),
+      );
+      expect(screen.getByLabelText("メモ内容")).toHaveAttribute("readonly");
+      expect(screen.getByLabelText("メモタイトル")).toHaveAttribute("readonly");
+    });
+
+    it("管理権限があれば削除でき、共有を解除すると一覧から外れる", async () => {
+      shareBobMemo("manage");
+      vi.mocked(setMemoShared).mockResolvedValue({
+        ...bobMemo,
+        shared: false,
+        shared_permission: "manage",
+      });
+      renderAsAlice();
+
+      const toggle = await screen.findByRole("checkbox", { name: /共有する/ });
+      expect(
+        screen.getByRole("button", { name: "「bobのメモ」を削除" }),
+      ).toBeInTheDocument();
+      fireEvent.click(toggle);
+
+      await waitFor(() => expect(screen.queryByText("bobのメモ")).toBeNull());
+    });
+
+    it("作成者は共有相手の権限を変えられる", async () => {
+      vi.mocked(fetchMemos).mockResolvedValue(
+        [{ ...sampleMemos[0], shared: true }].map(
+          ({ content: _content, ...summary }) => summary,
+        ),
+      );
+      vi.mocked(setMemoShared).mockResolvedValue({
+        ...sampleMemos[0],
+        shared: true,
+        shared_permission: "manage",
+      });
+      renderAsAlice();
+
+      const select = await screen.findByRole("combobox", {
+        name: "共有相手の権限",
+      });
+      fireEvent.change(select, { target: { value: "manage" } });
+
+      await waitFor(() =>
+        expect(setMemoShared).toHaveBeenCalledWith(1, true, "manage"),
+      );
+      await waitFor(() => expect(select).toHaveValue("manage"));
     });
   });
 });

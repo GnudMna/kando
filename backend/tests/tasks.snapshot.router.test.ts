@@ -309,6 +309,7 @@ describe("tasks snapshot router", () => {
       ) {
         return { rows: [] };
       }
+      if (statement.startsWith("SELECT ra.permission")) return { rows: [] };
       throw new Error(`Unexpected SQL: ${statement}`);
     });
 

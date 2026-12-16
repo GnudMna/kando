@@ -1,6 +1,15 @@
+import {
+  createTaskComment,
+  deleteTaskComment,
+} from "../../src/services/taskCommentsService.js";
 import { afterAll, describe, expect, it } from "vitest";
 import { pool } from "../../src/db.js";
-import { ConflictError, HttpError, NotFoundError } from "../../src/errors.js";
+import {
+  ConflictError,
+  HttpError,
+  NotFoundError,
+  ForbiddenError,
+} from "../../src/errors.js";
 import { isUniqueViolation } from "../../src/repositories/usersRepository.js";
 import { getBoard, getRowSummaries } from "../../src/services/boardService.js";
 import {
@@ -9,12 +18,15 @@ import {
   linkTaskToMemo,
   setMemoShared,
   updateMemo,
+  deleteMemo,
+  unlinkTaskFromMemo,
 } from "../../src/services/memosService.js";
 import {
   addRowMember,
   createRowWithDefaultColumns,
   deleteRow,
   removeRowMember,
+  setRowMemberPermission,
 } from "../../src/services/rowsService.js";
 import {
   createSubtask,
@@ -27,6 +39,7 @@ import {
   moveTask,
   saveTaskSnapshot,
   updateTask,
+  copyTask,
 } from "../../src/services/tasksService.js";
 import { createUser } from "../../src/services/usersService.js";
 
@@ -323,6 +336,7 @@ describe("ボード検索・共有 (実 DB)", () => {
     expect((await getBoard(member.id, BOARD_QUERY)).rows).toHaveLength(0);
 
     await addRowMember(row.id, member.username, owner.id);
+    await setRowMemberPermission(row.id, member.id, "edit", owner.id);
     expect(
       (await getBoard(member.id, BOARD_QUERY)).rows.map((r) => r.id),
     ).toEqual([row.id]);
@@ -368,5 +382,89 @@ describe("メモ (実 DB)", () => {
     );
     await setMemoShared(memo.id, owner.id, true);
     expect((await getMemo(memo.id, member.id)).id).toBe(memo.id);
+  });
+
+  it("共有先のユーザーができる操作はメモの権限で決まる", async () => {
+    const owner = await newUser("permowner");
+    const member = await newUser("permmember");
+    const { row, task } = await newBoard(owner.id);
+    const memo = await createMemo(owner.id, "t", "c");
+    await linkTaskToMemo(memo.id, task.id, owner.id);
+    await addRowMember(row.id, member.username, owner.id);
+    // 関連タスクの変更にはタスクの行の編集権限も要る
+    await setRowMemberPermission(row.id, member.id, "edit", owner.id);
+    const update = (revision: number) =>
+      updateMemo(memo.id, member.id, "x", undefined, revision);
+
+    const shared = await setMemoShared(memo.id, owner.id, true);
+    expect(shared.shared_permission).toBe("view");
+    await expect(update(1)).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(deleteMemo(memo.id, member.id)).rejects.toBeInstanceOf(
+      ForbiddenError,
+    );
+
+    await setMemoShared(memo.id, owner.id, true, "edit");
+    expect((await update(1)).revision).toBe(2);
+    await expect(
+      setMemoShared(memo.id, member.id, false),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+    await expect(
+      unlinkTaskFromMemo(memo.id, task.id, member.id),
+    ).rejects.toBeInstanceOf(ForbiddenError);
+
+    await setMemoShared(memo.id, owner.id, true, "manage");
+    // 根拠のタスクを外すと以後は見えないが、操作は成功する
+    const unlinked = await unlinkTaskFromMemo(memo.id, task.id, member.id);
+    expect(unlinked.tasks).toEqual([]);
+    await expect(getMemo(memo.id, member.id)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+    await linkTaskToMemo(memo.id, task.id, owner.id);
+    expect((await setMemoShared(memo.id, member.id, false)).shared).toBe(false);
+    await setMemoShared(memo.id, owner.id, true);
+    await deleteMemo(memo.id, member.id);
+    await expect(getMemo(memo.id, owner.id)).rejects.toBeInstanceOf(
+      NotFoundError,
+    );
+  });
+
+  it("行の共有メンバーができる操作は権限で決まる", async () => {
+    const owner = await newUser("rowowner");
+    const member = await newUser("rowmember");
+    const { row, task } = await newBoard(owner.id);
+    const added = await addRowMember(row.id, member.username, owner.id);
+    expect(added.members[0].permission).toBe("view");
+
+    const forbidden = async (operation: Promise<unknown>) =>
+      expect(operation).rejects.toBeInstanceOf(ForbiddenError);
+    const edit = () => updateTask(task.id, { content: "x" }, member.id);
+    const comment = () => createTaskComment(task.id, "c", member.id);
+
+    expect((await getTask(task.id, member.id)).id).toBe(task.id);
+    await forbidden(edit());
+    await forbidden(comment());
+    await forbidden(deleteTask(task.id, member.id));
+    await forbidden(copyTask(task.id, member.id));
+    await forbidden(
+      createSubtask(
+        task.id,
+        "s",
+        { start_date: null, due_date: null },
+        false,
+        member.id,
+      ),
+    );
+
+    await setRowMemberPermission(row.id, member.id, "comment", owner.id);
+    const posted = await comment();
+    await forbidden(deleteTaskComment(posted.id, member.id));
+    await forbidden(edit());
+
+    await setRowMemberPermission(row.id, member.id, "edit", owner.id);
+    expect((await edit()).content).toBe("x");
+    await deleteTaskComment(posted.id, member.id);
+    await forbidden(
+      setRowMemberPermission(row.id, member.id, "edit", member.id),
+    );
   });
 });

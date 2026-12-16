@@ -70,6 +70,7 @@ const summaryOf = (row: Row): RowSummary => ({
   user_id: 1,
   owner_username: "alice",
   member_count: 0,
+  permission: "edit",
   column_count: row.columns.length,
   task_count: row.columns.reduce((sum, c) => sum + c.tasks.length, 0),
 });
@@ -108,6 +109,7 @@ describe("useBoard", () => {
         user_id: 1,
         owner_username: "alice",
         member_count: 0,
+        permission: "edit",
         column_count: 2,
         task_count: 5,
       },
@@ -124,6 +126,7 @@ describe("useBoard", () => {
       user_id: 1,
       owner_username: "alice",
       member_count: 0,
+      permission: "edit",
       columns: [],
     });
     expect([...result.current.unloadedRowIds]).toEqual([3]);
@@ -140,6 +143,7 @@ describe("useBoard", () => {
         user_id: 1,
         owner_username: "alice",
         member_count: 0,
+        permission: "edit",
         column_count: 0,
         task_count: 0,
       },
@@ -150,6 +154,7 @@ describe("useBoard", () => {
         user_id: 1,
         owner_username: "alice",
         member_count: 0,
+        permission: "edit",
         column_count: 0,
         task_count: 0,
       },
@@ -162,6 +167,7 @@ describe("useBoard", () => {
       user_id: 1,
       owner_username: "alice",
       member_count: 0,
+      permission: "edit",
       columns: [],
     };
 
@@ -192,6 +198,7 @@ describe("useBoard", () => {
         user_id: 1,
         owner_username: "alice",
         member_count: 0,
+        permission: "edit",
         column_count: 0,
         task_count: 0,
       },
@@ -216,6 +223,7 @@ describe("useBoard", () => {
         user_id: 1,
         owner_username: "alice",
         member_count: 0,
+        permission: "edit",
         columns: [],
       },
     ]);
@@ -252,6 +260,7 @@ describe("useBoard", () => {
         user_id: 1,
         owner_username: "alice",
         member_count: 0,
+        permission: "edit",
         column_count: 0,
         task_count: 0,
       },
@@ -264,6 +273,7 @@ describe("useBoard", () => {
       user_id: 1,
       owner_username: "alice",
       member_count: 0,
+      permission: "edit",
       columns: [],
     };
     vi.mocked(createRowWithDefaultColumns).mockResolvedValue(newRow);
@@ -311,6 +321,7 @@ describe("useBoard", () => {
       user_id: 1,
       owner_username: "alice",
       member_count: 0,
+      permission: "edit",
       columns: [
         { id: 31, row_id: 99, title: "未着手", position: 1000, tasks: [] },
         { id: 32, row_id: 99, title: "進行中", position: 2000, tasks: [] },
@@ -356,6 +367,7 @@ describe("useBoard", () => {
       user_id: 1,
       owner_username: "alice",
       member_count: 0,
+      permission: "edit",
       columns: [],
     });
     const { result } = await renderBoardHook();
@@ -569,6 +581,7 @@ describe("useBoard", () => {
         user_id: 1,
         owner_username: "alice",
         member_count: 0,
+        permission: "edit",
         columns: [
           {
             id: 10,
@@ -632,6 +645,7 @@ describe("useBoard", () => {
         user_id: 1,
         owner_username: "alice",
         member_count: 0,
+        permission: "edit",
         columns: [
           {
             id: 10,

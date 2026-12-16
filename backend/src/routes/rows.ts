@@ -6,6 +6,7 @@ import {
   deleteRow,
   getRowMembers,
   removeRowMember,
+  setRowMemberPermission,
   updateRowTitle,
 } from "../services/rowsService.js";
 import { parseId, validateBody } from "../middleware/validate.js";
@@ -13,7 +14,9 @@ import { asyncHandler } from "../middleware/asyncHandler.js";
 import {
   addRowMemberBodySchema,
   createRowBodySchema,
+  updateRowMemberBodySchema,
   updateRowTitleBodySchema,
+  type UpdateRowMemberBody,
 } from "@kando/types/validation";
 import { addChangeRecipients } from "../middleware/publishChanges.js";
 
@@ -124,6 +127,27 @@ router.post(
     }
     const { username } = req.body as { username: string };
     res.json(await addRowMember(id, username, req.userId!));
+  }),
+);
+
+router.put(
+  "/:id/members/:userId",
+  validateBody(updateRowMemberBodySchema),
+  /**
+   * PUT /api/rows/:id/members/:userId
+   * 共有メンバーの権限を変える。所有者だけが変えられる。
+   */
+  asyncHandler(async (req, res) => {
+    const id = parseId(req.params.id);
+    const memberId = parseId(req.params.userId);
+    if (!id || !memberId) {
+      res.status(400).json({ error: "Invalid ID" });
+      return;
+    }
+    const { permission } = req.body as UpdateRowMemberBody;
+    res.json(
+      await setRowMemberPermission(id, memberId, permission, req.userId!),
+    );
   }),
 );
 

@@ -1,7 +1,7 @@
-import type { Memo, MemoSummary } from "@kando/types";
+import type { Memo, MemoPermission, MemoSummary } from "@kando/types";
 import { API_URL, apiClient } from "./client.js";
 
-export type { Memo, MemoSummary } from "@kando/types";
+export type { Memo, MemoPermission, MemoSummary } from "@kando/types";
 
 /**
  * メモ一覧を取得する(本文は含まない)。
@@ -78,13 +78,18 @@ export const unlinkMemoTask = (memoId: number, taskId: number): Promise<Memo> =>
   });
 
 /**
- * メモの共有設定を変える (作成者のみ)。`revision` は進まない。
+ * メモの共有設定を変える (作成者と管理権限を持つユーザー)。`revision` は進まない。
  * @param id - メモ ID
  * @param shared - 共有するか
+ * @param permission - 共有相手の権限。未指定時は変更しない
  * @returns 更新後のメモ
  */
-export const setMemoShared = (id: number, shared: boolean): Promise<Memo> =>
+export const setMemoShared = (
+  id: number,
+  shared: boolean,
+  permission?: MemoPermission,
+): Promise<Memo> =>
   apiClient.request<Memo>(
     `${API_URL}/memos/${id}/shared`,
-    apiClient.json("PUT", { shared }),
+    apiClient.json("PUT", { shared, shared_permission: permission }),
   );

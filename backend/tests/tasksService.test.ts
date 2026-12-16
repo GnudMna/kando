@@ -257,7 +257,9 @@ describe("tasksService", () => {
     });
 
     it("対象タスクが無い場合 NotFoundError を投げる", async () => {
-      mockedPool.query.mockResolvedValueOnce({ rows: [] });
+      mockedPool.query
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [] });
 
       await expect(
         service.updateTask(1, { content: "更新" }, 99),
@@ -287,6 +289,7 @@ describe("tasksService", () => {
 
     it("revision 指定でもタスクが無ければ NotFoundError を投げる", async () => {
       mockedPool.query
+        .mockResolvedValueOnce({ rows: [] })
         .mockResolvedValueOnce({ rows: [] })
         .mockResolvedValueOnce({ rows: [] });
 
@@ -510,7 +513,9 @@ describe("tasksService", () => {
     });
 
     it("対象が無い場合は false を返す", async () => {
-      mockedPool.query.mockResolvedValueOnce({ rowCount: 0 });
+      mockedPool.query
+        .mockResolvedValueOnce({ rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [] });
 
       await expect(service.deleteTask(1, 99)).resolves.toBe(false);
     });
@@ -644,6 +649,7 @@ describe("tasksService", () => {
         if (statement.includes("FOR UPDATE") && statement.includes("tasks t")) {
           return { rows: [] };
         }
+        if (statement.startsWith("SELECT ra.permission")) return { rows: [] };
         throw new Error(`Unexpected SQL: ${statement}`);
       });
 
@@ -819,6 +825,7 @@ describe("tasksService", () => {
         if (statement.includes("SELECT t.column_id")) {
           return { rows: [] };
         }
+        if (statement.startsWith("SELECT ra.permission")) return { rows: [] };
         throw new Error(`Unexpected SQL: ${statement}`);
       });
 

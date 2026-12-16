@@ -48,6 +48,7 @@ exports[`generateOpenApiDocument > スキーマ名一覧がスナップショッ
   "UpdateColumnTitleBody",
   "UpdateMemoBody",
   "UpdateMemoSharedBody",
+  "UpdateRowMemberBody",
   "UpdateRowTitleBody",
   "UpdateSubtaskBody",
   "UpdateTaskBody",

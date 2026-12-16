@@ -82,6 +82,7 @@ describe("memos API のボディ上限", () => {
       content: LARGE_CONTENT,
       revision: 1,
       shared: false,
+      shared_permission: "view",
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",
     };

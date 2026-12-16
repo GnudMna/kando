@@ -1,3 +1,4 @@
+import { useCanEditRow } from "../context/rowPermissionContext";
 import { useState, memo, useCallback } from "react";
 import {
   Trash2,
@@ -70,6 +71,7 @@ export const TaskCard = memo(function TaskCard({
   onEditTask,
 }: Props) {
   const { reportError } = useOperationError();
+  const canEdit = useCanEditRow();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const handleTaskLoaded = useCallback(
     (loaded: Task) => {
@@ -222,6 +224,7 @@ export const TaskCard = memo(function TaskCard({
           <button
             type="button"
             className="task-complete-btn"
+            disabled={!canEdit}
             onClick={() => void toggleCompleted()}
             aria-label={
               task.completed
@@ -285,6 +288,7 @@ export const TaskCard = memo(function TaskCard({
                 <button
                   type="button"
                   className="checklist-toggle"
+                  disabled={!canEdit}
                   onClick={() => void toggleChecklist(c, "task")}
                   aria-label={`チェックリスト「${c.content}」を${c.completed ? "未完了" : "完了"}にする`}
                 >
@@ -324,6 +328,7 @@ export const TaskCard = memo(function TaskCard({
                     <button
                       type="button"
                       className="checklist-toggle"
+                      disabled={!canEdit}
                       onClick={() => void toggleSubtaskCompleted(subtask)}
                       aria-label={`サブタスク「${subtask.content}」を${subtask.completed ? "未完了" : "完了"}にする`}
                     >
@@ -358,6 +363,7 @@ export const TaskCard = memo(function TaskCard({
                         <button
                           type="button"
                           className="checklist-toggle"
+                          disabled={!canEdit}
                           onClick={() =>
                             void toggleChecklist(c, "subtask", subtask.id)
                           }
@@ -393,31 +399,33 @@ export const TaskCard = memo(function TaskCard({
           </div>
         )}
 
-        <div className="task-actions">
-          <button
-            type="button"
-            className="action-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              onCopyTask(columnId, task.id);
-            }}
-            aria-label={`タスク「${task.content}」をコピー`}
-            title="コピー"
-          >
-            <Copy size={14} />
-          </button>
-          <button
-            type="button"
-            className="action-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              setConfirmDelete(true);
-            }}
-            aria-label={`タスク「${task.content}」を削除`}
-          >
-            <Trash2 size={14} />
-          </button>
-        </div>
+        {canEdit && (
+          <div className="task-actions">
+            <button
+              type="button"
+              className="action-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                onCopyTask(columnId, task.id);
+              }}
+              aria-label={`タスク「${task.content}」をコピー`}
+              title="コピー"
+            >
+              <Copy size={14} />
+            </button>
+            <button
+              type="button"
+              className="action-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                setConfirmDelete(true);
+              }}
+              aria-label={`タスク「${task.content}」を削除`}
+            >
+              <Trash2 size={14} />
+            </button>
+          </div>
+        )}
       </div>
 
       {confirmDelete && (

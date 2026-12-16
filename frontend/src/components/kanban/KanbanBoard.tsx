@@ -200,6 +200,12 @@ export function KanbanBoard() {
             onTaskUpdated={updateTask}
             onCreate={editingTask.isNew ? handleCreateTask : undefined}
             dueSoonDays={dueSoonDays}
+            permission={
+              // 中身を未取得の行のタスクはボード上に無いため、取得結果の権限を使う
+              activeRows.find((row) =>
+                row.columns.some((column) => column.id === editingTask.colId),
+              )?.permission ?? editingTask.task.permission
+            }
           />
         </Suspense>
       )}

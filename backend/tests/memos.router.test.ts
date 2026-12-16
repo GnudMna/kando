@@ -32,6 +32,7 @@ const sampleMemo = {
   content: "内容A",
   revision: 1,
   shared: false,
+  shared_permission: "view",
   owner_username: "alice",
   created_at: "2026-01-01T00:00:00.000Z",
   updated_at: "2026-01-01T00:00:00.000Z",
@@ -52,6 +53,14 @@ function createApp() {
   app.use("/api/memos", memosRouter);
   app.use(errorHandler);
   return app;
+}
+
+/** 権限の条件が付かない、閲覧できるかの確認クエリかを判定する */
+function isViewCheck(sql: string): boolean {
+  return (
+    sql.startsWith("SELECT m.id FROM memos m") &&
+    !sql.includes("m.shared_permission")
+  );
 }
 
 describe("memos router", () => {
@@ -116,6 +125,7 @@ describe("memos router", () => {
           content: "本文",
           revision: 1,
           shared: false,
+          shared_permission: "view",
           created_at: "2026-01-02T00:00:00.000Z",
           updated_at: "2026-01-02T00:00:00.000Z",
         },
@@ -130,6 +140,7 @@ describe("memos router", () => {
           content: "本文",
           revision: 1,
           shared: false,
+          shared_permission: "view",
           owner_username: "alice",
           created_at: "2026-01-02T00:00:00.000Z",
           updated_at: "2026-01-02T00:00:00.000Z",
@@ -239,7 +250,10 @@ describe("memos router", () => {
 
     expect(res.status).toBe(204);
     const [sql, params] = mockedPool.query.mock.calls[0] as [string, unknown[]];
-    expect(sql).toContain("DELETE FROM memos WHERE id = $1 AND user_id = $2");
+    expect(sql).toContain(
+      "DELETE FROM memos m WHERE m.id = $1 AND (m.user_id = $2",
+    );
+    expect(sql).toContain("m.shared AND m.shared_permission = 'manage'");
     expect(params).toEqual([1, 99]);
   });
 
@@ -252,9 +266,9 @@ describe("memos router", () => {
     expect(res.body).toEqual({ error: "Memo not found" });
   });
 
-  it("DELETE /api/memos/:id は共有されたメモの作成者でなければ 403 を返す", async () => {
+  it("DELETE /api/memos/:id は共有されたメモで管理権限がなければ 403 を返す", async () => {
     mockedPool.query.mockImplementation(async (sql: string) => {
-      if (sql.includes("SELECT m.id FROM memos m")) {
+      if (isViewCheck(sql)) {
         return { rowCount: 1, rows: [{ id: 1 }] };
       }
       return { rowCount: 0, rows: [] };
@@ -264,44 +278,71 @@ describe("memos router", () => {
 
     expect(res.status).toBe(403);
     expect(res.body).toEqual({
-      error: "この操作はメモの作成者だけが行えます",
+      error: "この操作はメモの作成者と、管理権限を持つユーザーだけが行えます",
     });
   });
 
-  it("PUT /api/memos/:id/shared は作成者なら共有設定を変える", async () => {
-    const sharedMemo = { ...sampleMemo, shared: true };
+  it("PUT /api/memos/:id/shared は共有設定と権限を変える", async () => {
     const client = setupTransactionClient(mockedPool.connect, (sql) => {
-      if (sql.includes("UPDATE memos SET shared")) {
-        return { rowCount: 1, rows: [] };
-      }
-      return { rows: [sharedMemo] };
+      if (sql.includes("UPDATE memos")) return { rowCount: 1, rows: [] };
+      return { rowCount: 1, rows: [sampleMemo] };
     });
 
     const res = await request(createApp())
       .put("/api/memos/1/shared")
-      .send({ shared: true });
+      .send({ shared: true, shared_permission: "edit" });
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual(sharedMemo);
-    const [sql, params] = issuedStatements(client)[0];
-    expect(sql).toContain("WHERE id = $2 AND user_id = $3");
+    expect(res.body).toEqual({
+      ...sampleMemo,
+      shared: true,
+      shared_permission: "edit",
+    });
+    const statements = issuedStatements(client);
+    // 権限の確認はメモの行をロックする
+    expect(statements[0][0]).toContain("FOR UPDATE");
+    const [sql, params] = statements[2];
+    expect(sql).toContain(
+      "shared_permission = COALESCE($2, shared_permission)",
+    );
     // 共有設定は本文の編集と競合させないため revision を進めない
     expect(sql).not.toContain("revision");
-    expect(params).toEqual([true, 1, 99]);
+    expect(params).toEqual([true, "edit", 1, 99]);
     expect(transactionControls(client)).toEqual(["BEGIN", "COMMIT"]);
   });
 
-  it("PUT /api/memos/:id/shared は作成者でなければ 403 を返す", async () => {
+  it("PUT /api/memos/:id/shared は管理権限がなければ 403 を返す", async () => {
     const client = setupTransactionClient(mockedPool.connect, (sql) => {
-      if (sql.includes("SELECT m.id FROM memos m")) {
-        return { rowCount: 1, rows: [{ id: 1 }] };
-      }
+      if (isViewCheck(sql)) return { rowCount: 1, rows: [{ id: 1 }] };
       return { rowCount: 0, rows: [] };
     });
 
     const res = await request(createApp())
       .put("/api/memos/1/shared")
       .send({ shared: false });
+
+    expect(res.status).toBe(403);
+    expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
+  });
+
+  it("PUT /api/memos/:id/shared は未定義の権限を 400 で拒否する", async () => {
+    const res = await request(createApp())
+      .put("/api/memos/1/shared")
+      .send({ shared: true, shared_permission: "owner" });
+
+    expect(res.status).toBe(400);
+    expect(mockedPool.connect).not.toHaveBeenCalled();
+  });
+
+  it("PUT /api/memos/:id は閲覧のみの権限なら 403 を返す", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (isViewCheck(sql)) return { rowCount: 1, rows: [{ id: 1 }] };
+      return { rowCount: 0, rows: [] };
+    });
+
+    const res = await request(createApp())
+      .put("/api/memos/1")
+      .send({ title: "更新後", revision: 1 });
 
     expect(res.status).toBe(403);
     expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
@@ -322,7 +363,7 @@ describe("memos router", () => {
       tasks: [{ id: 10, content: "タスク" }],
     };
     const client = setupTransactionClient(mockedPool.connect, (sql) => {
-      if (sql.includes("FROM memos WHERE id")) {
+      if (sql.startsWith("SELECT m.id FROM memos m")) {
         return { rowCount: 1, rows: [{ id: 1 }] };
       }
       if (sql.includes("FROM tasks t")) {
@@ -339,7 +380,7 @@ describe("memos router", () => {
     expect(res.status).toBe(200);
     expect(res.body.tasks).toHaveLength(1);
     const statements = issuedStatements(client);
-    expect(statements[0][0]).toContain("FROM memos");
+    expect(statements[0][0]).toContain("FROM memos m");
     expect(statements[0][0]).toContain("FOR UPDATE");
     // カラム・ロウの行までロックしない(moveTask とのデッドロック回避)
     expect(statements[1][0]).toContain("FOR UPDATE OF t");
@@ -366,7 +407,7 @@ describe("memos router", () => {
 
   it("POST /api/memos/:id/tasks は所有権のないタスクを 404 で返す", async () => {
     const client = setupTransactionClient(mockedPool.connect, (sql) => {
-      if (sql.includes("FROM memos WHERE id")) {
+      if (sql.startsWith("SELECT m.id FROM memos m")) {
         return { rowCount: 1, rows: [{ id: 1 }] };
       }
       return { rowCount: 0, rows: [] };
@@ -382,21 +423,18 @@ describe("memos router", () => {
   });
 
   it("DELETE /api/memos/:id/tasks/:taskId は関連付けを解除する", async () => {
-    const client = setupTransactionClient(mockedPool.connect, (sql) => {
-      if (sql.includes("FROM memos WHERE id")) {
-        return { rowCount: 1, rows: [{ id: 1 }] };
-      }
-      if (sql.includes("DELETE FROM task_memo_links")) return { rows: [] };
-      return { rows: [sampleMemo] };
-    });
+    const ownMemo = { ...sampleMemo, user_id: 99 };
+    const client = setupTransactionClient(mockedPool.connect, () => ({
+      rowCount: 1,
+      rows: [ownMemo],
+    }));
 
     const res = await request(createApp()).delete("/api/memos/1/tasks/10");
 
     expect(res.status).toBe(200);
-    expect(res.body).toEqual(sampleMemo);
-    const statements = issuedStatements(client);
-    expect(statements[0][0]).toContain("FOR UPDATE");
-    expect(statements[1][0]).toContain(
+    expect(res.body).toEqual(ownMemo);
+    expect(issuedStatements(client)[0][0]).toContain("FOR UPDATE");
+    expect(issuedStatements(client)[2][0]).toContain(
       "DELETE FROM task_memo_links WHERE task_id = $1 AND memo_id = $2",
     );
     expect(transactionControls(client)).toEqual(["BEGIN", "COMMIT"]);
@@ -414,6 +452,21 @@ describe("memos router", () => {
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: "Memo not found" });
+    expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
+  });
+
+  it("DELETE /api/memos/:id/tasks/:taskId は作成者以外がアクセスできないタスクを 404 で返す", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FROM tasks t\n     JOIN columns")) {
+        return { rowCount: 0, rows: [] };
+      }
+      return { rowCount: 1, rows: [{ ...sampleMemo, user_id: 1 }] };
+    });
+
+    const res = await request(createApp()).delete("/api/memos/1/tasks/10");
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Task not found" });
     expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
   });
 

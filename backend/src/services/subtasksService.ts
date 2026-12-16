@@ -1,3 +1,4 @@
+import { assertNotForbidden } from "./rowPermission.js";
 import type { DateRange, DbSubtask } from "../types.js";
 import { NotFoundError } from "../errors.js";
 import {
@@ -34,8 +35,10 @@ export async function createSubtask(
     if (
       !(await verifyTaskOwnedByUser(client, taskId, userId, {
         forUpdate: true,
+        permission: "edit",
       }))
     ) {
+      await assertNotForbidden(client, "task", taskId, userId);
       throw new NotFoundError("Task not found");
     }
     const subtask = await insertSubtask(
@@ -66,6 +69,7 @@ export async function updateSubtask(
   return withTransaction(async (client) => {
     const parentTaskId = await lockTaskOfSubtask(client, id, userId);
     if (parentTaskId === null) {
+      await assertNotForbidden(client, "subtask", id, userId);
       throw new NotFoundError("Subtask not found");
     }
     const normalizedPatch =
@@ -100,6 +104,7 @@ export async function deleteSubtask(
   return withTransaction(async (client) => {
     const parentTaskId = await lockTaskOfSubtask(client, id, userId);
     if (parentTaskId === null) {
+      await assertNotForbidden(client, "subtask", id, userId);
       throw new NotFoundError("Subtask not found");
     }
     const deleted = await deleteSubtaskQuery(client, id, userId);

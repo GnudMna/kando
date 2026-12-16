@@ -1,3 +1,4 @@
+import { assertNotForbidden } from "./rowPermission.js";
 import type { DbTaskComment } from "../types.js";
 import { NotFoundError } from "../errors.js";
 import {
@@ -31,8 +32,10 @@ export async function createTaskComment(
     if (
       !(await verifyTaskOwnedByUser(client, taskId, userId, {
         forUpdate: true,
+        permission: "comment",
       }))
     ) {
+      await assertNotForbidden(client, "task", taskId, userId, "comment");
       throw new NotFoundError("Task not found");
     }
     const position = await nextCommentPosition(client, taskId);
@@ -63,6 +66,7 @@ export async function updateTaskComment(
   return withTransaction(async (client) => {
     const parentTaskId = await lockTaskOfComment(client, id, userId);
     if (parentTaskId === null) {
+      await assertNotForbidden(client, "comment", id, userId);
       throw new NotFoundError("Comment not found");
     }
     const normalizedPatch =
@@ -97,6 +101,7 @@ export async function deleteTaskComment(
   return withTransaction(async (client) => {
     const parentTaskId = await lockTaskOfComment(client, id, userId);
     if (parentTaskId === null) {
+      await assertNotForbidden(client, "comment", id, userId);
       throw new NotFoundError("Comment not found");
     }
     const deleted = await deleteTaskCommentQuery(client, id, userId);

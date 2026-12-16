@@ -20,6 +20,9 @@ import {
   updateChecklistItemBodySchema,
   updateColumnTitleBodySchema,
   updateMemoBodySchema,
+  MEMO_PERMISSIONS,
+  ROW_PERMISSIONS,
+  updateRowMemberBodySchema,
   updateMemoSharedBodySchema,
   changePasswordBodySchema,
   createUserBodySchema,
@@ -122,6 +125,9 @@ export const Subtask = z
 
 export const Task = z
   .object({
+    permission: z.enum(ROW_PERMISSIONS).optional().openapi({
+      description: "取得したユーザーの行の権限。GET /api/tasks/{id} だけが返す",
+    }),
     id: z.number().int(),
     column_id: z.number().int(),
     content: z.string(),
@@ -183,6 +189,9 @@ export const Row = z
     member_count: z.number().int().openapi({
       description: "所有者を除く共有メンバーの人数。0 なら共有していない",
     }),
+    permission: z.enum(ROW_PERMISSIONS).openapi({
+      description: "取得したユーザーの権限。所有者は常に edit",
+    }),
     columns: z.array(Column).optional(),
   })
   .openapi("Row");
@@ -203,6 +212,9 @@ export const RowSummary = z
       .openapi({ description: "所有者のユーザー名" }),
     member_count: z.number().int().openapi({
       description: "所有者を除く共有メンバーの人数。0 なら共有していない",
+    }),
+    permission: z.enum(ROW_PERMISSIONS).openapi({
+      description: "取得したユーザーの権限。所有者は常に edit",
     }),
     column_count: z.number().int(),
     task_count: z.number().int(),
@@ -258,7 +270,11 @@ export const Memo = z
     revision: z.number().int(),
     shared: z.boolean().openapi({
       description:
-        "共有フラグ。true のメモは、紐付いたタスクの行のメンバーも閲覧・編集できる",
+        "共有フラグ。true のメモは、紐付いたタスクの行のメンバーも閲覧できる",
+    }),
+    shared_permission: z.enum(MEMO_PERMISSIONS).openapi({
+      description:
+        "共有相手の権限。view は閲覧のみ、edit はタイトル・本文の編集、manage は編集に加えて削除・共有設定・関連タスクの変更ができる",
     }),
     owner_username: z.string().openapi({ description: "作成者のユーザー名" }),
     created_at: z.string().datetime(),
@@ -287,7 +303,7 @@ export const AdminUser = CurrentUser.extend({
 export const RowMembers = z
   .object({
     owner: UserRef.nullable(),
-    members: z.array(UserRef),
+    members: z.array(UserRef.extend({ permission: z.enum(ROW_PERMISSIONS) })),
   })
   .openapi("RowMembers");
 
@@ -320,6 +336,7 @@ const requestBodySchemas = {
   ResetPasswordBody: resetPasswordBodySchema,
   UpdateUserAdminBody: updateUserAdminBodySchema,
   AddRowMemberBody: addRowMemberBodySchema,
+  UpdateRowMemberBody: updateRowMemberBodySchema,
 } as const;
 
 /**

@@ -1,3 +1,4 @@
+import type { RowPermission } from "@kando/types";
 import { MAX_COMMENT_CONTENT_LENGTH } from "@kando/types/validation";
 import { useState, useRef, useMemo, type ReactNode } from "react";
 import { Trash2, Plus, GripVertical } from "lucide-react";
@@ -84,6 +85,10 @@ interface CommentSectionProps {
   comments: LocalTaskComment[];
   taskId: number;
   onCommentsChange: (comments: LocalTaskComment[]) => void;
+  /** 行の権限。`view` は表示のみ、`comment` は投稿のみ */
+  permission?: RowPermission;
+  /** `comment` 権限のとき、コメントをすぐに投稿する */
+  onPostComment?: (content: string) => Promise<void>;
 }
 
 /**
@@ -101,7 +106,12 @@ export function CommentSection({
   comments,
   taskId,
   onCommentsChange,
+  permission = "edit",
+  onPostComment,
 }: CommentSectionProps) {
+  const canEdit = permission === "edit";
+  const [posting, setPosting] = useState(false);
+  const [postError, setPostError] = useState<string | null>(null);
   const [commentSortMode, setCommentSortMode] =
     useState<CommentSortMode>("newest");
   const commentDragFromIndex = useRef<number | null>(null);
@@ -120,7 +130,25 @@ export function CommentSection({
    */
   const addComment = () => {
     const content = newCommentContent.trim();
-    if (!content) return;
+    if (!content || posting) return;
+
+    if (!canEdit) {
+      // タスク全体の保存はできないため、コメントだけを投稿する。失敗時は入力を残す
+      setPosting(true);
+      setPostError(null);
+      void onPostComment?.(content)
+        .then(() => {
+          setNewCommentContent("");
+          setAddingComment(false);
+        })
+        .catch((err: unknown) => {
+          setPostError(
+            err instanceof Error ? err.message : "投稿に失敗しました",
+          );
+        })
+        .finally(() => setPosting(false));
+      return;
+    }
 
     const newComment: LocalTaskComment = {
       id: tempId(),
@@ -252,14 +280,16 @@ export function CommentSection({
         >
           最新順
         </button>
-        <button
-          type="button"
-          className={`btn btn-compact ${commentSortMode === "manual" ? "btn-primary" : ""}`}
-          onClick={() => setCommentSortMode("manual")}
-          aria-pressed={commentSortMode === "manual"}
-        >
-          手動順
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            className={`btn btn-compact ${commentSortMode === "manual" ? "btn-primary" : ""}`}
+            onClick={() => setCommentSortMode("manual")}
+            aria-pressed={commentSortMode === "manual"}
+          >
+            手動順
+          </button>
+        )}
       </div>
 
       {commentSortMode === "manual" && (
@@ -320,14 +350,16 @@ export function CommentSection({
                     {formatCommentTimestamp(comment.created_at)}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  className="checklist-del modal-del-btn"
-                  onClick={() => removeComment(comment.id)}
-                  aria-label={`コメント「${comment.content}」を削除`}
-                >
-                  <Trash2 size={12} />
-                </button>
+                {canEdit && (
+                  <button
+                    type="button"
+                    className="checklist-del modal-del-btn"
+                    onClick={() => removeComment(comment.id)}
+                    aria-label={`コメント「${comment.content}」を削除`}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                )}
               </div>
 
               {editingCommentId === comment.id ? (
@@ -375,6 +407,10 @@ export function CommentSection({
                     </button>
                   </div>
                 </div>
+              ) : !canEdit ? (
+                <div className="task-comment-content-btn">
+                  {renderTextWithLinks(comment.content)}
+                </div>
               ) : (
                 <div
                   className="task-comment-content-btn"
@@ -400,7 +436,13 @@ export function CommentSection({
         </div>
       )}
 
-      {addingComment ? (
+      {postError && (
+        <p className="login-error" role="alert">
+          {postError}
+        </p>
+      )}
+
+      {permission === "view" ? null : addingComment ? (
         <div className="add-sub-form" style={{ marginTop: "0.5rem" }}>
           <textarea
             autoFocus
@@ -428,6 +470,7 @@ export function CommentSection({
               className="btn btn-primary"
               style={{ padding: "0.25rem 0.5rem", fontSize: "0.75rem" }}
               onClick={addComment}
+              disabled={posting}
             >
               追加
             </button>

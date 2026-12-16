@@ -95,7 +95,7 @@ describe("task-comments router", () => {
     const statements = issuedStatements(client);
     expect(statements[0][0]).toContain("FOR UPDATE");
     expect(statements[0][0]).toContain(
-      "r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)",
+      "r.id IN (SELECT row_id FROM row_access WHERE user_id = $2 AND permission IN ('comment', 'edit'))",
     );
     expect(statements[0][1]).toEqual([10, 99]);
     expect(statements[1]).toEqual([
@@ -153,7 +153,8 @@ describe("task-comments router", () => {
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: "Comment not found" });
-    expect(issuedStatements(client)).toHaveLength(1);
+    // ロックと、403 にするかを決める権限の確認
+    expect(issuedStatements(client)).toHaveLength(2);
     expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
   });
 
@@ -274,8 +275,36 @@ describe("task-comments router", () => {
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: "Comment not found" });
     const statements = issuedStatements(client);
-    expect(statements).toHaveLength(1);
+    // ロックと、403 にするかを決める権限の確認
+    expect(statements).toHaveLength(2);
     expect(statements[0][1]).toEqual([999, 99]);
     expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
+  });
+
+  it("POST /api/task-comments は閲覧のみの権限なら 403 を返す", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.startsWith("SELECT ra.permission")) {
+        return { rows: [{ permission: "view" }] };
+      }
+    });
+
+    const res = await request(createApp())
+      .post("/api/task-comments")
+      .send({ task_id: 10, content: "c" });
+
+    expect(res.status).toBe(403);
+    expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
+  });
+
+  it("DELETE /api/task-comments/:id はコメント権限では 403 を返す", async () => {
+    setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.startsWith("SELECT ra.permission")) {
+        return { rows: [{ permission: "comment" }] };
+      }
+    });
+
+    const res = await request(createApp()).delete("/api/task-comments/3");
+
+    expect(res.status).toBe(403);
   });
 });

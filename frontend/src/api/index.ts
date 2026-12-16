@@ -14,6 +14,7 @@ export {
   fetchRowMembers,
   addRowMember,
   removeRowMember,
+  updateRowMember,
 } from "./rows.js";
 export {
   createColumn,

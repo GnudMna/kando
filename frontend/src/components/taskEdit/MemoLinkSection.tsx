@@ -3,7 +3,7 @@ import { Plus, FileText, X } from "lucide-react";
 import type { MemoSummary } from "../../api";
 import { useAppNavigation } from "../../context/useAppNavigation";
 import { useCurrentUser } from "../../context/useCurrentUser";
-import { isOwnedBy } from "../../utils/ownership";
+import { canManageMemo } from "../../utils/ownership";
 
 interface MemoLinkSectionProps {
   allMemos: MemoSummary[] | null;
@@ -13,12 +13,14 @@ interface MemoLinkSectionProps {
   memoLinkError: string | null;
   showMemoPicker: boolean;
   onShowMemoPickerChange: (show: boolean) => void;
+  /** `true` のとき関連付けの追加・解除を出さない */
+  readOnly?: boolean;
 }
 
 /**
  * タスクに関連付けられたメモの表示・追加・解除 UI。
  * 選択状態のみを更新し、サーバーへの反映はモーダル保存時に呼び出し側が行う。
- * 関連付けを変えられるのは自分のメモだけで、ほかのユーザーが共有したメモは表示のみ。
+ * 関連付けを変えられるのは自分のメモと管理権限を持つメモで、それ以外の共有されたメモは表示のみ。
  * @param props - `MemoLinkSectionProps`(同ファイル interface を参照)
  * @returns メモ連携セクションの JSX 要素
  */
@@ -29,15 +31,15 @@ export function MemoLinkSection({
   memoLinkError,
   showMemoPicker,
   onShowMemoPickerChange,
+  readOnly = false,
 }: MemoLinkSectionProps) {
   const { openMemo } = useAppNavigation();
   const me = useCurrentUser();
   const pickerRef = useRef<HTMLDivElement>(null);
-  // 関連付けの追加候補は自分のメモだけ (共有されたメモの関連付けは作成者が管理する)
+  // 関連付けの追加候補は、自分のメモと管理権限を持つ共有メモ
   const pickableMemos =
-    allMemos?.filter(
-      (m) => !linkedMemoIds.has(m.id) && isOwnedBy(m.user_id, me),
-    ) ?? [];
+    allMemos?.filter((m) => !linkedMemoIds.has(m.id) && canManageMemo(m, me)) ??
+    [];
 
   useEffect(() => {
     if (!showMemoPicker) return;
@@ -61,7 +63,7 @@ export function MemoLinkSection({
           />
           関連メモ
         </label>
-        {pickableMemos.length > 0 && (
+        {!readOnly && pickableMemos.length > 0 && (
           <div className="memo-picker-wrap" ref={pickerRef}>
             <button
               type="button"
@@ -141,7 +143,7 @@ export function MemoLinkSection({
                     {memo.title.trim() || "（タイトルなし）"}
                   </span>
                 </button>
-                {isOwnedBy(memo.user_id, me) && (
+                {!readOnly && canManageMemo(memo, me) && (
                   <button
                     type="button"
                     className="memo-linked-chip-remove"

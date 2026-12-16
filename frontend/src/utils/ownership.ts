@@ -1,3 +1,4 @@
+import type { MemoSummary } from "@kando/types";
 import type { CurrentUser } from "../api";
 
 /**
@@ -12,4 +13,20 @@ export function isOwnedBy(
   me: CurrentUser | null,
 ): boolean {
   return me === null || ownerId === me.id;
+}
+
+/**
+ * メモを管理 (削除・共有設定・関連タスクの変更) できるかを判定する。
+ * @param memo - 対象メモ
+ * @param me - ログイン中のユーザー
+ * @returns 作成者か、管理権限を持つ共有先なら `true`
+ */
+export function canManageMemo(
+  memo: Pick<MemoSummary, "user_id" | "shared" | "shared_permission">,
+  me: Parameters<typeof isOwnedBy>[1],
+): boolean {
+  return (
+    isOwnedBy(memo.user_id, me) ||
+    (memo.shared && memo.shared_permission === "manage")
+  );
 }

@@ -84,6 +84,7 @@ const rows: Row[] = [
     user_id: 1,
     owner_username: "alice",
     member_count: 0,
+    permission: "edit",
     columns: [
       {
         id: 10,
@@ -108,6 +109,7 @@ const rows: Row[] = [
     user_id: 1,
     owner_username: "alice",
     member_count: 0,
+    permission: "edit",
     columns: [
       {
         id: 20,

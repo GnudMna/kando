@@ -157,6 +157,7 @@ export async function getBoard(
     const hierarchy = await fetchBoardHierarchy(
       pool,
       rows.map((row) => row.id),
+      userId,
       "full",
       matchingTaskIds,
     );
@@ -176,6 +177,7 @@ export async function getBoard(
   const hierarchy = await fetchBoardHierarchy(
     pool,
     rows.map((row) => row.id),
+    userId,
     detail,
   );
   return { rows: hierarchy, truncated: false };

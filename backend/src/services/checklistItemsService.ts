@@ -1,3 +1,4 @@
+import { assertNotForbidden } from "./rowPermission.js";
 import type { DbChecklistItem } from "../types.js";
 import { HttpError, NotFoundError } from "../errors.js";
 import {
@@ -39,8 +40,10 @@ export async function createChecklistItem(
       if (
         !(await verifyTaskOwnedByUser(client, taskId, userId, {
           forUpdate: true,
+          permission: "edit",
         }))
       ) {
+        await assertNotForbidden(client, "task", taskId, userId);
         throw new NotFoundError("Task not found");
       }
       parentTaskId = taskId;
@@ -48,6 +51,7 @@ export async function createChecklistItem(
     } else if (subtaskId !== null) {
       const lockedTaskId = await lockTaskOfSubtask(client, subtaskId, userId);
       if (lockedTaskId === null) {
+        await assertNotForbidden(client, "subtask", subtaskId, userId);
         throw new NotFoundError("Subtask not found");
       }
       parentTaskId = lockedTaskId;
@@ -84,6 +88,7 @@ export async function updateChecklistItem(
   return withTransaction(async (client) => {
     const parentTaskId = await lockTaskOfChecklistItem(client, id, userId);
     if (parentTaskId === null) {
+      await assertNotForbidden(client, "checklistItem", id, userId);
       throw new NotFoundError("Checklist item not found");
     }
     const normalizedPatch =
@@ -118,6 +123,7 @@ export async function deleteChecklistItem(
   return withTransaction(async (client) => {
     const parentTaskId = await lockTaskOfChecklistItem(client, id, userId);
     if (parentTaskId === null) {
+      await assertNotForbidden(client, "checklistItem", id, userId);
       throw new NotFoundError("Checklist item not found");
     }
     const deleted = await deleteChecklistItemQuery(client, id, userId);

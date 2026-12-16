@@ -7,8 +7,10 @@ import {
   fetchUsers,
   queryKeys,
   removeRowMember,
+  updateRowMember,
 } from "../../api";
-import type { RowMembers } from "@kando/types";
+import type { RowMembers, RowPermission } from "@kando/types";
+import { ROW_PERMISSIONS } from "@kando/types/validation";
 import type { Row } from "../../types";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { DialogShell } from "../DialogShell";
@@ -18,6 +20,12 @@ import {
   removeBoardRow,
   updateBoardRows,
 } from "../../hooks/useBoard/boardCache";
+
+const PERMISSION_LABELS: Record<RowPermission, string> = {
+  view: "閲覧",
+  comment: "コメント",
+  edit: "編集",
+};
 
 /** `RowMembersDialog` コンポーネントの props。 */
 interface RowMembersDialogProps {
@@ -84,6 +92,18 @@ export function RowMembersDialog({ row, onClose }: RowMembersDialogProps) {
       setError(errorMessage(err, "メンバーの追加に失敗しました")),
   });
 
+  const permissionMutation = useMutation({
+    mutationFn: ({
+      userId,
+      permission,
+    }: {
+      userId: number;
+      permission: RowPermission;
+    }) => updateRowMember(row.id, userId, permission),
+    onSuccess: applyMembers,
+    onError: (err) => setError(errorMessage(err, "権限の変更に失敗しました")),
+  });
+
   const removeMutation = useMutation({
     mutationFn: (userId: number) => removeRowMember(row.id, userId),
     onSuccess: (_result, userId) => {
@@ -125,7 +145,7 @@ export function RowMembersDialog({ row, onClose }: RowMembersDialogProps) {
   return (
     <DialogShell title={`「${row.title}」の共有`} onClose={onClose}>
       <p className="settings-dialog-note">
-        共有したメンバーは、この行のステータス・タスクを編集できます。行の名前の変更・削除とメンバーの管理は所有者だけが行えます。
+        メンバーができる操作は権限で決まります。閲覧は見るだけ、コメントはコメントの投稿まで、編集はステータス・タスクの変更ができます。行の名前の変更・削除とメンバーの管理は所有者だけが行えます。
       </p>
 
       {membersQuery.isPending && (
@@ -157,8 +177,32 @@ export function RowMembersDialog({ row, onClose }: RowMembersDialogProps) {
                 <div className="user-list-main">
                   <span className="user-list-name">{member.username}</span>
                   {isSelf && <span className="user-self-badge">あなた</span>}
+                  {!isOwner && (
+                    <span className="user-role-badge">
+                      {PERMISSION_LABELS[member.permission]}
+                    </span>
+                  )}
                   {isOwner && (
                     <div className="user-list-actions">
+                      <select
+                        className="member-permission-select"
+                        value={member.permission}
+                        disabled={permissionMutation.isPending}
+                        aria-label={`「${member.username}」の権限`}
+                        onChange={(e) => {
+                          setError(null);
+                          permissionMutation.mutate({
+                            userId: member.id,
+                            permission: e.target.value as RowPermission,
+                          });
+                        }}
+                      >
+                        {ROW_PERMISSIONS.map((permission) => (
+                          <option key={permission} value={permission}>
+                            {PERMISSION_LABELS[permission]}
+                          </option>
+                        ))}
+                      </select>
                       <button
                         type="button"
                         className="action-btn"

@@ -1,3 +1,4 @@
+import { useCanEditRow } from "../../context/rowPermissionContext";
 import { memo, useCallback, useState } from "react";
 import {
   CalendarDays,
@@ -136,6 +137,7 @@ export const ListTaskRow = memo(function ListTaskRow({
   onTaskPatched,
 }: Props) {
   const { reportError } = useOperationError();
+  const canEdit = useCanEditRow();
   const [expanded, setExpanded] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const handleTaskLoaded = useCallback(
@@ -212,6 +214,7 @@ export const ListTaskRow = memo(function ListTaskRow({
           <button
             type="button"
             className="list-icon-btn"
+            disabled={!canEdit}
             onClick={() => void toggleCompleted()}
             aria-label={
               task.completed
@@ -297,24 +300,28 @@ export const ListTaskRow = memo(function ListTaskRow({
           className="list-view-col list-view-col-actions"
           onClick={(e) => e.stopPropagation()}
         >
-          <button
-            type="button"
-            className="action-btn"
-            onClick={() => onCopyTask(columnId, task.id)}
-            aria-label={`タスク「${task.content}」をコピー`}
-            title="コピー"
-          >
-            <Copy size={14} />
-          </button>
-          <button
-            type="button"
-            className="action-btn"
-            onClick={() => setConfirmDelete(true)}
-            aria-label={`タスク「${task.content}」を削除`}
-            title="削除"
-          >
-            <Trash2 size={14} />
-          </button>
+          {canEdit && (
+            <>
+              <button
+                type="button"
+                className="action-btn"
+                onClick={() => onCopyTask(columnId, task.id)}
+                aria-label={`タスク「${task.content}」をコピー`}
+                title="コピー"
+              >
+                <Copy size={14} />
+              </button>
+              <button
+                type="button"
+                className="action-btn"
+                onClick={() => setConfirmDelete(true)}
+                aria-label={`タスク「${task.content}」を削除`}
+                title="削除"
+              >
+                <Trash2 size={14} />
+              </button>
+            </>
+          )}
         </span>
       </div>
 

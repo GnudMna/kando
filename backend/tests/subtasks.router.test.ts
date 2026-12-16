@@ -129,7 +129,8 @@ describe("subtasks router", () => {
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: "Task not found" });
-    expect(issuedStatements(client)).toHaveLength(1);
+    // ロックと、403 にするかを決める権限の確認
+    expect(issuedStatements(client)).toHaveLength(2);
     expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
   });
 
@@ -174,7 +175,8 @@ describe("subtasks router", () => {
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: "Subtask not found" });
-    expect(issuedStatements(client)).toHaveLength(1);
+    // ロックと、403 にするかを決める権限の確認
+    expect(issuedStatements(client)).toHaveLength(2);
     expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
   });
 
@@ -209,7 +211,8 @@ describe("subtasks router", () => {
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: "Subtask not found" });
-    expect(issuedStatements(client)).toHaveLength(1);
+    // ロックと、403 にするかを決める権限の確認
+    expect(issuedStatements(client)).toHaveLength(2);
     expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
   });
 

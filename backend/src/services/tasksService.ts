@@ -1,3 +1,5 @@
+import { assertNotForbidden } from "./rowPermission.js";
+import { accessibleRowIds } from "../repositories/rowAccess.js";
 import type { PoolClient } from "pg";
 import { pool } from "../db.js";
 import { withTransaction } from "../transaction.js";
@@ -5,6 +7,7 @@ import {
   MAX_TASK_CONTENT_LENGTH,
   type DateRange,
   type DbTask,
+  type RowPermission,
   type Task,
   type TaskSnapshotPayload,
 } from "@kando/types";
@@ -53,10 +56,11 @@ export async function createTask(
     const colCheck = await client.query<{ id: number }>(
       `SELECT c.id FROM columns c
        JOIN rows r ON r.id = c.row_id
-       WHERE c.id = $1 AND r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)`,
+       WHERE c.id = $1 AND r.id IN (${accessibleRowIds("$2", "edit")})`,
       [column_id, userId],
     );
     if (!colCheck.rows[0]) {
+      await assertNotForbidden(client, "column", column_id, userId);
       throw new NotFoundError("Column not found");
     }
     const locked = await lockTasksInColumns(client, [column_id]);
@@ -150,7 +154,7 @@ export async function updateTask(
        AND column_id IN (
          SELECT c.id FROM columns c
          JOIN rows r ON r.id = c.row_id
-         WHERE r.id IN (SELECT row_id FROM row_access WHERE user_id = $${userParam})
+         WHERE r.id IN (${accessibleRowIds(`$${userParam}`, "edit")})
        )
      RETURNING ${TASK_RETURNING_COLUMNS}`,
     values,
@@ -162,7 +166,7 @@ export async function updateTask(
         `SELECT 1 FROM tasks t
          JOIN columns c ON c.id = t.column_id
          WHERE t.id = $1
-           AND c.row_id IN (SELECT row_id FROM row_access WHERE user_id = $2)`,
+           AND c.row_id IN (${accessibleRowIds("$2", "edit")})`,
         [id, userId],
       );
       if (exists.rows[0]) {
@@ -171,6 +175,7 @@ export async function updateTask(
         );
       }
     }
+    await assertNotForbidden(pool, "task", id, userId);
     throw new NotFoundError("Task not found");
   }
   return result.rows[0] as Task;
@@ -359,11 +364,12 @@ export async function saveTaskSnapshot(
       `SELECT t.id, t.revision FROM tasks t
        JOIN columns c ON c.id = t.column_id
        JOIN rows r ON r.id = c.row_id
-       WHERE t.id = $1 AND r.id IN (SELECT row_id FROM row_access WHERE user_id = $2) FOR UPDATE`,
+       WHERE t.id = $1 AND r.id IN (${accessibleRowIds("$2", "edit")}) FOR UPDATE`,
       [id, userId],
     );
     const lockedTask = taskLockResult.rows[0];
     if (!lockedTask) {
+      await assertNotForbidden(client, "task", id, userId);
       throw new HttpError(404, "Task not found");
     }
     if (lockedTask.revision !== payload.revision) {
@@ -405,16 +411,17 @@ export async function moveTask(
         `SELECT t.column_id FROM tasks t
          JOIN columns c ON c.id = t.column_id
          JOIN rows r ON r.id = c.row_id
-         WHERE t.id = $1 AND r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)`,
+         WHERE t.id = $1 AND r.id IN (${accessibleRowIds("$2", "edit")})`,
         [id, userId],
       );
       if (!source.rows[0]) {
+        await assertNotForbidden(client, "task", id, userId);
         throw new NotFoundError("Task not found");
       }
       const destCheck = await client.query<{ id: number }>(
         `SELECT c.id FROM columns c
          JOIN rows r ON r.id = c.row_id
-         WHERE c.id = $1 AND r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)
+         WHERE c.id = $1 AND r.id IN (${accessibleRowIds("$2", "edit")})
            AND r.id = (SELECT sc.row_id FROM tasks st
                        JOIN columns sc ON sc.id = st.column_id
                        WHERE st.id = $3)`,
@@ -492,10 +499,11 @@ export async function copyTask(id: number, userId: number): Promise<Task> {
       `SELECT t.column_id FROM tasks t
        JOIN columns c ON c.id = t.column_id
        JOIN rows r ON r.id = c.row_id
-       WHERE t.id = $1 AND r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)`,
+       WHERE t.id = $1 AND r.id IN (${accessibleRowIds("$2", "edit")})`,
       [id, userId],
     );
     if (!ownerCheck.rows[0]) {
+      await assertNotForbidden(client, "task", id, userId);
       throw new NotFoundError("Task not found");
     }
 
@@ -599,8 +607,13 @@ export async function copyTask(id: number, userId: number): Promise<Task> {
 export async function getTask(id: number, userId: number): Promise<Task> {
   const client = await pool.connect();
   try {
-    const ownerCheck = await client.query<{ id: number }>(
-      `SELECT t.id FROM tasks t
+    const ownerCheck = await client.query<{
+      id: number;
+      permission?: RowPermission;
+    }>(
+      `SELECT t.id, (SELECT ra.permission FROM row_access ra
+         WHERE ra.row_id = r.id AND ra.user_id = $2) AS permission
+       FROM tasks t
        JOIN columns c ON c.id = t.column_id
        JOIN rows r ON r.id = c.row_id
        WHERE t.id = $1 AND r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)`,
@@ -614,7 +627,7 @@ export async function getTask(id: number, userId: number): Promise<Task> {
     if (!task) {
       throw new NotFoundError("Task not found");
     }
-    return task;
+    return { ...task, permission: ownerCheck.rows[0].permission };
   } finally {
     client.release();
   }
@@ -632,9 +645,11 @@ export async function deleteTask(id: number, userId: number): Promise<boolean> {
      AND column_id IN (
        SELECT c.id FROM columns c
        JOIN rows r ON r.id = c.row_id
-       WHERE r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)
+       WHERE r.id IN (${accessibleRowIds("$2", "edit")})
      )`,
     [id, userId],
   );
-  return (result.rowCount ?? 0) > 0;
+  if ((result.rowCount ?? 0) > 0) return true;
+  await assertNotForbidden(pool, "task", id, userId);
+  return false;
 }

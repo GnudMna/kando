@@ -1,3 +1,5 @@
+import { assertNotForbidden } from "./rowPermission.js";
+import type { MemoPermission } from "@kando/types";
 import { pool } from "../db.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors.js";
 import {
@@ -14,30 +16,35 @@ import {
 } from "../repositories/memosRepository.js";
 import {
   verifyMemoAccessibleByUser,
-  verifyMemoOwnedByUser,
   verifyTaskOwnedByUser,
 } from "../repositories/ownershipRepository.js";
 import { withTransaction } from "../transaction.js";
 import type { Queryable } from "../repositories/rowsRepository.js";
 
 /**
- * 所有者だけができるメモの操作の前に、権限を確かめる。
+ * 管理権限が必要なメモの操作の前に、権限を確かめる。
  * @param client - クエリ実行クライアント
  * @param memoId - メモ ID
  * @param userId - 操作ユーザー ID
  * @param options.forUpdate - `true` のときメモを `FOR UPDATE` でロックする
  * @throws NotFoundError メモがない、またはアクセスできない場合
- * @throws ForbiddenError 共有されたメモだが所有者ではない場合
+ * @throws ForbiddenError 共有されたメモだが管理権限がない場合
  */
-async function assertMemoOwner(
+async function assertMemoManager(
   client: Queryable,
   memoId: number,
   userId: number,
   options?: { forUpdate?: boolean },
 ): Promise<void> {
-  if (await verifyMemoOwnedByUser(client, memoId, userId, options)) return;
+  if (
+    await verifyMemoAccessibleByUser(client, memoId, userId, "manage", options)
+  ) {
+    return;
+  }
   if (await verifyMemoAccessibleByUser(client, memoId, userId)) {
-    throw new ForbiddenError("この操作はメモの作成者だけが行えます");
+    throw new ForbiddenError(
+      "この操作はメモの作成者と、管理権限を持つユーザーだけが行えます",
+    );
   }
   throw new NotFoundError("Memo not found");
 }
@@ -100,6 +107,7 @@ export async function createMemo(
  * @param revision - クライアントが読み込んだ改訂番号
  * @returns 更新後メモ
  * @throws NotFoundError メモが見つからない場合
+ * @throws ForbiddenError 閲覧のみの権限の場合
  * @throws ConflictError 改訂番号が現在値と一致しない場合
  */
 export async function updateMemo(
@@ -120,11 +128,14 @@ export async function updateMemo(
       revision,
     );
     if (updated === 0) {
-      // 更新 0 件は「対象なし」と「別の更新が先に入った」のどちらか
-      if (await verifyMemoAccessibleByUser(client, id, userId)) {
+      // 更新 0 件は「対象なし」「権限なし」「別の更新が先に入った」のいずれか
+      if (await verifyMemoAccessibleByUser(client, id, userId, "edit")) {
         throw new ConflictError(
           "他の変更が先に保存されています。開き直してから保存してください。",
         );
+      }
+      if (await verifyMemoAccessibleByUser(client, id, userId)) {
+        throw new ForbiddenError("このメモは閲覧のみのため、編集できません");
       }
       throw new NotFoundError("Memo not found");
     }
@@ -137,54 +148,62 @@ export async function updateMemo(
 }
 
 /**
- * メモを削除する。作成者だけが削除できる。
+ * メモを削除する。作成者と、管理権限を持つ共有先のユーザーが削除できる。
  * @param id - 削除対象メモ ID
  * @param userId - 操作ユーザー ID
  * @throws NotFoundError メモが見つからない場合
- * @throws ForbiddenError 作成者でない場合
+ * @throws ForbiddenError 管理権限がない場合
  */
 export async function deleteMemo(id: number, userId: number): Promise<void> {
   const deleted = await deleteMemoQuery(pool, id, userId);
   if (deleted === 0) {
-    await assertMemoOwner(pool, id, userId);
+    await assertMemoManager(pool, id, userId);
     throw new NotFoundError("Memo not found");
   }
 }
 
 /**
- * メモの共有設定を変える。作成者だけが変えられる。
+ * メモの共有設定を変える。作成者と、管理権限を持つ共有先のユーザーが変えられる。
  * @param id - メモ ID
  * @param userId - 操作ユーザー ID
  * @param shared - 共有するか
- * @returns 更新後メモ
+ * @param permission - 共有相手の権限。未指定時は変更しない
+ * @returns 更新後メモ。変更で操作ユーザーがアクセスできなくなる場合も返す
  * @throws NotFoundError メモが見つからない場合
- * @throws ForbiddenError 作成者でない場合
+ * @throws ForbiddenError 管理権限がない場合
  */
 export async function setMemoShared(
   id: number,
   userId: number,
   shared: boolean,
+  permission?: MemoPermission,
 ): Promise<MemoWithTasks> {
   return withTransaction(async (client) => {
-    if ((await updateMemoShared(client, id, userId, shared)) === 0) {
-      await assertMemoOwner(client, id, userId);
-      throw new NotFoundError("Memo not found");
-    }
+    await assertMemoManager(client, id, userId, { forUpdate: true });
+    // 共有を解除すると操作ユーザーが読めなくなることがあるため、変更前に取得する
     const memo = await fetchMemoWithTasks(client, id, userId);
-    if (!memo) {
+    if (
+      !memo ||
+      (await updateMemoShared(client, id, userId, shared, permission)) === 0
+    ) {
       throw new NotFoundError("Memo not found");
     }
-    return memo;
+    return {
+      ...memo,
+      shared,
+      shared_permission: permission ?? memo.shared_permission,
+    };
   });
 }
 
 /**
- * タスクとメモを関連付ける。メモの作成者だけが関連付けられる。
+ * タスクとメモを関連付ける。メモの作成者と、管理権限を持つ共有先のユーザーが関連付けられる。
  * @param memoId - メモ ID
  * @param taskId - タスク ID
  * @param userId - 操作ユーザー ID
  * @returns 更新後メモ
  * @throws NotFoundError メモまたはタスクが見つからない場合
+ * @throws ForbiddenError 管理権限がない場合
  */
 export async function linkTaskToMemo(
   memoId: number,
@@ -195,8 +214,10 @@ export async function linkTaskToMemo(
   // 行ロックを取ったまま同一トランザクションで関連付ける。
   return withTransaction(async (client) => {
     const lockOptions = { forUpdate: true };
-    await assertMemoOwner(client, memoId, userId, lockOptions);
-    if (!(await verifyTaskOwnedByUser(client, taskId, userId, lockOptions))) {
+    await assertMemoManager(client, memoId, userId, lockOptions);
+    const taskOptions = { ...lockOptions, permission: "edit" as const };
+    if (!(await verifyTaskOwnedByUser(client, taskId, userId, taskOptions))) {
+      await assertNotForbidden(client, "task", taskId, userId);
       throw new NotFoundError("Task not found");
     }
     await linkMemoTask(client, taskId, memoId);
@@ -209,12 +230,14 @@ export async function linkTaskToMemo(
 }
 
 /**
- * タスクとメモの関連付けを解除する。メモの作成者だけが解除できる。
+ * タスクとメモの関連付けを解除する。メモの作成者と、管理権限を持つ共有先のユーザーが解除できる。
+ * 作成者以外が解除できるのは、自分がアクセスできる行のタスクだけ。
  * @param memoId - メモ ID
  * @param taskId - タスク ID
  * @param userId - 操作ユーザー ID
- * @returns 更新後メモ
- * @throws NotFoundError メモが見つからない場合
+ * @returns 更新後メモ。解除で操作ユーザーがアクセスできなくなる場合も返す
+ * @throws NotFoundError メモまたはタスクが見つからない場合
+ * @throws ForbiddenError 管理権限がない場合
  */
 export async function unlinkTaskFromMemo(
   memoId: number,
@@ -224,12 +247,22 @@ export async function unlinkTaskFromMemo(
   // 確認から取得までの間にメモが削除されて、解除後の取得が 404 にならないよう、
   // メモの行ロックを取ったまま同一トランザクションで解除する。
   return withTransaction(async (client) => {
-    await assertMemoOwner(client, memoId, userId, { forUpdate: true });
-    await unlinkMemoTask(client, taskId, memoId);
+    await assertMemoManager(client, memoId, userId, { forUpdate: true });
+    // 解除すると操作ユーザーが読めなくなることがあるため、解除前に取得する
     const memo = await fetchMemoWithTasks(client, memoId, userId);
     if (!memo) {
       throw new NotFoundError("Memo not found");
     }
-    return memo;
+    if (
+      memo.user_id !== userId &&
+      !(await verifyTaskOwnedByUser(client, taskId, userId, {
+        permission: "edit",
+      }))
+    ) {
+      await assertNotForbidden(client, "task", taskId, userId);
+      throw new NotFoundError("Task not found");
+    }
+    await unlinkMemoTask(client, taskId, memoId);
+    return { ...memo, tasks: memo.tasks.filter((t) => t.id !== taskId) };
   });
 }

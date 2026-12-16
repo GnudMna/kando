@@ -1,6 +1,7 @@
 import { pool } from "../db.js";
 import { withTransaction } from "../transaction.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors.js";
+import type { RowPermission } from "@kando/types";
 import type { DbColumn, Row, RowMembers, RowRecord } from "../types.js";
 import {
   deleteRow as deleteRowQuery,
@@ -9,6 +10,7 @@ import {
   fetchRowRole,
   insertRow,
   insertRowMember,
+  updateRowMemberPermission,
   updateRowTitle as updateRowTitleQuery,
   type Queryable,
 } from "../repositories/rowsRepository.js";
@@ -160,6 +162,33 @@ export async function addRowMember(
       throw new ConflictError("所有者はメンバーに追加できません");
     }
     await insertRowMember(client, rowId, target.id);
+    return fetchRowMembers(client, rowId);
+  });
+}
+
+/**
+ * 共有メンバーの権限を変える。所有者だけが変えられる。
+ * @param rowId - 行 ID
+ * @param memberId - 対象のメンバーのユーザー ID
+ * @param permission - 新しい権限
+ * @param userId - リクエストユーザー ID
+ * @returns 変更後の所有者とメンバー
+ * @throws NotFoundError 行が見つからない、または対象がメンバーでない場合
+ * @throws ForbiddenError 所有者でない場合
+ */
+export async function setRowMemberPermission(
+  rowId: number,
+  memberId: number,
+  permission: RowPermission,
+  userId: number,
+): Promise<RowMembers> {
+  return withTransaction(async (client) => {
+    await assertRowOwner(client, rowId, userId, { forUpdate: true });
+    if (
+      !(await updateRowMemberPermission(client, rowId, memberId, permission))
+    ) {
+      throw new NotFoundError("Member not found");
+    }
     return fetchRowMembers(client, rowId);
   });
 }

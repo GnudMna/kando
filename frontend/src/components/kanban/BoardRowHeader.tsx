@@ -46,6 +46,7 @@ export function BoardRowHeader({
   const isOwner = isOwnedBy(row.user_id, me);
   const [membersOpen, setMembersOpen] = useState(false);
   const isShared = row.member_count > 0 || !isOwner;
+  const canEdit = row.permission === "edit";
 
   return (
     <div className="board-row-header">
@@ -58,6 +59,11 @@ export function BoardRowHeader({
           >
             {row.owner_username ?? "不明なユーザー"} さんから共有
           </span>
+          {!canEdit && (
+            <span className="row-owner-badge">
+              {row.permission === "comment" ? "コメントのみ" : "閲覧のみ"}
+            </span>
+          )}
         </div>
       ) : editingRow?.id === row.id ? (
         <input
@@ -96,13 +102,15 @@ export function BoardRowHeader({
             inputClassName="board-row-title-input"
           />
         ) : (
-          <button
-            type="button"
-            className="btn btn-ghost btn-compact"
-            onClick={() => onStartAddColumn(row.id)}
-          >
-            <Plus size={14} /> ステータスを追加
-          </button>
+          canEdit && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-compact"
+              onClick={() => onStartAddColumn(row.id)}
+            >
+              <Plus size={14} /> ステータスを追加
+            </button>
+          )
         )}
         <button
           type="button"

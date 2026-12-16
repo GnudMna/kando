@@ -208,6 +208,7 @@ export const sampleBoardRows: Row[] = [
     user_id: 1,
     owner_username: "alice",
     member_count: 0,
+    permission: "edit",
     columns: [
       {
         id: 10,
@@ -226,6 +227,7 @@ export const sampleBoardRows: Row[] = [
     user_id: 1,
     owner_username: "alice",
     member_count: 0,
+    permission: "edit",
     columns: [
       { id: 20, row_id: 2, title: "カラム3", position: 1000, tasks: [] },
     ],
