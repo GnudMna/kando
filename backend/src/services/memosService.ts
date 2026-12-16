@@ -221,11 +221,15 @@ export async function unlinkTaskFromMemo(
   taskId: number,
   userId: number,
 ): Promise<MemoWithTasks> {
-  await assertMemoOwner(pool, memoId, userId);
-  await unlinkMemoTask(pool, taskId, memoId);
-  const memo = await fetchMemoWithTasks(pool, memoId, userId);
-  if (!memo) {
-    throw new NotFoundError("Memo not found");
-  }
-  return memo;
+  // 確認から取得までの間にメモが削除されて、解除後の取得が 404 にならないよう、
+  // メモの行ロックを取ったまま同一トランザクションで解除する。
+  return withTransaction(async (client) => {
+    await assertMemoOwner(client, memoId, userId, { forUpdate: true });
+    await unlinkMemoTask(client, taskId, memoId);
+    const memo = await fetchMemoWithTasks(client, memoId, userId);
+    if (!memo) {
+      throw new NotFoundError("Memo not found");
+    }
+    return memo;
+  });
 }

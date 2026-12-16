@@ -382,19 +382,39 @@ describe("memos router", () => {
   });
 
   it("DELETE /api/memos/:id/tasks/:taskId は関連付けを解除する", async () => {
-    mockedPool.query
-      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 1 }] })
-      .mockResolvedValueOnce({ rows: [] })
-      .mockResolvedValueOnce({ rows: [sampleMemo] });
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("FROM memos WHERE id")) {
+        return { rowCount: 1, rows: [{ id: 1 }] };
+      }
+      if (sql.includes("DELETE FROM task_memo_links")) return { rows: [] };
+      return { rows: [sampleMemo] };
+    });
 
     const res = await request(createApp()).delete("/api/memos/1/tasks/10");
 
     expect(res.status).toBe(200);
     expect(res.body).toEqual(sampleMemo);
-    const unlinkSql = mockedPool.query.mock.calls[1]?.[0] as string;
-    expect(unlinkSql).toContain(
+    const statements = issuedStatements(client);
+    expect(statements[0][0]).toContain("FOR UPDATE");
+    expect(statements[1][0]).toContain(
       "DELETE FROM task_memo_links WHERE task_id = $1 AND memo_id = $2",
     );
+    expect(transactionControls(client)).toEqual(["BEGIN", "COMMIT"]);
+    expect(client.release).toHaveBeenCalledTimes(1);
+    expect(mockedPool.query).not.toHaveBeenCalled();
+  });
+
+  it("DELETE /api/memos/:id/tasks/:taskId は所有権のないメモを 404 で返す", async () => {
+    const client = setupTransactionClient(mockedPool.connect, () => ({
+      rowCount: 0,
+      rows: [],
+    }));
+
+    const res = await request(createApp()).delete("/api/memos/1/tasks/10");
+
+    expect(res.status).toBe(404);
+    expect(res.body).toEqual({ error: "Memo not found" });
+    expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
   });
 
   it("DELETE /api/memos/:id/tasks/:taskId は不正 ID を 400 で拒否する", async () => {
