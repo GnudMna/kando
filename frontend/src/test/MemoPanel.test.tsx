@@ -156,6 +156,56 @@ describe("MemoPanel", () => {
     });
   });
 
+  it.each([
+    { timing: "作成ボタンを押す前", typeWhileCreating: false },
+    { timing: "作成の応答待ちの間", typeWhileCreating: true },
+  ])(
+    "$timing の入力は、新しいメモに切り替えても保存する",
+    async ({ typeWhileCreating }) => {
+      let resolveCreate: (memo: Memo) => void = () => {};
+      vi.mocked(createMemo).mockImplementation(
+        () =>
+          new Promise<Memo>((resolve) => {
+            resolveCreate = resolve;
+          }),
+      );
+      vi.mocked(updateMemo).mockResolvedValue(sampleMemos[0]);
+
+      renderMemoPanel();
+      await waitFor(() => screen.getByDisplayValue("メモA"));
+      const type = () =>
+        fireEvent.change(screen.getByLabelText("メモ内容"), {
+          target: { value: "直前の入力" },
+        });
+      const create = () =>
+        fireEvent.click(
+          screen.getByRole("button", { name: "新しいメモを作成" }),
+        );
+
+      if (typeWhileCreating) {
+        create();
+        await waitFor(() => expect(createMemo).toHaveBeenCalled());
+        type();
+      } else {
+        type();
+        create();
+        await waitFor(() => expect(createMemo).toHaveBeenCalled());
+      }
+      await act(async () => {
+        resolveCreate({ ...sampleMemos[0], id: 3, title: "新しいメモ" });
+      });
+
+      await waitFor(() =>
+        expect(updateMemo).toHaveBeenCalledWith(1, {
+          title: "メモA",
+          content: "直前の入力",
+          revision: 1,
+        }),
+      );
+      expect(updateMemo).toHaveBeenCalledTimes(1);
+    },
+  );
+
   it("メモを削除できる", async () => {
     vi.mocked(deleteMemo).mockResolvedValue(undefined);
 

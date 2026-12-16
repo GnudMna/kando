@@ -448,11 +448,13 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
         title: "新しいメモ",
         content: "",
       });
+      // 作成の応答待ちの間の入力も含めて、切り替える直前に保存する
+      void flushPendingSave();
       switchTo(memo.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "作成に失敗しました");
     }
-  }, [switchTo]);
+  }, [flushPendingSave, switchTo]);
 
   const handleDelete = useCallback(
     async (id: number) => {
