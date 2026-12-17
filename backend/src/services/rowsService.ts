@@ -1,19 +1,25 @@
 import { pool } from "../db.js";
 import { withTransaction } from "../transaction.js";
 import { ConflictError, ForbiddenError, NotFoundError } from "../errors.js";
+import type { RowPermission } from "@kando/types";
 import type { DbColumn, Row, RowMembers, RowRecord } from "../types.js";
 import {
   deleteRow as deleteRowQuery,
   deleteRowMember,
   fetchRowMembers,
+  fetchRowPositionsForUpdate,
   fetchRowRole,
   insertRow,
   insertRowMember,
+  lockUserRowOrder,
+  updateRowMemberPermission,
   updateRowTitle as updateRowTitleQuery,
+  upsertRowPositions,
   type Queryable,
 } from "../repositories/rowsRepository.js";
 import { insertColumn } from "../repositories/columnsRepository.js";
 import { fetchUserByUsername } from "../repositories/usersRepository.js";
+import { assignPosition, type PositionSlot } from "../utils/positionSlot.js";
 
 const DEFAULT_COLUMN_TITLES = ["未着手", "進行中", "完了"];
 const DEFAULT_COLUMN_POSITION_GAP = 1000;
@@ -108,6 +114,33 @@ export async function updateRowTitle(
 }
 
 /**
+ * ユーザーから見た行の表示順を更新する。ほかのユーザーの表示順は変わらない。
+ * 閲覧できる行なら、権限や所有者かどうかを問わず並べ替えられる。
+ * @param id - 行 ID
+ * @param position - 新しい表示順
+ * @param userId - リクエストユーザー ID
+ * @returns 移動した行の position と、振り直された他の行の position
+ * @throws NotFoundError 行が見つからない、またはアクセスできない場合
+ */
+export async function moveRow(
+  id: number,
+  position: number,
+  userId: number,
+): Promise<{ row: PositionSlot; rebalanced: PositionSlot[] }> {
+  return withTransaction(async (client) => {
+    await lockUserRowOrder(client, userId);
+    const slots = await fetchRowPositionsForUpdate(client, userId);
+    if (!slots.some((slot) => slot.id === id)) {
+      throw new NotFoundError("Row not found");
+    }
+    const placed = assignPosition(slots, id, position);
+    const row = { id, position: placed.position };
+    await upsertRowPositions(client, userId, [row, ...placed.rebalance]);
+    return { row, rebalanced: placed.rebalance };
+  });
+}
+
+/**
  * 行を削除する(配下カラム・タスクも CASCADE で削除される)。所有者だけが削除できる。
  * @param id - 行 ID
  * @param userId - リクエストユーザー ID(所有権確認に使用)
@@ -160,6 +193,33 @@ export async function addRowMember(
       throw new ConflictError("所有者はメンバーに追加できません");
     }
     await insertRowMember(client, rowId, target.id);
+    return fetchRowMembers(client, rowId);
+  });
+}
+
+/**
+ * 共有メンバーの権限を変える。所有者だけが変えられる。
+ * @param rowId - 行 ID
+ * @param memberId - 対象のメンバーのユーザー ID
+ * @param permission - 新しい権限
+ * @param userId - リクエストユーザー ID
+ * @returns 変更後の所有者とメンバー
+ * @throws NotFoundError 行が見つからない、または対象がメンバーでない場合
+ * @throws ForbiddenError 所有者でない場合
+ */
+export async function setRowMemberPermission(
+  rowId: number,
+  memberId: number,
+  permission: RowPermission,
+  userId: number,
+): Promise<RowMembers> {
+  return withTransaction(async (client) => {
+    await assertRowOwner(client, rowId, userId, { forUpdate: true });
+    if (
+      !(await updateRowMemberPermission(client, rowId, memberId, permission))
+    ) {
+      throw new NotFoundError("Member not found");
+    }
     return fetchRowMembers(client, rowId);
   });
 }

@@ -1,3 +1,4 @@
+import { useCanEditRow } from "../../context/rowPermissionContext";
 import { useState, memo, useEffect } from "react";
 import { Droppable, Draggable } from "@hello-pangea/dnd";
 import type { DraggableProvided } from "@hello-pangea/dnd";
@@ -61,6 +62,7 @@ export const BoardColumn = memo(function BoardColumn({
     setVisibleTaskCount(INITIAL_VISIBLE_TASKS);
   }, [column.id, column.tasks.length]);
 
+  const canEdit = useCanEditRow();
   const visibleTasks = column.tasks.slice(0, visibleTaskCount);
   const hiddenTaskCount = column.tasks.length - visibleTasks.length;
 
@@ -91,7 +93,8 @@ export const BoardColumn = memo(function BoardColumn({
         <div
           {...columnDragHandleProps}
           className="column-drag-handle"
-          title="ドラッグして並び替え"
+          title={canEdit ? "ドラッグして並び替え" : undefined}
+          hidden={!canEdit}
         >
           <GripVertical size={14} />
         </div>
@@ -107,6 +110,8 @@ export const BoardColumn = memo(function BoardColumn({
               if (e.key === "Escape") setIsEditing(false);
             }}
           />
+        ) : !canEdit ? (
+          <span className="column-title">{column.title}</span>
         ) : (
           <button
             type="button"
@@ -123,19 +128,21 @@ export const BoardColumn = memo(function BoardColumn({
         >
           {column.tasks.length}
         </span>
-        <button
-          type="button"
-          className="action-btn column-delete-btn"
-          aria-label={`列「${column.title}」を削除`}
-          onClick={() =>
-            confirmAction(
-              `「${column.title}」列を削除しますか？配下のすべてのタスクも削除されます。`,
-              () => void onRemoveColumn(column.id),
-            )
-          }
-        >
-          <Trash2 size={16} />
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            className="action-btn column-delete-btn"
+            aria-label={`列「${column.title}」を削除`}
+            onClick={() =>
+              confirmAction(
+                `「${column.title}」列を削除しますか？配下のすべてのタスクも削除されます。`,
+                () => void onRemoveColumn(column.id),
+              )
+            }
+          >
+            <Trash2 size={16} />
+          </button>
+        )}
       </div>
       {/* type を行ごとに分け、別の行のカラムへはドロップできないようにする
           (サーバーも同じ行内の移動だけを許可する) */}
@@ -152,6 +159,7 @@ export const BoardColumn = memo(function BoardColumn({
                 index={index}
                 key={`task-${task.id}`}
                 disableInteractiveElementBlocking
+                isDragDisabled={!canEdit}
               >
                 {(taskDragProvided, taskDragSnapshot) => {
                   const dueHighlight =
@@ -213,15 +221,17 @@ export const BoardColumn = memo(function BoardColumn({
           </div>
         )}
       </Droppable>
-      <div className="column-add-task">
-        <button
-          type="button"
-          className="column-add-task-btn"
-          onClick={() => onAddTask(column.id, rowId)}
-        >
-          <Plus size={15} /> タスクを追加
-        </button>
-      </div>
+      {canEdit && (
+        <div className="column-add-task">
+          <button
+            type="button"
+            className="column-add-task-btn"
+            onClick={() => onAddTask(column.id, rowId)}
+          >
+            <Plus size={15} /> タスクを追加
+          </button>
+        </div>
+      )}
     </div>
   );
 });

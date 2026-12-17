@@ -1,9 +1,12 @@
+import type { RowPermission } from "@kando/types";
 import { MAX_COMMENT_CONTENT_LENGTH } from "@kando/types/validation";
 import { useState, useRef, useMemo, type ReactNode } from "react";
 import { Trash2, Plus, GripVertical } from "lucide-react";
 import type { LocalTaskComment, TempId } from "../types";
 import { POSITION_GAP } from "../utils/constants";
-import { tempId } from "../utils/localId";
+import { isTemp, tempId } from "../utils/localId";
+import { useCurrentUser } from "../context/useCurrentUser";
+import { ConfirmDialog } from "./ConfirmDialog";
 
 const URL_REGEX = /https?:\/\/[^\s<>'"]+/g;
 
@@ -84,6 +87,16 @@ interface CommentSectionProps {
   comments: LocalTaskComment[];
   taskId: number;
   onCommentsChange: (comments: LocalTaskComment[]) => void;
+  /** 行の権限。`view` は表示のみ、`comment` は投稿と自分のコメントの編集・削除 */
+  permission?: RowPermission;
+  /** `comment` 権限のとき、コメントをすぐに投稿する */
+  onPostComment?: (content: string) => Promise<void>;
+  /** `comment` 権限のとき、自分のコメントをすぐに書き換える */
+  onUpdateComment?: (id: number, content: string) => Promise<void>;
+  /** `comment` 権限のとき、自分のコメントをすぐに削除する */
+  onDeleteComment?: (id: number) => Promise<void>;
+  /** 行の所有者は、他人のコメントも削除できる */
+  isRowOwner?: boolean;
 }
 
 /**
@@ -95,13 +108,38 @@ interface CommentSectionProps {
  * @param comments - 表示・編集対象のコメント配列
  * @param taskId - 親タスク ID(新規コメント作成時に使用)
  * @param onCommentsChange - コメント配列を更新するコールバック
+ * @param isRowOwner - ログインユーザーが行の所有者か
  * @returns コメントセクションの JSX 要素
  */
 export function CommentSection({
   comments,
   taskId,
   onCommentsChange,
+  permission = "edit",
+  onPostComment,
+  onUpdateComment,
+  onDeleteComment,
+  isRowOwner = false,
 }: CommentSectionProps) {
+  const canEdit = permission === "edit";
+  const currentUser = useCurrentUser();
+  const [actionError, setActionError] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<number | null>(null);
+
+  // 実際の可否はサーバーが判定する。ここでは操作の出し分けだけを行う
+  const canEditContent = (comment: LocalTaskComment) => {
+    if (permission === "view") return false;
+    if (isTemp(comment.id)) return true;
+    if (comment.user_id === null) return canEdit;
+    return comment.user_id === currentUser?.id;
+  };
+  const canDelete = (comment: LocalTaskComment) =>
+    isRowOwner || canEditContent(comment);
+
+  const showActionError = (err: unknown) =>
+    setActionError(err instanceof Error ? err.message : "操作に失敗しました");
+  const [posting, setPosting] = useState(false);
+  const [postError, setPostError] = useState<string | null>(null);
   const [commentSortMode, setCommentSortMode] =
     useState<CommentSortMode>("newest");
   const commentDragFromIndex = useRef<number | null>(null);
@@ -120,7 +158,25 @@ export function CommentSection({
    */
   const addComment = () => {
     const content = newCommentContent.trim();
-    if (!content) return;
+    if (!content || posting) return;
+
+    if (!canEdit) {
+      // タスク全体の保存はできないため、コメントだけを投稿する。失敗時は入力を残す
+      setPosting(true);
+      setPostError(null);
+      void onPostComment?.(content)
+        .then(() => {
+          setNewCommentContent("");
+          setAddingComment(false);
+        })
+        .catch((err: unknown) => {
+          setPostError(
+            err instanceof Error ? err.message : "投稿に失敗しました",
+          );
+        })
+        .finally(() => setPosting(false));
+      return;
+    }
 
     const newComment: LocalTaskComment = {
       id: tempId(),
@@ -128,6 +184,8 @@ export function CommentSection({
       content,
       created_at: new Date().toISOString(),
       position: (comments.length + 1) * POSITION_GAP,
+      user_id: currentUser?.id ?? null,
+      author_name: currentUser?.username ?? null,
     };
     onCommentsChange([...comments, newComment]);
     setNewCommentContent("");
@@ -156,6 +214,15 @@ export function CommentSection({
       setEditingCommentContent("");
       return;
     }
+    if (!canEdit) {
+      // 失敗したときは入力を残すため、成功してから編集を閉じる
+      if (typeof commentId !== "number") return;
+      setActionError(null);
+      void onUpdateComment?.(commentId, content)
+        .then(cancelCommentEdit)
+        .catch(showActionError);
+      return;
+    }
     onCommentsChange(
       comments.map((comment) =>
         comment.id === commentId ? { ...comment, content } : comment,
@@ -178,6 +245,11 @@ export function CommentSection({
    * @param commentId - 削除対象コメント ID
    */
   const removeComment = (commentId: number | TempId) => {
+    if (!canEdit) {
+      // すぐに削除されて取り消せないため、確認を挟む
+      if (typeof commentId === "number") setDeletingId(commentId);
+      return;
+    }
     onCommentsChange(comments.filter((comment) => comment.id !== commentId));
     if (editingCommentId === commentId) {
       cancelCommentEdit();
@@ -252,14 +324,16 @@ export function CommentSection({
         >
           最新順
         </button>
-        <button
-          type="button"
-          className={`btn btn-compact ${commentSortMode === "manual" ? "btn-primary" : ""}`}
-          onClick={() => setCommentSortMode("manual")}
-          aria-pressed={commentSortMode === "manual"}
-        >
-          手動順
-        </button>
+        {canEdit && (
+          <button
+            type="button"
+            className={`btn btn-compact ${commentSortMode === "manual" ? "btn-primary" : ""}`}
+            onClick={() => setCommentSortMode("manual")}
+            aria-pressed={commentSortMode === "manual"}
+          >
+            手動順
+          </button>
+        )}
       </div>
 
       {commentSortMode === "manual" && (
@@ -316,18 +390,23 @@ export function CommentSection({
                       <GripVertical size={12} />
                     </span>
                   )}
+                  <span className="task-comment-author">
+                    {comment.author_name ?? "投稿者不明"}
+                  </span>
                   <span className="task-comment-time">
                     {formatCommentTimestamp(comment.created_at)}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  className="checklist-del modal-del-btn"
-                  onClick={() => removeComment(comment.id)}
-                  aria-label={`コメント「${comment.content}」を削除`}
-                >
-                  <Trash2 size={12} />
-                </button>
+                {canDelete(comment) && (
+                  <button
+                    type="button"
+                    className="checklist-del modal-del-btn"
+                    onClick={() => removeComment(comment.id)}
+                    aria-label={`コメント「${comment.content}」を削除`}
+                  >
+                    <Trash2 size={12} />
+                  </button>
+                )}
               </div>
 
               {editingCommentId === comment.id ? (
@@ -375,6 +454,10 @@ export function CommentSection({
                     </button>
                   </div>
                 </div>
+              ) : !canEditContent(comment) ? (
+                <div className="task-comment-content-btn">
+                  {renderTextWithLinks(comment.content)}
+                </div>
               ) : (
                 <div
                   className="task-comment-content-btn"
@@ -400,7 +483,25 @@ export function CommentSection({
         </div>
       )}
 
-      {addingComment ? (
+      {(postError ?? actionError) && (
+        <p className="login-error" role="alert">
+          {postError ?? actionError}
+        </p>
+      )}
+
+      {deletingId !== null && (
+        <ConfirmDialog
+          message="このコメントを削除しますか？"
+          onConfirm={() => {
+            setDeletingId(null);
+            setActionError(null);
+            void onDeleteComment?.(deletingId).catch(showActionError);
+          }}
+          onCancel={() => setDeletingId(null)}
+        />
+      )}
+
+      {permission === "view" ? null : addingComment ? (
         <div className="add-sub-form" style={{ marginTop: "0.5rem" }}>
           <textarea
             autoFocus
@@ -428,6 +529,7 @@ export function CommentSection({
               className="btn btn-primary"
               style={{ padding: "0.25rem 0.5rem", fontSize: "0.75rem" }}
               onClick={addComment}
+              disabled={posting}
             >
               追加
             </button>

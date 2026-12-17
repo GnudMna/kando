@@ -10,7 +10,7 @@ import {
   updateMemo,
 } from "../api/memos";
 import { queryKeys } from "../api/queryKeys";
-import type { Memo, MemoSummary } from "@kando/types";
+import type { Memo, MemoPermission, MemoSummary } from "@kando/types";
 
 /**
  * メモ一覧(本文なし)の取得・更新を React Query で管理する。
@@ -101,16 +101,24 @@ export function useMemoMutations() {
   });
 
   const setShared = useMutation({
-    mutationFn: ({ id, shared }: { id: number; shared: boolean }) =>
-      setMemoShared(id, shared),
+    mutationFn: ({
+      id,
+      shared,
+      permission,
+    }: {
+      id: number;
+      shared: boolean;
+      permission?: MemoPermission;
+    }) => setMemoShared(id, shared, permission),
     onSuccess: (memo) => {
       // 共有設定は本文と revision を変えないため、表示中の下書きと競合しない
+      const { shared, shared_permission } = memo;
       queryClient.setQueryData<Memo>(queryKeys.memos.detail(memo.id), (old) =>
-        old ? { ...old, shared: memo.shared } : memo,
+        old ? { ...old, shared, shared_permission } : memo,
       );
       setMemosCache((memos) =>
         memos.map((m) =>
-          m.id === memo.id ? { ...m, shared: memo.shared } : m,
+          m.id === memo.id ? { ...m, shared, shared_permission } : m,
         ),
       );
     },

@@ -1,12 +1,18 @@
 import { useState, useEffect, useCallback, useRef, useMemo } from "react";
 import { Plus, Trash2, X, FileText, Users } from "lucide-react";
-import { fetchMemo, updateMemo, type MemoSummary } from "../api/memos";
+import {
+  fetchMemo,
+  updateMemo,
+  type MemoPermission,
+  type MemoSummary,
+} from "../api/memos";
 import { ApiError } from "../api/client";
 import { queryKeys } from "../api/queryKeys";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   MAX_MEMO_CONTENT_LENGTH,
   MAX_MEMO_TITLE_LENGTH,
+  MEMO_PERMISSIONS,
 } from "@kando/types/validation";
 import {
   useMemoDetailQuery,
@@ -17,7 +23,7 @@ import { ConfirmDialog } from "./ConfirmDialog";
 import { useDraggable } from "../hooks/useDraggable";
 import { useAppNavigation } from "../context/useAppNavigation";
 import { useCurrentUser } from "../context/useCurrentUser";
-import { isOwnedBy } from "../utils/ownership";
+import { canManageMemo, isOwnedBy } from "../utils/ownership";
 
 const memoDateFormatter = new Intl.DateTimeFormat("ja-JP", {
   month: "short",
@@ -63,56 +69,94 @@ function resolveInitialTarget(
   return memos[0];
 }
 
+const PERMISSION_LABELS: Record<MemoPermission, string> = {
+  view: "閲覧のみ",
+  edit: "編集可",
+  manage: "管理 (削除・共有設定も可)",
+};
+
+/** 作成者以外に表示する、権限ごとにできることの説明 */
+const PERMISSION_NOTES: Record<MemoPermission, string> = {
+  view: "閲覧のみできます。",
+  edit: "編集できますが、削除と関連タスクの変更はできません。",
+  manage: "編集・削除と、共有設定の変更ができます。",
+};
+
 /** `MemoShareControl` コンポーネントの props。 */
 interface MemoShareControlProps {
   memo: MemoSummary;
   isOwner: boolean;
+  canManage: boolean;
   pending: boolean;
-  onChange: (shared: boolean) => void;
+  onChange: (shared: boolean, permission?: MemoPermission) => void;
 }
 
 /**
- * メモの共有設定。作成者には切り替えを、共有されたメモでは作成者名を表示する。
+ * メモの共有設定。作成者と管理権限を持つユーザーには共有の切り替えと権限の選択を、
+ * 共有されたメモでは作成者名と自分ができることを表示する。
  * @param props - `MemoShareControlProps`(同ファイル interface を参照)
  * @returns 共有設定の JSX 要素
  */
 function MemoShareControl({
   memo,
   isOwner,
+  canManage,
   pending,
   onChange,
 }: MemoShareControlProps) {
-  if (!isOwner) {
-    return (
-      <p className="memo-share-note">
-        <Users size={12} aria-hidden="true" />
-        {memo.owner_username}{" "}
-        さんが共有したメモです。編集できますが、削除と関連タスクの変更は作成者だけが行えます。
-      </p>
-    );
-  }
   return (
-    <label className="memo-share-toggle">
-      <input
-        type="checkbox"
-        checked={memo.shared}
-        disabled={pending}
-        onChange={(e) => onChange(e.target.checked)}
-      />
-      <span>
-        共有する
-        <span className="memo-share-hint">
-          関連タスクの行のメンバーも閲覧・編集できます
-        </span>
-      </span>
-    </label>
+    <>
+      {!isOwner && (
+        <p className="memo-share-note">
+          <Users size={12} aria-hidden="true" />
+          {memo.owner_username} さんが共有したメモです。
+          {PERMISSION_NOTES[memo.shared_permission]}
+        </p>
+      )}
+      {canManage && (
+        <div className="memo-share-settings">
+          <label className="memo-share-toggle">
+            <input
+              type="checkbox"
+              checked={memo.shared}
+              disabled={pending}
+              onChange={(e) => onChange(e.target.checked)}
+            />
+            <span>
+              共有する
+              <span className="memo-share-hint">
+                関連タスクの行のメンバーが対象です
+              </span>
+            </span>
+          </label>
+          {memo.shared && (
+            <label className="memo-share-permission">
+              共有相手の権限
+              <select
+                value={memo.shared_permission}
+                disabled={pending}
+                onChange={(e) =>
+                  onChange(true, e.target.value as MemoPermission)
+                }
+              >
+                {MEMO_PERMISSIONS.map((permission) => (
+                  <option key={permission} value={permission}>
+                    {PERMISSION_LABELS[permission]}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
 /**
  * メモ帳パネル。
  * メモの一覧・作成・編集・削除・自動保存と共有設定を提供する。
- * ほかのユーザーから共有されたメモは編集できるが、削除と共有設定の変更は作成者だけが行える。
+ * ほかのユーザーから共有されたメモでできる操作は、共有相手の権限 (閲覧・編集・管理) で決まる。
  * @param onClose - パネルを閉じるコールバック
  * @returns メモ帳パネルの JSX 要素
  */
@@ -178,6 +222,10 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
   } | null>(null);
 
   const selectedMemo = selectedSummary;
+  const readOnly =
+    selectedMemo !== null &&
+    !isOwnedBy(selectedMemo.user_id, me) &&
+    selectedMemo.shared_permission === "view";
   const memosRef = useRef(memos);
   const loading = isLoading;
   const displayError =
@@ -281,7 +329,8 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
             memosRef.current.find((m) => m.id === memoId)?.title.trim() ||
             "無題のメモ";
           const conflict = err instanceof ApiError && err.status === 409;
-          if (conflict) {
+          // 403 は権限が下げられた場合。一覧を取り直して画面の操作を権限に合わせる
+          if (conflict || (err instanceof ApiError && err.status === 403)) {
             // 最新の内容を取り直す。入力中の内容と revision はそのまま残し、上書き保存はしない
             void queryClient.invalidateQueries({
               queryKey: queryKeys.memos.detail(memoId),
@@ -349,7 +398,7 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
     }, AUTOSAVE_DELAY_MS);
   }, [persist]);
 
-  const flushPendingSave = useCallback(() => {
+  const flushPendingSave = useCallback((): Promise<void> | undefined => {
     if (autosaveTimer.current) {
       clearTimeout(autosaveTimer.current);
       autosaveTimer.current = null;
@@ -362,7 +411,7 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
       savedRef.current.content === content
     )
       return;
-    void persist(memoId, title, content);
+    return persist(memoId, title, content);
   }, [persist]);
 
   const handleTitleChange = useCallback(
@@ -399,11 +448,13 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
         title: "新しいメモ",
         content: "",
       });
+      // 作成の応答待ちの間の入力も含めて、切り替える直前に保存する
+      void flushPendingSave();
       switchTo(memo.id);
     } catch (err) {
       setError(err instanceof Error ? err.message : "作成に失敗しました");
     }
-  }, [switchTo]);
+  }, [flushPendingSave, switchTo]);
 
   const handleDelete = useCallback(
     async (id: number) => {
@@ -420,9 +471,37 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
     [memos, selectedId, switchTo],
   );
 
+  const handleShareChange = useCallback(
+    async (memo: MemoSummary, shared: boolean, permission?: MemoPermission) => {
+      setError(null);
+      // 共有を解除すると保存できなくなることがあるため、未保存の入力を先に保存する
+      await flushPendingSave();
+      await saveChainRef.current;
+      try {
+        await setShared.mutateAsync({ id: memo.id, shared, permission });
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "共有設定の変更に失敗しました",
+        );
+        return;
+      }
+      // 作成者以外が共有を解除すると見られなくなるため、一覧から外す
+      if (!shared && !isOwnedBy(memo.user_id, me)) {
+        queryClient.removeQueries({
+          queryKey: queryKeys.memos.detail(memo.id),
+        });
+        queryClient.setQueryData<MemoSummary[]>(queryKeys.memos.list(), (old) =>
+          old?.filter((m) => m.id !== memo.id),
+        );
+        switchTo(memosRef.current.find((m) => m.id !== memo.id)?.id ?? null);
+      }
+    },
+    [flushPendingSave, setShared, me, queryClient, switchTo],
+  );
+
   useEffect(() => {
     return () => {
-      flushPendingSave();
+      void flushPendingSave();
     };
   }, [flushPendingSave]);
 
@@ -642,7 +721,7 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
                   </span>
                 )}
               </div>
-              {isOwnedBy(memo.user_id, me) && (
+              {canManageMemo(memo, me) && (
                 <button
                   type="button"
                   className="memo-delete-btn"
@@ -676,6 +755,7 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
                 aria-label="メモタイトル"
                 maxLength={MAX_MEMO_TITLE_LENGTH}
                 disabled={!ready}
+                readOnly={readOnly}
               />
               <textarea
                 className="memo-content-input"
@@ -685,26 +765,17 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
                 aria-label="メモ内容"
                 maxLength={MAX_MEMO_CONTENT_LENGTH}
                 disabled={!ready}
+                readOnly={readOnly}
               />
               {selectedMemo && (
                 <MemoShareControl
                   memo={selectedMemo}
                   isOwner={isOwnedBy(selectedMemo.user_id, me)}
+                  canManage={canManageMemo(selectedMemo, me)}
                   pending={setShared.isPending}
-                  onChange={(shared) => {
-                    setError(null);
-                    setShared.mutate(
-                      { id: selectedMemo.id, shared },
-                      {
-                        onError: (err) =>
-                          setError(
-                            err instanceof Error
-                              ? err.message
-                              : "共有設定の変更に失敗しました",
-                          ),
-                      },
-                    );
-                  }}
+                  onChange={(shared, permission) =>
+                    void handleShareChange(selectedMemo, shared, permission)
+                  }
                 />
               )}
               {selectedMemo && selectedMemo.tasks.length > 0 && (

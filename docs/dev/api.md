@@ -23,15 +23,15 @@ Docker Compose 起動時:
 
 ## 共通仕様
 
-- 認証が要らないのは `/api/health`・`/api/liveness`・`/api/auth/*`・`/api/openapi.json`・`/api/docs` だけ。それ以外は JWT 認証が必須 ([認証](#認証))
+- 認証が要らないのは `/api/health`・`/api/liveness`・`/api/auth/status`・`/api/auth/register`・`/api/auth/login`・`/api/auth/logout`・`/api/openapi.json`・`/api/docs` だけ。それ以外は JWT 認証が必須 ([認証](#認証))
 - リクエストボディとクエリパラメータは [`@kando/types`](../../packages/types/README.md) の Zod スキーマで検証し、違反は 400 を返す
-- 共有とアクセス権: ボードのデータ (行とその配下のカラム・タスク・サブタスク・チェックリスト・コメント) は、行の所有者と共有メンバーが読み書きできる。行の名前変更・削除とメンバーの管理は所有者だけ ([行の共有](#行の共有))。アクセスできない対象は 404、見えるが権限のない操作は 403 を返す
+- 共有とアクセス権: ボードのデータ (行とその配下のカラム・タスク・サブタスク・チェックリスト・コメント) は、行の所有者と共有メンバーが読める。書き込めるのは所有者と、権限を持つメンバー。行の名前変更・削除とメンバーの管理は所有者だけ ([行の共有](#行の共有))。アクセスできない対象は 404、見えるが権限のない操作は 403 を返す
 - ほかのブラウザへの反映: 更新が成功すると、同じユーザーと、行を共有しているユーザーの接続へ [変更通知](#変更通知-apievents) を送る
-- 同時更新の検出: タスク (スナップショット保存) とメモは `revision` を持ち、古い `revision` での更新は 409 を返す ([スナップショット保存](#タスクのスナップショット保存)・[メモ](#メモ-apimemos))
+- 同時更新の検出: タスク (スナップショット保存、`PUT /api/tasks/:id` は任意) とメモは `revision` を持ち、古い `revision` での更新は 409 を返す ([スナップショット保存](#タスクのスナップショット保存)・[メモ](#メモ-apimemos))
 - JSON ボディの上限は 100kb。`/api/memos` はメモ本文（最大 50,000 文字）を収めるため 512kb、`POST /api/tasks` と `PUT /api/tasks/:id/snapshot` はコメント・サブタスクを全件送るため 2mb
 - 不正な JSON は 400、ボディの上限超過は 413 を返す
 - パス・ボディ・クエリの ID は PostgreSQL の `INTEGER` 上限（2147483647）以下でなければ 400 になる
-- タスクとカラムの並び順は対象行をロックしてから採番する。希望位置が衝突するか間隔が潰れたときは並び全体を 1000 刻みに振り直し、`POST /api/tasks`・`PUT /api/tasks/:id/move`・`PUT /api/columns/:id/move`・`POST /api/columns` のレスポンスに `rebalanced: [{ id, position }]` を含める。振り直しがなければ `rebalanced` は含まれない
+- タスクとカラムの並び順は対象行をロックしてから採番する。希望位置が衝突するか間隔が潰れたときは並び全体を 1000 刻みに振り直し、`POST /api/tasks`・`PUT /api/tasks/:id/move`・`PUT /api/columns/:id/move`・`POST /api/columns`・`PUT /api/rows/:id/move` のレスポンスに `rebalanced: [{ id, position }]` を含める。振り直しがなければ `rebalanced` は含まれない
 
 ## ヘルスチェック
 
@@ -48,6 +48,7 @@ Docker Compose 起動時:
 | `POST`   | `/api/auth/register` | 初回ユーザー登録・JWT 発行（パスワード 12 文字以上・UTF-8 で 72 バイト以下。登録済みなら 403） |
 | `POST`   | `/api/auth/login`    | ログイン・JWT 発行                                                                             |
 | `POST`   | `/api/auth/logout`   | ログアウト（この端末のセッションを削除し、Cookie を削除）                                      |
+| `GET`    | `/api/auth/verify`   | 認証済みかを確認する（未認証は 401）。要認証                                                   |
 | `GET`    | `/api/auth/me`       | ログイン中のユーザー（`id`・`username`・`is_admin`）。要認証                                   |
 | `PUT`    | `/api/auth/password` | 自分のパスワード変更（`current_password`・`new_password`）。要認証                             |
 
@@ -87,6 +88,8 @@ Docker Compose 起動時:
 
 対象は本人が所有する行と共有された行です。行には所有者の `user_id`・`owner_username` と、所有者を除く共有メンバーの人数 `member_count` が付きます (行の作成・タイトル更新のレスポンスも同じ)。
 
+`q` を指定した検索の結果は、新しいタスクから最大 200 件です。上限で打ち切ったときは、応答ヘッダー `X-Search-Truncated: true` を付けます (CORS でも読めるように公開しています)。
+
 行は `position`、同値なら `id` の昇順で返します。`position` が重複していても順序が確定するため、`limit` / `offset` によるページングが安定します。
 
 ## 行 (`/api/rows`)
@@ -96,19 +99,38 @@ Docker Compose 起動時:
 | `POST`   | `/api/rows`                      | 行を作成                                     |
 | `POST`   | `/api/rows/with-default-columns` | 行 + デフォルト3列を作成                     |
 | `PUT`    | `/api/rows/:id`                  | 行タイトル更新（所有者のみ）                 |
+| `PUT`    | `/api/rows/:id/move`             | 自分から見た行の並び順を更新                 |
 | `DELETE` | `/api/rows/:id`                  | 行削除（配下は CASCADE。所有者のみ）         |
 | `GET`    | `/api/rows/:id/members`          | 所有者と共有メンバーを取得                   |
 | `POST`   | `/api/rows/:id/members`          | 共有メンバーを追加（`username`。所有者のみ） |
+| `PUT`    | `/api/rows/:id/members/:userId`  | 共有メンバーの権限を変更（所有者のみ）       |
 | `DELETE` | `/api/rows/:id/members/:userId`  | 共有メンバーを外す                           |
 
 ### 行の共有
 
 - 行の所有者は `rows.user_id`、共有メンバーは `row_members` に持つ。アクセスの判定は、両者をまとめたビュー `row_access (row_id, user_id)` で `r.id IN (SELECT row_id FROM row_access WHERE user_id = $n)` と書く
-- メンバーは行の中身 (カラム・タスク・サブタスク・チェックリスト・コメント) を所有者と同じく作成・更新・削除できる。行タイトルの更新・行の削除・メンバーの追加は所有者だけで、メンバーが行うと 403
+- メンバーができる操作は `row_members.permission` (ビュー `row_access` の `permission`。所有者は常に `edit`) で決まる。行タイトルの更新・行の削除・メンバーの追加と権限の変更は所有者だけ。権限のない操作は 403
+
+  | `permission`  | 閲覧 | コメントの投稿 | 行の中身の作成・更新・削除 |
+  | :------------ | :--: | :------------: | :------------------------: |
+  | `view` (既定) |  可  |      不可      |            不可            |
+  | `comment`     |  可  |       可       |            不可            |
+  | `edit`        |  可  |       可       |             可             |
+
+- コメントの編集・削除は、権限の表とは別に投稿者で決まる ([コメント](#コメント-apitask-comments))
+- 行のレスポンス (ボード・目次) と `GET /api/tasks/:id` の `permission` は、取得したユーザーの権限。`GET /api/tasks/:id` は、行の所有者かどうか (`is_row_owner`) も返す
+- タスクとメモの関連付け・解除には、タスクの行の `edit` も必要 (メモの作成者による解除を除く)
 - ユーザー名は大文字小文字を区別せずに一意で、ログイン・登録・共有相手の指定は `lower(username)` で照合する
 - `POST /api/rows/:id/members` は存在しないユーザー名なら 404、所有者自身なら 409。すでにメンバーなら何もしない
+- 行の並び順は利用者ごとに持つ。`PUT /api/rows/:id/move` (ボディは `position`) は `row_positions` に自分の並び順を保存し、ほかの利用者の表示は変えない。閲覧できる行なら権限を問わず並べ替えられる。並べ替えていない行は `rows.position` の順になる。レスポンスは `{ id, position }` (振り直し時は `rebalanced` も)。変更通知は操作した利用者にだけ送る
 - `DELETE /api/rows/:id/members/:userId` は、所有者なら誰でも外せる。メンバーは自分だけを外せ (共有から抜ける)、ほかのメンバーを外すと 403。メンバーでないユーザーは 404
-- 共有相手の選択には `GET /api/users`（全ユーザーの `id`・`username`。認証済みなら誰でも取得できる）を使う
+- 共有相手の選択には [`GET /api/users`](#ユーザー一覧-apiusers) を使う
+
+## ユーザー一覧 (`/api/users`)
+
+| メソッド | パス         | 説明                                                                           |
+| -------- | ------------ | ------------------------------------------------------------------------------ |
+| `GET`    | `/api/users` | 全ユーザーの `id`・`username` (共有相手の選択用。認証済みなら誰でも取得できる) |
 
 ## ユーザー管理 (`/api/admin/users`)
 
@@ -149,7 +171,7 @@ Docker Compose 起動時:
 
 補足:
 
-- `PUT /api/tasks/:id` のボディは `content` / `start_date` / `due_date` / `completed` のいずれか 1 つ以上を指定
+- `PUT /api/tasks/:id` のボディは `content` / `start_date` / `due_date` / `completed` のいずれか 1 つ以上を指定。`revision`（任意）を添えると現在値と一致するときだけ更新し、不一致は 409 を返す。省略すると後勝ちで更新する（画面のチェック切り替えや日付ドラッグは 1 項目の絶対値を送るだけで、コメントなど子要素の変更でも `revision` が進むため、`revision` を付けていない）
 - `start_date`（開始日）と `due_date`（期限）は `YYYY-MM-DD` 形式（`null` で解除可）
 - 開始日は期限以前でなければならない。両方を送ったときは入力検証で、片方だけを更新して逆転する場合は DB の CHECK 制約で 400 を返す（タスク・サブタスク共通）
 - `POST /api/tasks` に `completed` / `checklists` / `subtasks` / `comments` を指定すると、タスクと子要素を単一トランザクションで作成する。子要素の形式はスナップショット保存と同じだが、すべて新規作成のため `id` は指定できない
@@ -187,6 +209,16 @@ Docker Compose 起動時:
 | `PUT`    | `/api/task-comments/:id` | コメント本文・並び順更新 |
 | `DELETE` | `/api/task-comments/:id` | コメント削除             |
 
+コメントは `user_id` (投稿者) と `author_name` (投稿者のユーザー名) を持つ。投稿者の記録がないコメントと、削除されたユーザーのコメントはどちらも `null`。
+
+| 操作         | できるユーザー                                                                  |
+| :----------- | :------------------------------------------------------------------------------ |
+| 本文の更新   | 投稿者 (`comment` 以上の権限が必要)。投稿者が `null` なら `edit` 権限のユーザー |
+| 削除         | 本文を更新できるユーザーと、行の所有者                                          |
+| 並び順の更新 | `edit` 権限のユーザー                                                           |
+
+できない操作は 403 を返す。`PUT /api/tasks/:id/snapshot` も同じ制限で、許可されないコメントの書き換え・削除を含む保存は全体が 403 になる。
+
 ## メモ (`/api/memos`)
 
 | メソッド | パス                           | 説明                                                                 |
@@ -195,14 +227,24 @@ Docker Compose 起動時:
 | `GET`    | `/api/memos/:id`               | メモ 1 件（本文付き）                                                |
 | `POST`   | `/api/memos`                   | メモ作成                                                             |
 | `PUT`    | `/api/memos/:id`               | メモタイトル・本文更新（`revision` 必須）                            |
-| `DELETE` | `/api/memos/:id`               | メモ削除（204。作成者のみ）                                          |
-| `PUT`    | `/api/memos/:id/shared`        | 共有設定（`shared`。作成者のみ）                                     |
+| `DELETE` | `/api/memos/:id`               | メモ削除（204。作成者と `manage` 権限）                              |
+| `PUT`    | `/api/memos/:id/shared`        | 共有設定（`shared`・`shared_permission`。作成者と `manage` 権限）    |
 | `POST`   | `/api/memos/:id/tasks`         | タスクをメモにリンク（作成者のみ）                                   |
 | `DELETE` | `/api/memos/:id/tasks/:taskId` | タスクとメモのリンク解除（作成者のみ）                               |
 
 - `PUT /api/memos/:id` はリクエストの `revision` が現在値と一致するときだけタイトル・本文を更新し、`revision` を 1 進める。不一致は 409 を返す
 - 関連タスクの追加・解除と共有設定の変更では `revision` は進まない
-- `shared` が `true` のメモは、紐付いたタスクの行にアクセスできるユーザー (所有者・共有メンバー) も取得・更新できる。削除・共有設定・関連タスクの変更は作成者だけで、共有先のユーザーが行うと 403
+- `shared` が `true` のメモは、紐付いたタスクの行にアクセスできるユーザー (所有者・共有メンバー) も取得できる。作成者以外ができる操作は `shared_permission` で決まる (メモごとに 1 つで、共有先の全員に適用する)。権限のない操作は 403
+
+  | `shared_permission` | 取得 | タイトル・本文の更新 | 削除・共有設定の変更 |
+  | :------------------ | :--: | :------------------: | :------------------: |
+  | `view` (既定)       |  可  |         不可         |         不可         |
+  | `edit`              |  可  |          可          |         不可         |
+  | `manage`            |  可  |          可          |          可          |
+
+- `PUT /api/memos/:id/shared` の `shared_permission` は省略でき、省略すると変わらない
+- 関連タスクの追加・解除は、メモを見られる人が変わるため作成者だけが行える
+- 作成者以外が共有を解除すると、以後そのメモは取得できない (その操作のレスポンスは返る)
 - メモの `tasks` には、取得したユーザーがアクセスできる行のタスクだけが入る。`owner_username` は作成者のユーザー名
 
 ## 変更通知 (`/api/events`)
@@ -229,9 +271,9 @@ Docker Compose 起動時:
 
 フロントエンドは `detail=summary` で取得したタスクを編集する際、保存前に `GET /api/tasks/:id` で詳細を読み込みます。詳細未取得のまま保存すると、チェックリスト等が意図せず削除されるため、クライアント側でも読み込み完了を待ってからリクエストします。
 
-`revision` には取得時のタスクの値を入れます。サーバーの現在値と一致したときだけ保存し、`revision` を 1 進めます。一致しなければ別の更新が先に入っているため 409 を返します。`PUT /api/tasks/:id` など他の更新でも `revision` は進むので、クライアントは更新レスポンスの `revision` をキャッシュへ反映する必要があります。
+`revision` には取得時のタスクの値を入れます。サーバーの現在値と一致したときだけ保存し、`revision` を 1 進めます。一致しなければ別の更新が先に入っているため 409 を返します。`PUT /api/tasks/:id` など他の更新でも `revision` は進むので、クライアントは更新レスポンスの `revision` をキャッシュへ反映する必要があります。ただし、レスポンスの `revision` が「手元の値 + 1」でないときは他の更新が入っているため、`revision` だけを反映せず `GET /api/tasks/:id` で子要素ごと取り直します (そのまま保存すると、手元に無いサブタスク・チェックリスト・コメントが削除されます)。
 
-サブタスク・チェックリスト項目・コメントの個別 API（`/api/subtasks`、`/api/checklist-items`、`/api/task-comments` の作成・更新・削除）も、親タスクを `FOR UPDATE` でロックしたうえで同じトランザクション内で `revision` を 1 進めます。これらのレスポンスは子要素だけで `revision` を含まないため、クライアントは `GET /api/tasks/:id` でタスクを取り直して `revision` を更新します。
+サブタスク・チェックリスト項目・コメントの個別 API（`/api/subtasks`、`/api/checklist-items`、`/api/task-comments` の作成・更新・削除）も、親タスクを `FOR UPDATE` でロックしたうえで同じトランザクション内で `revision` を 1 進めます。これらのレスポンスは子要素だけで `revision` を含まないため、クライアントは `GET /api/tasks/:id` でタスクを取り直し、`revision` と子要素をまとめて更新します。
 
 `id` を持つ子要素は更新、`id` のない子要素は新規作成、リクエストに含まれない既存の子要素は削除されます。並び順は配列の順になります（サブタスク・チェックリスト・コメントとも、保存時に `position` を 1000 刻みで振り直します）。そのタスクに属さない `id` を指定すると 400 を返します。タスク・サブタスクの `start_date` とサブタスクの `due_date` を省略すると未設定、`completed` を省略すると未完了として保存します。
 

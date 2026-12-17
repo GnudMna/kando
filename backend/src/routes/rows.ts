@@ -5,7 +5,9 @@ import {
   createRowWithDefaultColumns,
   deleteRow,
   getRowMembers,
+  moveRow,
   removeRowMember,
+  setRowMemberPermission,
   updateRowTitle,
 } from "../services/rowsService.js";
 import { parseId, validateBody } from "../middleware/validate.js";
@@ -13,9 +15,14 @@ import { asyncHandler } from "../middleware/asyncHandler.js";
 import {
   addRowMemberBodySchema,
   createRowBodySchema,
+  moveRowBodySchema,
+  updateRowMemberBodySchema,
   updateRowTitleBodySchema,
+  type MoveRowBody,
+  type UpdateRowMemberBody,
 } from "@kando/types/validation";
 import { addChangeRecipients } from "../middleware/publishChanges.js";
+import { withRebalanced } from "../utils/positionSlot.js";
 
 const router = Router();
 
@@ -66,6 +73,25 @@ router.put(
     }
     const { title } = req.body as { title: string };
     res.json(await updateRowTitle(id, title, req.userId!));
+  }),
+);
+
+router.put(
+  "/:id/move",
+  validateBody(moveRowBodySchema),
+  /**
+   * PUT /api/rows/:id/move
+   * リクエストしたユーザーから見た行の表示順を更新する。閲覧できる行なら並べ替えられる。
+   */
+  asyncHandler(async (req, res) => {
+    const id = parseId(req.params.id);
+    if (!id) {
+      res.status(400).json({ error: "Invalid ID" });
+      return;
+    }
+    const { position } = req.body as MoveRowBody;
+    const moved = await moveRow(id, position, req.userId!);
+    res.json(withRebalanced(moved.row, moved.rebalanced));
   }),
 );
 
@@ -124,6 +150,27 @@ router.post(
     }
     const { username } = req.body as { username: string };
     res.json(await addRowMember(id, username, req.userId!));
+  }),
+);
+
+router.put(
+  "/:id/members/:userId",
+  validateBody(updateRowMemberBodySchema),
+  /**
+   * PUT /api/rows/:id/members/:userId
+   * 共有メンバーの権限を変える。所有者だけが変えられる。
+   */
+  asyncHandler(async (req, res) => {
+    const id = parseId(req.params.id);
+    const memberId = parseId(req.params.userId);
+    if (!id || !memberId) {
+      res.status(400).json({ error: "Invalid ID" });
+      return;
+    }
+    const { permission } = req.body as UpdateRowMemberBody;
+    res.json(
+      await setRowMemberPermission(id, memberId, permission, req.userId!),
+    );
   }),
 );
 

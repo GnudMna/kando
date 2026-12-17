@@ -13,6 +13,11 @@ vi.mock("../src/repositories/tasksRepository.js", () => ({
   updateTaskPositions: vi.fn(),
 }));
 
+vi.mock("../src/repositories/taskCommentsRepository.js", () => ({
+  isTaskRowOwner: vi.fn(async () => false),
+  lockTaskComments: vi.fn(async () => []),
+}));
+
 vi.mock("../src/db.js", () => ({
   pool: {
     query: vi.fn(),
@@ -23,7 +28,7 @@ vi.mock("../src/db.js", () => ({
 import * as repository from "../src/repositories/tasksRepository.js";
 import * as service from "../src/services/tasksService.js";
 import { pool } from "../src/db.js";
-import { HttpError, NotFoundError } from "../src/errors.js";
+import { ConflictError, HttpError, NotFoundError } from "../src/errors.js";
 import type { Task, TaskSnapshotPayload } from "@kando/types";
 
 type MockFn = ReturnType<typeof vi.fn>;
@@ -149,6 +154,7 @@ describe("tasksService", () => {
         client,
         baseTask.id,
         comments,
+        99,
       );
       const statements = client.query.mock.calls.map(([sql]) => String(sql));
       expect(statements.at(-1)).toBe("COMMIT");
@@ -257,10 +263,44 @@ describe("tasksService", () => {
     });
 
     it("対象タスクが無い場合 NotFoundError を投げる", async () => {
-      mockedPool.query.mockResolvedValueOnce({ rows: [] });
+      mockedPool.query
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [] });
 
       await expect(
         service.updateTask(1, { content: "更新" }, 99),
+      ).rejects.toThrow(NotFoundError);
+    });
+
+    it("revision を指定すると WHERE で照合する", async () => {
+      mockedPool.query.mockResolvedValueOnce({ rows: [baseTask] });
+
+      await service.updateTask(1, { completed: true }, 99, 5);
+
+      expect(mockedPool.query).toHaveBeenCalledWith(
+        expect.stringContaining("AND revision = $4"),
+        [true, 1, 99, 5],
+      );
+    });
+
+    it("revision が一致せずタスクは存在する場合 ConflictError を投げる", async () => {
+      mockedPool.query
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [{ "?column?": 1 }] });
+
+      await expect(
+        service.updateTask(1, { completed: true }, 99, 5),
+      ).rejects.toThrow(ConflictError);
+    });
+
+    it("revision 指定でもタスクが無ければ NotFoundError を投げる", async () => {
+      mockedPool.query
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [] });
+
+      await expect(
+        service.updateTask(1, { completed: true }, 99, 5),
       ).rejects.toThrow(NotFoundError);
     });
 
@@ -479,7 +519,9 @@ describe("tasksService", () => {
     });
 
     it("対象が無い場合は false を返す", async () => {
-      mockedPool.query.mockResolvedValueOnce({ rowCount: 0 });
+      mockedPool.query
+        .mockResolvedValueOnce({ rowCount: 0 })
+        .mockResolvedValueOnce({ rows: [] });
 
       await expect(service.deleteTask(1, 99)).resolves.toBe(false);
     });
@@ -560,6 +602,7 @@ describe("tasksService", () => {
         client,
         1,
         payload.comments,
+        99,
       );
       expect(client.query).toHaveBeenCalledWith("COMMIT");
       expect(client.release).toHaveBeenCalledTimes(1);
@@ -613,6 +656,7 @@ describe("tasksService", () => {
         if (statement.includes("FOR UPDATE") && statement.includes("tasks t")) {
           return { rows: [] };
         }
+        if (statement.startsWith("SELECT ra.permission")) return { rows: [] };
         throw new Error(`Unexpected SQL: ${statement}`);
       });
 
@@ -648,6 +692,8 @@ describe("tasksService", () => {
             content: "コメント",
             created_at: "2026-01-01T00:00:00.000Z",
             position: 1000,
+            user_id: 5,
+            author_name: "bob",
           },
         ],
         subtasks: [
@@ -788,6 +834,7 @@ describe("tasksService", () => {
         if (statement.includes("SELECT t.column_id")) {
           return { rows: [] };
         }
+        if (statement.startsWith("SELECT ra.permission")) return { rows: [] };
         throw new Error(`Unexpected SQL: ${statement}`);
       });
 
@@ -873,9 +920,12 @@ describe("tasksService", () => {
         { type: "subtask", id: 50 },
         [{ content: "新規サブ項目" }],
       );
-      expect(repository.syncTaskComments).toHaveBeenCalledWith(client, 1, [
-        { content: "コメント" },
-      ]);
+      expect(repository.syncTaskComments).toHaveBeenCalledWith(
+        client,
+        1,
+        [{ content: "コメント" }],
+        99,
+      );
     });
   });
 });

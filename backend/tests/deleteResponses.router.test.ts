@@ -102,6 +102,11 @@ describe("DELETE API response consistency", () => {
         if (sql.includes("FOR UPDATE OF t")) {
           return { rows: found ? [{ id: 1 }] : [] };
         }
+        if (found && sql.startsWith("SELECT tc.user_id")) {
+          return {
+            rows: [{ author_id: 99, permission: "edit", is_row_owner: false }],
+          };
+        }
         return { rowCount: found ? 1 : 0, rows: [] };
       });
       return;
@@ -123,6 +128,8 @@ describe("DELETE API response consistency", () => {
       rowCount: found ? 1 : 0,
       rows: [],
     });
+    // 削除できなかったときは、403 にするかを決める権限の確認が続く
+    if (!found) mockedPool.query.mockResolvedValueOnce({ rows: [] });
   }
 
   for (const testCase of cases) {

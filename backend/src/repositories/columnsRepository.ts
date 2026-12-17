@@ -1,3 +1,4 @@
+import { accessibleRowIds } from "./rowAccess.js";
 import type { PoolClient } from "pg";
 import type { DbColumn } from "../types.js";
 import type { Queryable } from "./rowsRepository.js";
@@ -41,7 +42,7 @@ export async function createColumn(
   userId: number,
 ): Promise<{ column: DbColumn; rebalanced: PositionSlot[] } | null> {
   const owner = await client.query(
-    "SELECT id FROM rows WHERE id = $1 AND id IN (SELECT row_id FROM row_access WHERE user_id = $2) FOR UPDATE",
+    `SELECT id FROM rows WHERE id = $1 AND id IN (${accessibleRowIds("$2", "edit")}) FOR UPDATE`,
     [row_id, userId],
   );
   if (!owner.rows[0]) return null;
@@ -85,7 +86,7 @@ export async function updateColumnTitle(
 ): Promise<DbColumn | null> {
   const result = await client.query<DbColumn>(
     `UPDATE columns SET title = $1
-     WHERE id = $2 AND row_id IN (SELECT row_id FROM row_access WHERE user_id = $3)
+     WHERE id = $2 AND row_id IN (${accessibleRowIds("$3", "edit")})
      RETURNING *`,
     [title, id, userId],
   );
@@ -109,7 +110,7 @@ export async function moveColumn(
   const owner = await client.query<{ row_id: number }>(
     `SELECT c.row_id FROM columns c
      JOIN rows r ON r.id = c.row_id
-     WHERE c.id = $1 AND r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)`,
+     WHERE c.id = $1 AND r.id IN (${accessibleRowIds("$2", "edit")})`,
     [id, userId],
   );
   if (!owner.rows[0]) return null;
@@ -156,7 +157,7 @@ export async function deleteColumn(
   userId: number,
 ): Promise<boolean> {
   const result = await client.query(
-    "DELETE FROM columns WHERE id = $1 AND row_id IN (SELECT row_id FROM row_access WHERE user_id = $2)",
+    `DELETE FROM columns WHERE id = $1 AND row_id IN (${accessibleRowIds("$2", "edit")})`,
     [id, userId],
   );
   return (result.rowCount ?? 0) > 0;

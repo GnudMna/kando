@@ -108,7 +108,7 @@ describe("board router", () => {
       string,
       unknown[],
     ];
-    expect(rowsSql).toContain("SELECT * FROM rows");
+    expect(rowsSql).toContain("SELECT r.* FROM rows r");
     // 所有する行と共有された行を返す
     expect(rowsSql).toContain(
       "WHERE id IN (SELECT row_id FROM row_access WHERE user_id = $1)",
@@ -125,7 +125,7 @@ describe("board router", () => {
     expect(cteSql).toContain("WITH");
     expect(cteSql).toContain("agg_cols");
     expect(cteSql).toContain("ANY($1::int[])");
-    expect(cteParams).toEqual([[2]]);
+    expect(cteParams).toEqual([[2], 99]);
   });
 
   it("GET /api/board?row_ids は指定した行だけをユーザーで絞って取得する", async () => {
@@ -152,7 +152,7 @@ describe("board router", () => {
     expect(rowsSql).toContain("AND id = ANY($2::int[])");
     expect(rowsParams).toEqual([99, [5, 3]]);
     const [, cteParams] = mockedPool.query.mock.calls[1] as [string, unknown[]];
-    expect(cteParams).toEqual([[3, 5]]);
+    expect(cteParams).toEqual([[3, 5], 99]);
   });
 
   it("GET /api/board は不正な row_ids を 400 で拒否する", async () => {
@@ -180,7 +180,7 @@ describe("board router", () => {
     // 所有者名と共有メンバー数を返す
     expect(sql).toContain("AS owner_username");
     expect(sql).toContain("AS member_count");
-    expect(sql).toContain("ORDER BY r.position ASC, r.id ASC");
+    expect(sql).toContain("ORDER BY position ASC, r.id ASC");
     expect(params).toEqual([99]);
   });
 

@@ -5,6 +5,10 @@
 
 export * from "./validation/index.js";
 
+/** 行に対する権限 (`view`: 閲覧のみ、`comment`: コメントの投稿も可、`edit`: 編集可) */
+export type RowPermission =
+  (typeof import("./validation/index.js").ROW_PERMISSIONS)[number];
+
 /** DB の `rows` テーブルに対応する行レコード。 */
 export interface DbRow {
   /** 行の一意 ID */
@@ -23,6 +27,8 @@ export interface RowSharing {
   owner_username: string | null;
   /** 所有者を除く共有メンバーの人数。0 なら共有していない */
   member_count: number;
+  /** 取得したユーザーの権限。所有者は常に `edit` */
+  permission: RowPermission;
 }
 
 /** 共有の状態を含む行レコード。行の作成・タイトル更新 API が返す。 */
@@ -83,6 +89,8 @@ export interface DbTaskComment {
   created_at: string;
   /** 表示順を表す浮動小数点値 */
   position: number;
+  /** 投稿者のユーザー ID。投稿者の記録がないか、削除されたユーザーの場合は `null` */
+  user_id: number | null;
 }
 
 /** DB の `subtasks` テーブルに対応するサブタスクレコード。 */
@@ -122,7 +130,10 @@ export interface DbChecklistItem {
 /** API レスポンスで使用するチェックリスト項目型。 */
 export interface ChecklistItem extends DbChecklistItem {}
 /** API レスポンスで使用するタスクコメント型。 */
-export interface TaskComment extends DbTaskComment {}
+export interface TaskComment extends DbTaskComment {
+  /** 投稿者のユーザー名。投稿者不明の場合は `null` */
+  author_name: string | null;
+}
 
 /** チェックリスト項目を含むサブタスク型。 */
 export interface Subtask extends DbSubtask {
@@ -132,6 +143,10 @@ export interface Subtask extends DbSubtask {
 
 /** サブタスク・チェックリスト・コメントを含むタスク型。 */
 export interface Task extends DbTask {
+  /** 取得したユーザーの行の権限。`GET /api/tasks/:id` だけが返す */
+  permission?: RowPermission;
+  /** 取得したユーザーが行の所有者かどうか。`GET /api/tasks/:id` だけが返す */
+  is_row_owner?: boolean;
   /** 配下のサブタスク */
   subtasks: Subtask[];
   /** タスク直下のチェックリスト項目 */
@@ -252,6 +267,16 @@ export interface TaskSnapshotPayload {
   revision: number;
 }
 
+/** 行の共有メンバー */
+export interface RowMember extends UserRef {
+  /** メンバーの権限 */
+  permission: RowPermission;
+}
+
+/** 共有メモの共有相手の権限 (`view`: 閲覧のみ、`edit`: 編集可、`manage`: 管理) */
+export type MemoPermission =
+  (typeof import("./validation/index.js").MEMO_PERMISSIONS)[number];
+
 /** DB の `memos` テーブルに対応するメモレコード。 */
 export interface DbMemo {
   /** メモの一意 ID */
@@ -264,8 +289,10 @@ export interface DbMemo {
   content: string;
   /** 改訂番号。タイトル・本文の更新ごとに 1 進む。更新時に読み込んだ値を送り、古い番号での更新は 409 になる */
   revision: number;
-  /** 共有フラグ。`true` のメモは、紐付いたタスクの行のメンバーも閲覧・編集できる */
+  /** 共有フラグ。`true` のメモは、紐付いたタスクの行のメンバーも閲覧できる */
   shared: boolean;
+  /** 共有相手の権限。`shared` が `false` の間は使わない */
+  shared_permission: MemoPermission;
   /** 作成日時。ISO 8601 形式 */
   created_at: string;
   /** 更新日時。ISO 8601 形式 */
@@ -308,5 +335,5 @@ export interface RowMembers {
   /** 所有者。所有者がいない行は `null` */
   owner: UserRef | null;
   /** 所有者を除く共有メンバー (ユーザー名順) */
-  members: UserRef[];
+  members: RowMember[];
 }

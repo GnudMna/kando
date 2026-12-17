@@ -242,6 +242,20 @@ describe("updateTaskBodySchema", () => {
       true,
     );
   });
+
+  it("revision は省略でき、指定するときは 1 以上 int4 上限以下の整数だけ受け入れる", () => {
+    const parse = (revision: unknown) =>
+      updateTaskBodySchema.safeParse({ completed: true, revision }).success;
+    expect(updateTaskBodySchema.safeParse({ completed: true }).success).toBe(
+      true,
+    );
+    expect(parse(1)).toBe(true);
+    expect(parse(2_147_483_647)).toBe(true);
+    expect(parse(0)).toBe(false);
+    expect(parse(1.5)).toBe(false);
+    expect(parse(2_147_483_648)).toBe(false);
+    expect(parse("1")).toBe(false);
+  });
 });
 
 describe("開始日", () => {

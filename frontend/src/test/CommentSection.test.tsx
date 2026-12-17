@@ -14,6 +14,8 @@ describe("CommentSection", () => {
       content: "既存コメント",
       created_at: "2026-01-01T12:00:00.000Z",
       position: 1000,
+      user_id: null,
+      author_name: null,
     },
   ];
 
@@ -68,6 +70,8 @@ describe("CommentSection", () => {
         content: "参照 https://example.com/path",
         created_at: "2026-01-02T12:00:00.000Z",
         position: 2000,
+        user_id: null,
+        author_name: null,
       },
     ];
 

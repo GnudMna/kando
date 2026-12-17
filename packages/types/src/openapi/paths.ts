@@ -12,9 +12,10 @@ import {
   pathUserIdParam,
   Column,
   ColumnWithRebalance,
+  RowPositionWithRebalance,
   DbChecklistItem,
   DbSubtask,
-  DbTaskComment,
+  TaskComment,
   ErrorResponse,
   HealthResponse,
   LivenessResponse,
@@ -40,6 +41,7 @@ import {
   createUserBodySchema,
   resetPasswordBodySchema,
   updateMemoSharedBodySchema,
+  updateRowMemberBodySchema,
   updateUserAdminBodySchema,
   createChecklistItemBodySchema,
   createColumnBodySchema,
@@ -51,6 +53,7 @@ import {
   linkMemoTaskBodySchema,
   loginBodySchema,
   moveColumnBodySchema,
+  moveRowBodySchema,
   moveTaskBodySchema,
   registerBodySchema,
   taskSnapshotBodySchema,
@@ -427,6 +430,28 @@ export function registerPaths(registry: OpenAPIRegistry): void {
   });
 
   registry.registerPath({
+    method: "put",
+    path: "/api/rows/{id}/move",
+    summary: "行の並び替え",
+    description:
+      "リクエストしたユーザーから見た表示順だけを変える。閲覧できる行なら、所有者でなくても並べ替えられる。",
+    tags: ["Rows"],
+    security: authenticatedSecurity,
+    request: {
+      params: z.object({ id: pathIdParam }),
+      body: {
+        content: { "application/json": { schema: moveRowBodySchema } },
+      },
+    },
+    responses: {
+      200: jsonResponse(RowPositionWithRebalance, "移動後の行の position"),
+      400: standardErrors[400],
+      401: standardErrors[401],
+      404: standardErrors[404],
+    },
+  });
+
+  registry.registerPath({
     method: "delete",
     path: "/api/rows/{id}",
     summary: "行の削除",
@@ -482,6 +507,30 @@ export function registerPaths(registry: OpenAPIRegistry): void {
       403: standardErrors[403],
       404: standardErrors[404],
       409: standardErrors[409],
+    },
+  });
+
+  registry.registerPath({
+    method: "put",
+    path: "/api/rows/{id}/members/{userId}",
+    summary: "行の共有メンバーの権限変更",
+    description: "所有者だけが変えられる(メンバーは 403)。",
+    tags: ["Rows"],
+    security: authenticatedSecurity,
+    request: {
+      params: z.object({ id: pathIdParam, userId: pathUserIdParam }),
+      body: {
+        content: {
+          "application/json": { schema: updateRowMemberBodySchema },
+        },
+      },
+    },
+    responses: {
+      200: jsonResponse(RowMembers, "変更後の所有者とメンバー"),
+      400: standardErrors[400],
+      401: standardErrors[401],
+      403: standardErrors[403],
+      404: standardErrors[404],
     },
   });
 
@@ -630,7 +679,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     path: "/api/tasks/{id}",
     summary: "タスクの部分更新",
     description:
-      "content / start_date / due_date / completed のいずれか1つ以上を指定する。",
+      "content / start_date / due_date / completed のいずれか1つ以上を指定する。revision を指定すると現在値と照合し、違う場合は 409 を返す(省略時は後勝ちで更新する)。",
     tags: ["Tasks"],
     security: authenticatedSecurity,
     request: {
@@ -644,6 +693,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
       400: standardErrors[400],
       401: standardErrors[401],
       404: standardErrors[404],
+      409: standardErrors[409],
     },
   });
 
@@ -792,7 +842,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
       },
     },
     responses: {
-      200: jsonResponse(DbTaskComment, "作成したコメント"),
+      200: jsonResponse(TaskComment, "作成したコメント"),
       400: standardErrors[400],
       401: standardErrors[401],
       404: standardErrors[404],
@@ -814,7 +864,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
       },
     },
     responses: {
-      200: jsonResponse(DbTaskComment, "更新後のコメント"),
+      200: jsonResponse(TaskComment, "更新後のコメント"),
       400: standardErrors[400],
       401: standardErrors[401],
       404: standardErrors[404],
@@ -973,7 +1023,8 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     method: "delete",
     path: "/api/memos/{id}",
     summary: "メモの削除",
-    description: "作成者だけが削除できる。共有先のメンバーは 403。",
+    description:
+      "作成者と、管理権限を持つ共有先のユーザーが削除できる。それ以外の共有先は 403。",
     tags: ["Memos"],
     security: authenticatedSecurity,
     request: { params: z.object({ id: pathIdParam }) },
@@ -991,7 +1042,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     path: "/api/memos/{id}/shared",
     summary: "メモの共有設定の変更",
     description:
-      "作成者だけが変えられる(共有先のメンバーは 403)。revision は進まない。",
+      "作成者と、管理権限を持つ共有先のユーザーが変えられる(それ以外の共有先は 403)。shared_permission を省略すると権限は変わらない。revision は進まない。",
     tags: ["Memos"],
     security: authenticatedSecurity,
     request: {
@@ -1015,7 +1066,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     method: "post",
     path: "/api/memos/{id}/tasks",
     summary: "メモとタスクの関連付け",
-    description: "メモの作成者だけが行える。共有先のメンバーは 403。",
+    description: "メモの作成者だけが行える。共有先は 403。",
     tags: ["Memos"],
     security: authenticatedSecurity,
     request: {
@@ -1037,7 +1088,7 @@ export function registerPaths(registry: OpenAPIRegistry): void {
     method: "delete",
     path: "/api/memos/{id}/tasks/{taskId}",
     summary: "メモとタスクの関連付け解除",
-    description: "メモの作成者だけが行える。共有先のメンバーは 403。",
+    description: "メモの作成者だけが行える。共有先は 403。",
     tags: ["Memos"],
     security: authenticatedSecurity,
     request: {

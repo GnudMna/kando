@@ -1,3 +1,4 @@
+import { assertNotForbidden } from "./rowPermission.js";
 import { pool } from "../db.js";
 import { withTransaction } from "../transaction.js";
 import type { DbColumn } from "../types.js";
@@ -23,9 +24,17 @@ export async function createColumn(
   row_id: number,
   userId: number,
 ): Promise<{ column: DbColumn; rebalanced: PositionSlot[] } | null> {
-  return withTransaction((client) =>
-    createColumnQuery(client, title.trim(), position, row_id, userId),
-  );
+  return withTransaction(async (client) => {
+    const created = await createColumnQuery(
+      client,
+      title.trim(),
+      position,
+      row_id,
+      userId,
+    );
+    if (!created) await assertNotForbidden(client, "row", row_id, userId);
+    return created;
+  });
 }
 
 /**
@@ -40,7 +49,9 @@ export async function updateColumnTitle(
   title: string,
   userId: number,
 ): Promise<DbColumn | null> {
-  return updateColumnTitleQuery(pool, id, title.trim(), userId);
+  const column = await updateColumnTitleQuery(pool, id, title.trim(), userId);
+  if (!column) await assertNotForbidden(pool, "column", id, userId);
+  return column;
 }
 
 /**
@@ -55,9 +66,11 @@ export async function moveColumn(
   position: number,
   userId: number,
 ): Promise<{ column: DbColumn; rebalanced: PositionSlot[] } | null> {
-  return withTransaction((client) =>
-    moveColumnQuery(client, id, position, userId),
-  );
+  return withTransaction(async (client) => {
+    const moved = await moveColumnQuery(client, id, position, userId);
+    if (!moved) await assertNotForbidden(client, "column", id, userId);
+    return moved;
+  });
 }
 
 /**
@@ -70,5 +83,7 @@ export async function deleteColumn(
   id: number,
   userId: number,
 ): Promise<boolean> {
-  return deleteColumnQuery(pool, id, userId);
+  const deleted = await deleteColumnQuery(pool, id, userId);
+  if (!deleted) await assertNotForbidden(pool, "column", id, userId);
+  return deleted;
 }

@@ -112,7 +112,7 @@ describe("checklist-items router", () => {
     const statements = issuedStatements(client);
     expect(statements[0][0]).toContain("FOR UPDATE");
     expect(statements[0][0]).toContain(
-      "r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)",
+      "r.id IN (SELECT row_id FROM row_access WHERE user_id = $2 AND permission = 'edit')",
     );
     expect(statements[0][1]).toEqual([1, 99]);
     expect(statements[1]).toEqual([
@@ -166,7 +166,7 @@ describe("checklist-items router", () => {
     expect(statements[0][0]).toContain("FROM subtasks s");
     expect(statements[0][0]).toContain("FOR UPDATE OF t");
     expect(statements[0][0]).toContain(
-      "r.id IN (SELECT row_id FROM row_access WHERE user_id = $2)",
+      "r.id IN (SELECT row_id FROM row_access WHERE user_id = $2 AND permission = 'edit')",
     );
     expect(statements[0][1]).toEqual([20, 99]);
     expect(statements[1]).toEqual([
@@ -188,7 +188,8 @@ describe("checklist-items router", () => {
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: "Subtask not found" });
-    expect(issuedStatements(client)).toHaveLength(1);
+    // ロックと、403 にするかを決める権限の確認
+    expect(issuedStatements(client)).toHaveLength(2);
     expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
   });
 
@@ -280,7 +281,8 @@ describe("checklist-items router", () => {
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: "Checklist item not found" });
-    expect(issuedStatements(client)).toHaveLength(1);
+    // ロックと、403 にするかを決める権限の確認
+    expect(issuedStatements(client)).toHaveLength(2);
     expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
   });
 
@@ -310,7 +312,32 @@ describe("checklist-items router", () => {
 
     expect(res.status).toBe(404);
     expect(res.body).toEqual({ error: "Checklist item not found" });
-    expect(issuedStatements(client)).toHaveLength(1);
+    // ロックと、403 にするかを決める権限の確認
+    expect(issuedStatements(client)).toHaveLength(2);
     expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
   });
+
+  it.each([
+    ["put", "/api/checklist-items/abc"],
+    ["delete", "/api/checklist-items/abc"],
+  ] as const)("%s %s は不正な ID を 400 で拒否する", async (method, url) => {
+    const res = await request(createApp())[method](url).send({ content: "x" });
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: "Invalid ID" });
+    expect(mockedPool.connect).not.toHaveBeenCalled();
+  });
+
+  it.each(["content", "completed", "position"])(
+    "PUT /api/checklist-items/:id は %s に null を指定すると 400 にする",
+    async (field) => {
+      const res = await request(createApp())
+        .put("/api/checklist-items/1")
+        .send({ [field]: null });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain(field);
+      expect(mockedPool.connect).not.toHaveBeenCalled();
+    },
+  );
 });

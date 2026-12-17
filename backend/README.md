@@ -107,6 +107,10 @@ pnpm run migrate:down
 | `20261213142218_multi-user-sharing.sql`             | `users.is_admin`（既存の最初のユーザーを管理者にする）・`row_members`・ビュー `row_access`・`memos.shared` を追加（複数ユーザーと共有） |
 | `20261214000000_username-case-insensitive.sql`      | `lower(username)` の一意インデックスを追加（大文字小文字違いの重複ユーザー名があると失敗するので、先に整理が必要）                      |
 | `20261214090000_subtask_position.sql`               | `subtasks.position` を追加（既存は ID 順で採番し、サブタスクを並べ替え可能にする）                                                      |
+| `20261216000000_memo-share-permission.sql`          | `memos.shared_permission` を追加（共有相手の権限。共有中のメモは編集可にする）                                                          |
+| `20261216010000_row-member-permission.sql`          | `row_members.permission` を追加し、ビュー `row_access` に権限を含める（既存のメンバーは編集可にする）                                   |
+| `20261216030000_row-positions.sql`                  | 利用者ごとの行の並び順 `row_positions` を追加                                                                                           |
+| `20261216040000_task-comment-author.sql`            | `task_comments.user_id` を追加（コメントの投稿者。既存のコメントは投稿者不明）                                                          |
 
 `20261214000000_username-case-insensitive.sql` は、大文字小文字だけが異なるユーザー名があると失敗する。更新前に次で確認し、該当があればどちらかを削除するか名前を変える。
 
@@ -166,14 +170,17 @@ backend/
 │   │   ├── checklistItemsRepository.ts, taskCommentsRepository.ts
 │   │   ├── usersRepository.ts          # ユーザー・パスワード・セッション
 │   │   ├── collaboratorsRepository.ts  # 変更通知の宛先 (変更された行のメンバー)
-│   │   └── ownershipRepository.ts      # タスク・メモのアクセス確認
+│   │   ├── ownershipRepository.ts      # タスク・メモのアクセス確認
+│   │   └── rowAccess.ts                # 行の権限で絞り込む SQL の条件
 │   ├── routes/       # HTTP ルーティング（薄いハンドラ）
 │   ├── services/     # ビジネスロジック
 │   │   ├── boardService.ts
 │   │   ├── rowsService.ts, columnsService.ts, tasksService.ts
 │   │   ├── memosService.ts, subtasksService.ts
 │   │   ├── checklistItemsService.ts, taskCommentsService.ts
-│   │   └── usersService.ts             # パスワード変更・ユーザー管理
+│   │   ├── usersService.ts             # パスワード変更・ユーザー管理
+│   │   ├── rowPermission.ts            # 権限不足 (403) と対象なし (404) の区別
+│   │   └── commentPermission.ts        # コメントの編集・削除の可否
 │   ├── utils/        # groupMap（汎用ヘルパー）、positionSlot（並び順の採番と振り直し）
 │   ├── authToken.ts      # JWT の署名・検証（セッション ID を含む）
 │   ├── changeEvents.ts   # 変更通知 (SSE) の購読者と配信

@@ -1,5 +1,6 @@
-import { useState } from "react";
-import { Plus, Trash2, Users } from "lucide-react";
+import { useContext, useState } from "react";
+import { ArrowDown, ArrowUp, Plus, Trash2, Users } from "lucide-react";
+import { RowOrderContext } from "../../context/rowOrderContext";
 import type { Row } from "../../types";
 import type { InlineEditState } from "./types";
 import { InlineNameForm } from "./InlineNameForm";
@@ -46,6 +47,8 @@ export function BoardRowHeader({
   const isOwner = isOwnedBy(row.user_id, me);
   const [membersOpen, setMembersOpen] = useState(false);
   const isShared = row.member_count > 0 || !isOwner;
+  const canEdit = row.permission === "edit";
+  const order = useContext(RowOrderContext);
 
   return (
     <div className="board-row-header">
@@ -58,6 +61,11 @@ export function BoardRowHeader({
           >
             {row.owner_username ?? "不明なユーザー"} さんから共有
           </span>
+          {!canEdit && (
+            <span className="row-owner-badge">
+              {row.permission === "comment" ? "コメントのみ" : "閲覧のみ"}
+            </span>
+          )}
         </div>
       ) : editingRow?.id === row.id ? (
         <input
@@ -96,13 +104,39 @@ export function BoardRowHeader({
             inputClassName="board-row-title-input"
           />
         ) : (
-          <button
-            type="button"
-            className="btn btn-ghost btn-compact"
-            onClick={() => onStartAddColumn(row.id)}
-          >
-            <Plus size={14} /> ステータスを追加
-          </button>
+          canEdit && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-compact"
+              onClick={() => onStartAddColumn(row.id)}
+            >
+              <Plus size={14} /> ステータスを追加
+            </button>
+          )
+        )}
+        {order && (
+          <>
+            <button
+              type="button"
+              className="action-btn"
+              aria-label={`行「${row.title}」を上へ移動`}
+              title="上へ移動"
+              disabled={order.isMoving || order.firstRowId === row.id}
+              onClick={() => void order.moveRow(row.id, "up")}
+            >
+              <ArrowUp size={16} />
+            </button>
+            <button
+              type="button"
+              className="action-btn"
+              aria-label={`行「${row.title}」を下へ移動`}
+              title="下へ移動"
+              disabled={order.isMoving || order.lastRowId === row.id}
+              onClick={() => void order.moveRow(row.id, "down")}
+            >
+              <ArrowDown size={16} />
+            </button>
+          </>
         )}
         <button
           type="button"

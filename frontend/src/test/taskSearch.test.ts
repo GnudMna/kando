@@ -56,6 +56,8 @@ const baseTask: Task = {
       content: "Shared with stakeholders",
       created_at: "2026-04-10T10:00:00.000Z",
       position: 1000,
+      user_id: null,
+      author_name: null,
     },
   ],
 };
@@ -84,6 +86,7 @@ const rows: Row[] = [
     user_id: 1,
     owner_username: "alice",
     member_count: 0,
+    permission: "edit",
     columns: [
       {
         id: 10,
@@ -108,6 +111,7 @@ const rows: Row[] = [
     user_id: 1,
     owner_username: "alice",
     member_count: 0,
+    permission: "edit",
     columns: [
       {
         id: 20,

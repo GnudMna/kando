@@ -1,10 +1,12 @@
-import { lazy, Suspense, useRef } from "react";
+import { lazy, Suspense, useMemo, useRef } from "react";
+import { RowOrderContext, type RowOrder } from "../../context/rowOrderContext";
 import { useBoard } from "../../hooks/useBoard";
 import { useKanbanBoardState } from "../../hooks/useKanbanBoardState";
 import { BoardToolbar } from "./BoardToolbar";
 import { BoardEmptyState } from "./BoardEmptyState";
 import { KanbanRowsView } from "./KanbanRowsView";
 import { ConfirmDialog } from "../ConfirmDialog";
+import { useCurrentUser } from "../../context/useCurrentUser";
 
 const TaskEditModal = lazy(() =>
   import("../TaskEditModal").then((m) => ({ default: m.TaskEditModal })),
@@ -24,8 +26,15 @@ const GanttView = lazy(() =>
  */
 export function KanbanBoard() {
   const board = useBoard();
-  const { isLoading, rows, unloadedRowIds, loadVisibleRows, lastAddedRowId } =
-    board;
+  const {
+    isLoading,
+    rows,
+    unloadedRowIds,
+    loadVisibleRows,
+    lastAddedRowId,
+    moveRow,
+    isMovingRow,
+  } = board;
   const boardWrapperRef = useRef<HTMLDivElement>(null);
   const {
     isAddingRow,
@@ -76,6 +85,7 @@ export function KanbanBoard() {
     handleConfirm,
     renderRowHeader,
   } = useKanbanBoardState(board);
+  const currentUser = useCurrentUser();
 
   // 検索結果はボードとは別に取得済みのため、行の読み込みは通常の表示のときだけ行う
   const rowLoadingProps = isDeferredSearchActive
@@ -86,9 +96,29 @@ export function KanbanBoard() {
         scrollToRowId: lastAddedRowId,
       };
 
+  // 検索結果は一部の行だけなので、並べ替えは通常の表示のときだけ行う
+  const rowOrder = useMemo<RowOrder | null>(
+    () =>
+      isDeferredSearchActive
+        ? null
+        : {
+            firstRowId: rows[0]?.id,
+            lastRowId: rows[rows.length - 1]?.id,
+            isMoving: isMovingRow,
+            moveRow,
+          },
+    [isDeferredSearchActive, rows, isMovingRow, moveRow],
+  );
+
   if (isLoading) {
     return <div className="kanban-wrapper kanban-loading">読み込み中…</div>;
   }
+
+  const taskRow = editingTask
+    ? activeRows.find((row) =>
+        row.columns.some((column) => column.id === editingTask.colId),
+      )
+    : undefined;
 
   return (
     <div className="kanban-wrapper" ref={boardWrapperRef}>
@@ -112,85 +142,87 @@ export function KanbanBoard() {
         onViewModeChange={setViewMode}
       />
 
-      {rows.length === 0 ? (
-        <BoardEmptyState
-          variant="no-rows"
-          isAddingRow={isAddingRow}
-          newRowTitle={newRowTitle}
-          onNewRowTitleChange={setNewRowTitle}
-          onSubmitAddRow={() => void submitAddRow()}
-          onCancelAddRow={cancelAddRow}
-          onStartAddRow={startAddRow}
-          onClearSearch={() => setSearchQuery("")}
-        />
-      ) : activeRows.length === 0 && isSearchLoading ? (
-        <div className="kanban-wrapper kanban-loading">検索中…</div>
-      ) : activeRows.length === 0 ? (
-        <BoardEmptyState
-          variant="no-search-results"
-          isAddingRow={isAddingRow}
-          newRowTitle={newRowTitle}
-          onNewRowTitleChange={setNewRowTitle}
-          onSubmitAddRow={() => void submitAddRow()}
-          onCancelAddRow={cancelAddRow}
-          onStartAddRow={startAddRow}
-          onClearSearch={() => setSearchQuery("")}
-        />
-      ) : activeViewMode === "kanban" ? (
-        <KanbanRowsView
-          rows={activeRows}
-          {...rowLoadingProps}
-          dragSurfaceRef={boardWrapperRef}
-          onDragEnd={handleDragEnd}
-          editingRow={editingRow}
-          onEditingRowChange={setEditingRow}
-          onSaveRowTitle={handleSaveRowTitle}
-          addingColumnRowId={addingColumnRowId}
-          newColumnTitle={newColumnTitle}
-          onNewColumnTitleChange={setNewColumnTitle}
-          onSubmitAddColumn={() => void submitAddColumn()}
-          onCancelAddColumn={cancelAddColumn}
-          onStartAddColumn={startAddColumn}
-          onRemoveRow={removeRow}
-          confirmAction={confirmAction}
-          onRenameColumn={renameColumn}
-          onRemoveColumn={removeColumn}
-          onAddTask={handleAddTask}
-          onDeleteTask={handleDeleteTask}
-          onCopyTask={handleCopyTask}
-          onTaskUpdated={updateTask}
-          onTaskPatched={patchTask}
-          onEditTask={handleEditTask}
-          taskDueHighlights={taskDueHighlights}
-          dueSoonDays={dueSoonDays}
-        />
-      ) : activeViewMode === "gantt" ? (
-        <Suspense fallback={null}>
-          <GanttView
-            rows={activeRows}
-            {...rowLoadingProps}
-            onRowHeaderRender={renderRowHeader}
-            onTaskClick={handleEditTask}
-            onTaskPatched={patchTask}
+      <RowOrderContext.Provider value={rowOrder}>
+        {rows.length === 0 ? (
+          <BoardEmptyState
+            variant="no-rows"
+            isAddingRow={isAddingRow}
+            newRowTitle={newRowTitle}
+            onNewRowTitleChange={setNewRowTitle}
+            onSubmitAddRow={() => void submitAddRow()}
+            onCancelAddRow={cancelAddRow}
+            onStartAddRow={startAddRow}
+            onClearSearch={() => setSearchQuery("")}
           />
-        </Suspense>
-      ) : (
-        <Suspense fallback={null}>
-          <ListView
+        ) : activeRows.length === 0 && isSearchLoading ? (
+          <div className="kanban-wrapper kanban-loading">検索中…</div>
+        ) : activeRows.length === 0 ? (
+          <BoardEmptyState
+            variant="no-search-results"
+            isAddingRow={isAddingRow}
+            newRowTitle={newRowTitle}
+            onNewRowTitleChange={setNewRowTitle}
+            onSubmitAddRow={() => void submitAddRow()}
+            onCancelAddRow={cancelAddRow}
+            onStartAddRow={startAddRow}
+            onClearSearch={() => setSearchQuery("")}
+          />
+        ) : activeViewMode === "kanban" ? (
+          <KanbanRowsView
             rows={activeRows}
             {...rowLoadingProps}
-            taskDueHighlights={taskDueHighlights}
-            dueSoonDays={dueSoonDays}
-            onRowHeaderRender={renderRowHeader}
-            onTaskClick={handleEditTask}
+            dragSurfaceRef={boardWrapperRef}
+            onDragEnd={handleDragEnd}
+            editingRow={editingRow}
+            onEditingRowChange={setEditingRow}
+            onSaveRowTitle={handleSaveRowTitle}
+            addingColumnRowId={addingColumnRowId}
+            newColumnTitle={newColumnTitle}
+            onNewColumnTitleChange={setNewColumnTitle}
+            onSubmitAddColumn={() => void submitAddColumn()}
+            onCancelAddColumn={cancelAddColumn}
+            onStartAddColumn={startAddColumn}
+            onRemoveRow={removeRow}
+            confirmAction={confirmAction}
+            onRenameColumn={renameColumn}
+            onRemoveColumn={removeColumn}
+            onAddTask={handleAddTask}
             onDeleteTask={handleDeleteTask}
             onCopyTask={handleCopyTask}
-            onAddTask={handleAddTask}
             onTaskUpdated={updateTask}
             onTaskPatched={patchTask}
+            onEditTask={handleEditTask}
+            taskDueHighlights={taskDueHighlights}
+            dueSoonDays={dueSoonDays}
           />
-        </Suspense>
-      )}
+        ) : activeViewMode === "gantt" ? (
+          <Suspense fallback={null}>
+            <GanttView
+              rows={activeRows}
+              {...rowLoadingProps}
+              onRowHeaderRender={renderRowHeader}
+              onTaskClick={handleEditTask}
+              onTaskPatched={patchTask}
+            />
+          </Suspense>
+        ) : (
+          <Suspense fallback={null}>
+            <ListView
+              rows={activeRows}
+              {...rowLoadingProps}
+              taskDueHighlights={taskDueHighlights}
+              dueSoonDays={dueSoonDays}
+              onRowHeaderRender={renderRowHeader}
+              onTaskClick={handleEditTask}
+              onDeleteTask={handleDeleteTask}
+              onCopyTask={handleCopyTask}
+              onAddTask={handleAddTask}
+              onTaskUpdated={updateTask}
+              onTaskPatched={patchTask}
+            />
+          </Suspense>
+        )}
+      </RowOrderContext.Provider>
 
       {editingTask && (
         <Suspense fallback={null}>
@@ -200,6 +232,16 @@ export function KanbanBoard() {
             onTaskUpdated={updateTask}
             onCreate={editingTask.isNew ? handleCreateTask : undefined}
             dueSoonDays={dueSoonDays}
+            permission={
+              // 中身を未取得の行のタスクはボード上に無いため、取得結果の権限を使う
+              taskRow?.permission ?? editingTask.task.permission
+            }
+            isRowOwner={
+              // 権限と同じく、行がボード上に無ければ取得結果を使う
+              taskRow
+                ? taskRow.user_id === currentUser?.id
+                : editingTask.task.is_row_owner
+            }
           />
         </Suspense>
       )}

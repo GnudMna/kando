@@ -169,7 +169,32 @@ describe("tasks router", () => {
         1,
         { content: "更新後", completed: true },
         99,
+        undefined,
       );
+    });
+
+    it("revision を指定するとサービスへ渡す", async () => {
+      vi.mocked(tasksService.updateTask).mockResolvedValueOnce(baseTask);
+
+      const res = await request(createApp())
+        .put("/api/tasks/1")
+        .send({ completed: true, revision: 4 });
+
+      expect(res.status).toBe(200);
+      expect(tasksService.updateTask).toHaveBeenCalledWith(
+        1,
+        { completed: true },
+        99,
+        4,
+      );
+    });
+
+    it("revision だけの指定は 400 を返す", async () => {
+      const res = await request(createApp())
+        .put("/api/tasks/1")
+        .send({ revision: 4 });
+
+      expect(res.status).toBe(400);
     });
 
     it("不正 ID なら 400 を返す", async () => {
@@ -206,6 +231,7 @@ describe("tasks router", () => {
         1,
         { due_date: null },
         99,
+        undefined,
       );
     });
   });

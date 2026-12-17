@@ -5,7 +5,7 @@ import type {
   RowRecord,
   DbColumn,
   DbTask,
-  DbTaskComment,
+  TaskComment,
   DbSubtask,
   DbChecklistItem,
   Row,
@@ -40,7 +40,7 @@ type NestedSubtask = DbSubtask & { checklists: DbChecklistItem[] };
 type NestedTask = DbTask & {
   subtasks: NestedSubtask[];
   checklists: DbChecklistItem[];
-  comments: DbTaskComment[];
+  comments: TaskComment[];
 };
 
 /**
@@ -59,11 +59,11 @@ export function buildBoardHierarchy(
   tasks: DbTask[],
   subtasks: DbSubtask[],
   checklistItems: DbChecklistItem[],
-  taskComments: DbTaskComment[],
+  taskComments: TaskComment[],
 ): Row[] {
   const taskChecklistMap = new Map<number, DbChecklistItem[]>();
   const subtaskChecklistMap = new Map<number, DbChecklistItem[]>();
-  const taskCommentMap = new Map<number, DbTaskComment[]>();
+  const taskCommentMap = new Map<number, TaskComment[]>();
 
   for (const item of checklistItems) {
     if (item.subtask_id !== null) {
@@ -157,6 +157,7 @@ export async function getBoard(
     const hierarchy = await fetchBoardHierarchy(
       pool,
       rows.map((row) => row.id),
+      userId,
       "full",
       matchingTaskIds,
     );
@@ -176,6 +177,7 @@ export async function getBoard(
   const hierarchy = await fetchBoardHierarchy(
     pool,
     rows.map((row) => row.id),
+    userId,
     detail,
   );
   return { rows: hierarchy, truncated: false };

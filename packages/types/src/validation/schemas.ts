@@ -83,6 +83,11 @@ export const updateRowTitleBodySchema = z.object({
   title: requiredString("title", 200),
 });
 
+/** 行移動リクエストボディ */
+export const moveRowBodySchema = z.object({
+  position: positiveNumberField("position"),
+});
+
 /** カラム作成リクエストボディ */
 export const createColumnBodySchema = z.object({
   title: requiredString("title", 200),
@@ -128,6 +133,7 @@ export const updateTaskBodySchema = z
     start_date: optionalDateField("start_date"),
     due_date: optionalDateField("due_date"),
     completed: optionalBooleanField("completed"),
+    revision: idField("revision", { required: false }).optional(),
   })
   .superRefine((body, ctx) => ensureStartNotAfterDue(body, ctx));
 
@@ -227,9 +233,27 @@ export const updateMemoBodySchema = z.object({
   revision: idField("revision"),
 });
 
+/** 行の共有メンバーの権限。後ろほど強く、前の権限でできる操作をすべて含む */
+export const ROW_PERMISSIONS = ["view", "comment", "edit"] as const;
+
+/** 行の共有メンバーの権限変更リクエストボディ */
+export const updateRowMemberBodySchema = z.object({
+  permission: z.enum(ROW_PERMISSIONS, {
+    error: () => "'permission' must be one of view, comment, edit",
+  }),
+});
+
+/** 共有メモの共有相手の権限。後ろほど強く、前の権限でできる操作をすべて含む */
+export const MEMO_PERMISSIONS = ["view", "edit", "manage"] as const;
+
 /** メモの共有設定リクエストボディ */
 export const updateMemoSharedBodySchema = z.object({
   shared: z.boolean({ error: () => "'shared' must be a boolean" }),
+  shared_permission: z
+    .enum(MEMO_PERMISSIONS, {
+      error: () => "'shared_permission' must be one of view, edit, manage",
+    })
+    .optional(),
 });
 
 /** メモとタスクの関連付けリクエストボディ */
@@ -386,12 +410,14 @@ export type CreateUserBody = z.infer<typeof createUserBodySchema>;
 export type ResetPasswordBody = z.infer<typeof resetPasswordBodySchema>;
 export type UpdateUserAdminBody = z.infer<typeof updateUserAdminBodySchema>;
 export type AddRowMemberBody = z.infer<typeof addRowMemberBodySchema>;
+export type UpdateRowMemberBody = z.infer<typeof updateRowMemberBodySchema>;
 export type UpdateMemoSharedBody = z.infer<typeof updateMemoSharedBodySchema>;
 export type CreateRowBody = z.infer<typeof createRowBodySchema>;
 export type UpdateRowTitleBody = z.infer<typeof updateRowTitleBodySchema>;
 export type CreateColumnBody = z.infer<typeof createColumnBodySchema>;
 export type UpdateColumnTitleBody = z.infer<typeof updateColumnTitleBodySchema>;
 export type MoveColumnBody = z.infer<typeof moveColumnBodySchema>;
+export type MoveRowBody = z.infer<typeof moveRowBodySchema>;
 export type CreateTaskBody = z.infer<typeof createTaskBodySchema>;
 export type UpdateTaskBody = z.infer<typeof updateTaskBodySchema>;
 export type MoveTaskBody = z.infer<typeof moveTaskBodySchema>;

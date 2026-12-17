@@ -1,3 +1,4 @@
+import { RowPermissionContext } from "../../context/rowPermissionContext";
 import { Fragment } from "react";
 import { Plus } from "lucide-react";
 import type { Column, Row, Task } from "../../types";
@@ -68,15 +69,17 @@ function ListColumnSection({
         >
           {column.tasks.length}
         </span>
-        <button
-          type="button"
-          className="list-icon-btn list-section-add"
-          onClick={() => onAddTask(column.id, row.id)}
-          aria-label={`「${column.title}」にタスクを追加`}
-          title="タスクを追加"
-        >
-          <Plus size={15} />
-        </button>
+        {row.permission === "edit" && (
+          <button
+            type="button"
+            className="list-icon-btn list-section-add"
+            onClick={() => onAddTask(column.id, row.id)}
+            aria-label={`「${column.title}」にタスクを追加`}
+            title="タスクを追加"
+          >
+            <Plus size={15} />
+          </button>
+        )}
       </div>
 
       {column.tasks.length > 0 && (
@@ -108,23 +111,25 @@ function ListColumnSection({
  */
 function ListRowBlock({ row, onRowHeaderRender, ...rest }: RowBlockProps) {
   return (
-    <div className="board-row">
-      {onRowHeaderRender(row)}
-      <div className="list-view-body">
-        {row.columns.length === 0 ? (
-          <div className="list-view-empty">カラムがありません</div>
-        ) : (
-          row.columns.map((column) => (
-            <ListColumnSection
-              key={column.id}
-              column={column}
-              row={row}
-              {...rest}
-            />
-          ))
-        )}
+    <RowPermissionContext.Provider value={row.permission}>
+      <div className="board-row">
+        {onRowHeaderRender(row)}
+        <div className="list-view-body">
+          {row.columns.length === 0 ? (
+            <div className="list-view-empty">カラムがありません</div>
+          ) : (
+            row.columns.map((column) => (
+              <ListColumnSection
+                key={column.id}
+                column={column}
+                row={row}
+                {...rest}
+              />
+            ))
+          )}
+        </div>
       </div>
-    </div>
+    </RowPermissionContext.Provider>
   );
 }
 

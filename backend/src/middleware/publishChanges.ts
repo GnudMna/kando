@@ -81,7 +81,8 @@ export function changeTargetsForRequest(
   };
   switch (resource) {
     case "rows":
-      add("row", idPart);
+      // 行の並び順はユーザーごとなので、操作したユーザー以外には通知しない
+      if (rawSub?.toLowerCase() !== "move") add("row", idPart);
       break;
     case "columns":
       add("column", idPart);

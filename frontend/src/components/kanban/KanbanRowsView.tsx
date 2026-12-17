@@ -1,3 +1,4 @@
+import { RowPermissionContext } from "../../context/rowPermissionContext";
 import { Fragment, type ReactNode, type RefObject } from "react";
 import {
   DragDropContext,
@@ -114,63 +115,66 @@ function KanbanRowBlock({
   dueSoonDays,
 }: KanbanRowBlockProps) {
   return (
-    <div className="board-row">
-      <BoardRowHeader
-        row={row}
-        editingRow={editingRow}
-        onEditingRowChange={onEditingRowChange}
-        onSaveRowTitle={onSaveRowTitle}
-        addingColumnRowId={addingColumnRowId}
-        newColumnTitle={newColumnTitle}
-        onNewColumnTitleChange={onNewColumnTitleChange}
-        onSubmitAddColumn={onSubmitAddColumn}
-        onCancelAddColumn={onCancelAddColumn}
-        onStartAddColumn={onStartAddColumn}
-        onRemoveRow={onRemoveRow}
-        confirmAction={confirmAction}
-      />
-      <Droppable
-        droppableId={`row-${row.id}`}
-        type="column"
-        direction="horizontal"
-      >
-        {(colsProvided) => (
-          <div
-            className="board-row-columns"
-            ref={colsProvided.innerRef}
-            {...colsProvided.droppableProps}
-          >
-            {row.columns.map((column, colIndex) => (
-              <Draggable
-                key={column.id}
-                draggableId={`col-${column.id}`}
-                index={colIndex}
-              >
-                {(colProvided) => (
-                  <BoardColumn
-                    column={column}
-                    rowId={row.id}
-                    colProvided={colProvided}
-                    onRenameColumn={onRenameColumn}
-                    onRemoveColumn={onRemoveColumn}
-                    onAddTask={onAddTask}
-                    onDeleteTask={onDeleteTask}
-                    onCopyTask={onCopyTask}
-                    onTaskUpdated={onTaskUpdated}
-                    onTaskPatched={onTaskPatched}
-                    onEditTask={onEditTask}
-                    taskDueHighlights={taskDueHighlights}
-                    dueSoonDays={dueSoonDays}
-                    confirmAction={confirmAction}
-                  />
-                )}
-              </Draggable>
-            ))}
-            {colsProvided.placeholder}
-          </div>
-        )}
-      </Droppable>
-    </div>
+    <RowPermissionContext.Provider value={row.permission}>
+      <div className="board-row">
+        <BoardRowHeader
+          row={row}
+          editingRow={editingRow}
+          onEditingRowChange={onEditingRowChange}
+          onSaveRowTitle={onSaveRowTitle}
+          addingColumnRowId={addingColumnRowId}
+          newColumnTitle={newColumnTitle}
+          onNewColumnTitleChange={onNewColumnTitleChange}
+          onSubmitAddColumn={onSubmitAddColumn}
+          onCancelAddColumn={onCancelAddColumn}
+          onStartAddColumn={onStartAddColumn}
+          onRemoveRow={onRemoveRow}
+          confirmAction={confirmAction}
+        />
+        <Droppable
+          droppableId={`row-${row.id}`}
+          type="column"
+          direction="horizontal"
+        >
+          {(colsProvided) => (
+            <div
+              className="board-row-columns"
+              ref={colsProvided.innerRef}
+              {...colsProvided.droppableProps}
+            >
+              {row.columns.map((column, colIndex) => (
+                <Draggable
+                  key={column.id}
+                  draggableId={`col-${column.id}`}
+                  index={colIndex}
+                  isDragDisabled={row.permission !== "edit"}
+                >
+                  {(colProvided) => (
+                    <BoardColumn
+                      column={column}
+                      rowId={row.id}
+                      colProvided={colProvided}
+                      onRenameColumn={onRenameColumn}
+                      onRemoveColumn={onRemoveColumn}
+                      onAddTask={onAddTask}
+                      onDeleteTask={onDeleteTask}
+                      onCopyTask={onCopyTask}
+                      onTaskUpdated={onTaskUpdated}
+                      onTaskPatched={onTaskPatched}
+                      onEditTask={onEditTask}
+                      taskDueHighlights={taskDueHighlights}
+                      dueSoonDays={dueSoonDays}
+                      confirmAction={confirmAction}
+                    />
+                  )}
+                </Draggable>
+              ))}
+              {colsProvided.placeholder}
+            </div>
+          )}
+        </Droppable>
+      </div>
+    </RowPermissionContext.Provider>
   );
 }
 

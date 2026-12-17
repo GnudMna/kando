@@ -11,7 +11,7 @@
 | 配信           | Nginx（SPA フォールバック対応。`index.html` は `Cache-Control: no-cache` で毎回再検証） |
 | テスト         | Vitest（単体・ルーター・実 DB の結合）と Playwright（E2E）                              |
 
-`compose.yaml` では `db`（PostgreSQL）、`backend`（Node.js API）、`frontend`（Nginx で静的Reactアプリ配信）を起動します。
+`compose.yaml` では `db`（PostgreSQL）、`backend`（Node.js API）、`frontend`（Nginx で静的 React アプリを配信し、`/api` を backend へ中継）を起動します。外部に公開するのは `frontend` の `8080` 番だけです。frontend コンテナも root ではなく一般ユーザーで動きます。
 `backend` コンテナ内では起動時にマイグレーション（`node-pg-migrate` によるバージョン管理。`node dist/migrate.js`）を実行したあと、API サーバーを開始します。サーバーは `exec` で起動して node を PID 1 にしているため、`docker stop` の SIGTERM が届いて graceful shutdown が動きます。backend コンテナは root ではなく `node` ユーザーで動きます。
 
 バックエンドの `validateBody` / `validateQuery`、フロントのログイン・パスワード変更・ユーザー管理のフォーム、OpenAPI 仕様はいずれも `@kando/types/validation` の Zod スキーマを参照します。

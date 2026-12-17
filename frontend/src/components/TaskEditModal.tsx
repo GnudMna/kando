@@ -1,9 +1,15 @@
+import type { RowPermission } from "@kando/types";
+import {
+  createTaskComment,
+  deleteTaskComment,
+  updateTaskComment,
+} from "../api/taskComments";
 import { useEffect, useId, useState } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
 import { useDraggable } from "../hooks/useDraggable";
 import { useTaskEditForm } from "../hooks/useTaskEditForm";
-import type { Task } from "../types";
+import type { LocalTaskComment, Task } from "../types";
 import type { TaskSnapshotPayload } from "../api/tasks";
 import { CommentSection } from "./CommentSection";
 import { TaskDetailsFields } from "./taskEdit/TaskDetailsFields";
@@ -22,6 +28,10 @@ interface Props {
   onCreate?: (payload: TaskSnapshotPayload, memoIds: number[]) => Promise<Task>;
   /** サブタスク期限の「期限が近い」判定日数 */
   dueSoonDays?: number;
+  /** 行の権限。`edit` 以外は閲覧用の表示にする (`comment` はコメントを投稿できる) */
+  permission?: RowPermission;
+  /** ログインユーザーがタスクのある行の所有者か。所有者は他人のコメントも削除できる */
+  isRowOwner?: boolean;
 }
 
 /**
@@ -33,6 +43,7 @@ interface Props {
  * @param onTaskUpdated - 保存後のタスク更新コールバック
  * @param onCreate - 新規タスクの作成関数(指定時は保存まで何もサーバーへ作成しない)
  * @param dueSoonDays - サブタスク期限の「期限が近い」判定日数
+ * @param isRowOwner - ログインユーザーが行の所有者か
  * @returns タスク編集モーダルの JSX 要素
  */
 export function TaskEditModal({
@@ -41,7 +52,10 @@ export function TaskEditModal({
   onTaskUpdated,
   onCreate,
   dueSoonDays = DEFAULT_DUE_SOON_DAYS,
+  permission = "edit",
+  isRowOwner = false,
 }: Props) {
+  const canEdit = permission === "edit";
   const form = useTaskEditForm({ task, onClose, onTaskUpdated, onCreate });
   const { containerRef, onHandleMouseDown, posStyle, isDragged, isDragging } =
     useDraggable();
@@ -51,8 +65,48 @@ export function TaskEditModal({
   const taskDueDateInputId = useId();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
+  const isDirty = canEdit && form.isDirty;
+
+  /**
+   * コメントだけを投稿して、表示中のタスクとボードへ反映する (`comment` 権限)。
+   * @param content - コメント本文
+   */
+  const postComment = async (content: string) => {
+    const comment = await createTaskComment(task.id, content);
+    const comments = [...form.localTask.comments, comment];
+    form.setLocalTask((prev) => ({
+      ...prev,
+      comments: [...prev.comments, comment],
+    }));
+    onTaskUpdated({ ...form.localTask, comments } as Task);
+  };
+
+  /**
+   * コメントだけの変更を、表示中のタスクとボードへ反映する (`comment` 権限)。
+   * @param change - コメント配列の変更
+   */
+  const applyComments = (
+    change: (comments: LocalTaskComment[]) => LocalTaskComment[],
+  ) => {
+    const comments = change(form.localTask.comments);
+    form.setLocalTask((prev) => ({ ...prev, comments: change(prev.comments) }));
+    onTaskUpdated({ ...form.localTask, comments } as Task);
+  };
+
+  const updateComment = async (id: number, content: string) => {
+    const updated = await updateTaskComment(id, { content });
+    applyComments((comments) =>
+      comments.map((c) => (c.id === id ? updated : c)),
+    );
+  };
+
+  const deleteComment = async (id: number) => {
+    await deleteTaskComment(id);
+    applyComments((comments) => comments.filter((c) => c.id !== id));
+  };
+
   const requestClose = () => {
-    if (form.isDirty) setConfirmDiscard(true);
+    if (isDirty) setConfirmDiscard(true);
     else onClose("dismiss");
   };
 
@@ -67,12 +121,12 @@ export function TaskEditModal({
     const onKeyDown = (e: KeyboardEvent) => {
       // IME の変換取り消しの Esc ではモーダルを閉じない
       if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
-      if (form.isDirty) setConfirmDiscard(true);
+      if (isDirty) setConfirmDiscard(true);
       else onClose("dismiss");
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [confirmDiscard, inlineEditing, form.isSaving, form.isDirty, onClose]);
+  }, [confirmDiscard, inlineEditing, form.isSaving, isDirty, onClose]);
 
   return createPortal(
     <div
@@ -102,7 +156,7 @@ export function TaskEditModal({
           style={{ cursor: isDragging ? "grabbing" : "grab" }}
         >
           <h3 id={modalTitleId} className="modal-title">
-            タスクを編集
+            {canEdit ? "タスクを編集" : "タスクの詳細"}
           </h3>
           <button
             type="button"
@@ -115,13 +169,23 @@ export function TaskEditModal({
         </div>
 
         <div className="modal-body">
-          <TaskDetailsFields
-            localTask={form.localTask}
-            onLocalTaskChange={form.setLocalTask}
-            taskContentInputId={taskContentInputId}
-            taskStartDateInputId={taskStartDateInputId}
-            taskDueDateInputId={taskDueDateInputId}
-          />
+          {!canEdit && (
+            <p className="settings-dialog-note">
+              {permission === "comment"
+                ? "閲覧とコメントの投稿だけができます。"
+                : "閲覧のみできます。"}
+            </p>
+          )}
+
+          <fieldset className="modal-fieldset" disabled={!canEdit}>
+            <TaskDetailsFields
+              localTask={form.localTask}
+              onLocalTaskChange={form.setLocalTask}
+              taskContentInputId={taskContentInputId}
+              taskStartDateInputId={taskStartDateInputId}
+              taskDueDateInputId={taskDueDateInputId}
+            />
+          </fieldset>
 
           <CommentSection
             comments={form.localTask.comments}
@@ -129,88 +193,96 @@ export function TaskEditModal({
             onCommentsChange={(newComments) =>
               form.setLocalTask((prev) => ({ ...prev, comments: newComments }))
             }
+            permission={permission}
+            onPostComment={postComment}
+            onUpdateComment={updateComment}
+            onDeleteComment={deleteComment}
+            isRowOwner={isRowOwner}
           />
 
-          <div className="modal-section">
-            <label className="modal-label">チェックリスト</label>
-            <TaskChecklistSection
-              items={form.localTask.checklists}
-              parentKey="task"
+          <fieldset className="modal-fieldset" disabled={!canEdit}>
+            <div className="modal-section">
+              <label className="modal-label">チェックリスト</label>
+              <TaskChecklistSection
+                items={form.localTask.checklists}
+                parentKey="task"
+                addingChecklist={form.addingChecklist}
+                newChecklistContent={form.newChecklistContent}
+                onNewChecklistContentChange={form.setNewChecklistContent}
+                onStartAdding={() => {
+                  form.setAddingChecklist("task");
+                  form.setNewChecklistContent("");
+                }}
+                onCancelAdding={() => {
+                  form.setAddingChecklist(null);
+                  form.setNewChecklistContent("");
+                }}
+                onAdd={() => form.addChecklistItem("task")}
+                dragStateRef={form.dragStateRef}
+                dragOverKey={form.dragOverKey}
+                onDragOverKeyChange={form.setDragOverKey}
+                onMove={form.moveChecklistItem}
+                onToggle={form.toggleChecklist}
+                onRemove={form.removeChecklist}
+              />
+            </div>
+
+            <SubtaskSection
+              subtasks={form.localTask.subtasks}
+              editingSubtaskId={form.editingSubtaskId}
+              editingSubtaskContent={form.editingSubtaskContent}
+              onEditingSubtaskContentChange={form.setEditingSubtaskContent}
+              onStartEditingSubtask={(subtask) => {
+                form.setEditingSubtaskId(subtask.id);
+                form.setEditingSubtaskContent(subtask.content);
+              }}
+              onSaveSubtaskEdit={form.saveSubtaskEdit}
+              onCancelSubtaskEdit={() => form.setEditingSubtaskId(null)}
+              onRemoveSubtask={form.removeSubtask}
+              onSubtaskStartDateChange={form.setSubtaskStartDate}
+              onSubtaskDueDateChange={form.setSubtaskDueDate}
+              onToggleSubtaskCompleted={form.toggleSubtaskCompleted}
+              parentDueDate={form.localTask.due_date}
+              parentCompleted={form.localTask.completed}
+              dueSoonDays={dueSoonDays}
+              addingSubtask={form.addingSubtask}
+              newSubtaskContent={form.newSubtaskContent}
+              onNewSubtaskContentChange={form.setNewSubtaskContent}
+              onStartAddingSubtask={() => form.setAddingSubtask(true)}
+              onCancelAddingSubtask={() => {
+                form.setAddingSubtask(false);
+                form.setNewSubtaskContent("");
+              }}
+              onAddSubtask={form.addSubtask}
               addingChecklist={form.addingChecklist}
               newChecklistContent={form.newChecklistContent}
               onNewChecklistContentChange={form.setNewChecklistContent}
-              onStartAdding={() => {
-                form.setAddingChecklist("task");
+              onStartAddingChecklist={(subtaskId) => {
+                form.setAddingChecklist(subtaskId);
                 form.setNewChecklistContent("");
               }}
-              onCancelAdding={() => {
+              onCancelAddingChecklist={() => {
                 form.setAddingChecklist(null);
                 form.setNewChecklistContent("");
               }}
-              onAdd={() => form.addChecklistItem("task")}
+              onAddChecklist={(subtaskId) =>
+                form.addChecklistItem("subtask", subtaskId)
+              }
               dragStateRef={form.dragStateRef}
               dragOverKey={form.dragOverKey}
               onDragOverKeyChange={form.setDragOverKey}
-              onMove={form.moveChecklistItem}
-              onToggle={form.toggleChecklist}
-              onRemove={form.removeChecklist}
+              onMoveChecklist={form.moveChecklistItem}
+              onToggleChecklist={form.toggleChecklist}
+              onRemoveChecklist={form.removeChecklist}
+              subtaskDragRef={form.subtaskDragRef}
+              subtaskDragOverIndex={form.subtaskDragOverIndex}
+              onSubtaskDragOverIndexChange={form.setSubtaskDragOverIndex}
+              onMoveSubtask={form.moveSubtask}
             />
-          </div>
-
-          <SubtaskSection
-            subtasks={form.localTask.subtasks}
-            editingSubtaskId={form.editingSubtaskId}
-            editingSubtaskContent={form.editingSubtaskContent}
-            onEditingSubtaskContentChange={form.setEditingSubtaskContent}
-            onStartEditingSubtask={(subtask) => {
-              form.setEditingSubtaskId(subtask.id);
-              form.setEditingSubtaskContent(subtask.content);
-            }}
-            onSaveSubtaskEdit={form.saveSubtaskEdit}
-            onCancelSubtaskEdit={() => form.setEditingSubtaskId(null)}
-            onRemoveSubtask={form.removeSubtask}
-            onSubtaskStartDateChange={form.setSubtaskStartDate}
-            onSubtaskDueDateChange={form.setSubtaskDueDate}
-            onToggleSubtaskCompleted={form.toggleSubtaskCompleted}
-            parentDueDate={form.localTask.due_date}
-            parentCompleted={form.localTask.completed}
-            dueSoonDays={dueSoonDays}
-            addingSubtask={form.addingSubtask}
-            newSubtaskContent={form.newSubtaskContent}
-            onNewSubtaskContentChange={form.setNewSubtaskContent}
-            onStartAddingSubtask={() => form.setAddingSubtask(true)}
-            onCancelAddingSubtask={() => {
-              form.setAddingSubtask(false);
-              form.setNewSubtaskContent("");
-            }}
-            onAddSubtask={form.addSubtask}
-            addingChecklist={form.addingChecklist}
-            newChecklistContent={form.newChecklistContent}
-            onNewChecklistContentChange={form.setNewChecklistContent}
-            onStartAddingChecklist={(subtaskId) => {
-              form.setAddingChecklist(subtaskId);
-              form.setNewChecklistContent("");
-            }}
-            onCancelAddingChecklist={() => {
-              form.setAddingChecklist(null);
-              form.setNewChecklistContent("");
-            }}
-            onAddChecklist={(subtaskId) =>
-              form.addChecklistItem("subtask", subtaskId)
-            }
-            dragStateRef={form.dragStateRef}
-            dragOverKey={form.dragOverKey}
-            onDragOverKeyChange={form.setDragOverKey}
-            onMoveChecklist={form.moveChecklistItem}
-            onToggleChecklist={form.toggleChecklist}
-            onRemoveChecklist={form.removeChecklist}
-            subtaskDragRef={form.subtaskDragRef}
-            subtaskDragOverIndex={form.subtaskDragOverIndex}
-            onSubtaskDragOverIndexChange={form.setSubtaskDragOverIndex}
-            onMoveSubtask={form.moveSubtask}
-          />
+          </fieldset>
 
           <MemoLinkSection
+            readOnly={!canEdit}
             allMemos={form.allMemos}
             linkedMemoIds={form.linkedMemoIds}
             onLinkedMemoIdsChange={form.setLinkedMemoIds}
@@ -242,18 +314,20 @@ export function TaskEditModal({
               {form.isReloading ? "読み込み中..." : "最新を読み込んで再適用"}
             </button>
           )}
-          <button
-            type="button"
-            className="btn btn-primary"
-            onClick={() => void form.saveAndClose()}
-            disabled={form.isSaving || form.isLoadingDetails}
-          >
-            {form.isSaving
-              ? "保存中..."
-              : form.isLoadingDetails
-                ? "読み込み中..."
-                : "保存して閉じる"}
-          </button>
+          {canEdit && (
+            <button
+              type="button"
+              className="btn btn-primary"
+              onClick={() => void form.saveAndClose()}
+              disabled={form.isSaving || form.isLoadingDetails}
+            >
+              {form.isSaving
+                ? "保存中..."
+                : form.isLoadingDetails
+                  ? "読み込み中..."
+                  : "保存して閉じる"}
+            </button>
+          )}
         </div>
       </div>
       {confirmDiscard && (

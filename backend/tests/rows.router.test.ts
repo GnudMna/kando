@@ -53,6 +53,7 @@ describe("rows router", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockedPool.query.mockReset();
   });
 
   afterAll(() => {
@@ -273,4 +274,117 @@ describe("rows router", () => {
 
     expect(res.status).toBe(403);
   });
+
+  it("PUT /api/rows/:id/move は自分の並び順を保存する", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (statement) => ({
+      rows: statement.includes("FOR KEY SHARE")
+        ? [
+            { id: 1, position: 1000 },
+            { id: 2, position: 2000 },
+          ]
+        : [],
+    }));
+
+    const res = await request(createApp())
+      .put("/api/rows/2/move")
+      .send({ position: 500 });
+
+    expect(res.status).toBe(200);
+    expect(res.body).toEqual({ id: 2, position: 500 });
+    expect(client.query).toHaveBeenCalledWith(
+      expect.stringContaining("INSERT INTO row_positions"),
+      [99, [2], [500]],
+    );
+  });
+
+  it("PUT /api/rows/:id/move は閲覧できない行なら 404", async () => {
+    setupTransactionClient(mockedPool.connect, () => ({ rows: [] }));
+
+    const res = await request(createApp())
+      .put("/api/rows/2/move")
+      .send({ position: 500 });
+
+    expect(res.status).toBe(404);
+  });
+
+  it("PUT /api/rows/:id/move は position が正でなければ 400", async () => {
+    const res = await request(createApp())
+      .put("/api/rows/2/move")
+      .send({ position: 0 });
+
+    expect(res.status).toBe(400);
+  });
+
+  it("PUT /api/rows/:id は所有者なら前後の空白を除いて更新する", async () => {
+    mockedPool.query.mockResolvedValueOnce({
+      rows: [{ id: 1, title: "変更", position: 1000 }],
+    });
+
+    const res = await request(createApp())
+      .put("/api/rows/1")
+      .send({ title: " 変更 " });
+
+    expect(res.status).toBe(200);
+    expect(res.body.title).toBe("変更");
+    expect(mockedPool.query.mock.calls[0][1]).toContain("変更");
+  });
+
+  it("DELETE /api/rows/:id は共有メンバーなら 403 を返す", async () => {
+    // クエリの順や回数に依存しないよう、SQL で返す値を切り替える
+    mockedPool.query.mockImplementation(async (sql: string) => {
+      if (sql.includes("AS is_owner")) return { rows: [{ is_owner: false }] };
+      return { rows: [], rowCount: 0 };
+    });
+
+    const res = await request(createApp()).delete("/api/rows/1");
+
+    expect(res.status).toBe(403);
+    expect(res.body).toEqual({ error: "この操作は行の所有者だけが行えます" });
+    expect(mockedPool.query).toHaveBeenCalledWith(
+      expect.stringContaining("DELETE FROM rows"),
+      [1, 99],
+    );
+  });
+
+  it("DELETE /api/rows/:id はアクセスできない行を 404 で返し、削除しない", async () => {
+    mockedPool.query.mockResolvedValueOnce({ rows: [] });
+
+    const res = await request(createApp()).delete("/api/rows/1");
+
+    expect(res.status).toBe(404);
+    expect(mockedPool.query).toHaveBeenCalledTimes(1);
+  });
+
+  it("PUT /api/rows/:id/members/:userId は対象がメンバーでなければ 404", async () => {
+    const client = setupTransactionClient(mockedPool.connect, (sql) => {
+      if (sql.includes("AS is_owner")) return { rows: [{ is_owner: true }] };
+    });
+
+    const res = await request(createApp())
+      .put("/api/rows/1/members/5")
+      .send({ permission: "edit" });
+
+    expect(res.status).toBe(404);
+    expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
+  });
+
+  it.each([
+    ["put", "/api/rows/abc", { title: "t" }],
+    ["put", "/api/rows/abc/move", { position: 1 }],
+    ["delete", "/api/rows/abc", undefined],
+    ["get", "/api/rows/abc/members", undefined],
+    ["post", "/api/rows/abc/members", { username: "bob" }],
+    ["put", "/api/rows/1/members/abc", { permission: "edit" }],
+    ["delete", "/api/rows/1/members/abc", undefined],
+  ] as const)(
+    "%s %s は不正な ID を 400 で拒否する",
+    async (method, url, body) => {
+      const res = await request(createApp())[method](url).send(body);
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: "Invalid ID" });
+      expect(mockedPool.query).not.toHaveBeenCalled();
+      expect(mockedPool.connect).not.toHaveBeenCalled();
+    },
+  );
 });

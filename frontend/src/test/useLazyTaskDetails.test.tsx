@@ -83,6 +83,8 @@ describe("useLazyTaskDetails", () => {
         content: "コメント",
         created_at: "2026-01-01T00:00:00.000Z",
         position: 1000,
+        user_id: null,
+        author_name: null,
       },
     ],
   };

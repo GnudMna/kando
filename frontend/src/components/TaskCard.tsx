@@ -1,3 +1,4 @@
+import { useCanEditRow } from "../context/rowPermissionContext";
 import { useState, memo, useCallback } from "react";
 import {
   Trash2,
@@ -26,6 +27,8 @@ import {
   getTaskSubtaskCount,
   taskNeedsDetailLoad,
 } from "../utils/taskSummary";
+import { applySavedTask, needsTaskReload } from "../utils/taskRevision";
+import { useTaskReload } from "../hooks/useTaskReload";
 import { SubtaskDueBadge } from "./SubtaskDueBadge";
 import { useLazyTaskDetails } from "../hooks/useLazyTaskDetails";
 
@@ -70,6 +73,7 @@ export const TaskCard = memo(function TaskCard({
   onEditTask,
 }: Props) {
   const { reportError } = useOperationError();
+  const canEdit = useCanEditRow();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const handleTaskLoaded = useCallback(
     (loaded: Task) => {
@@ -81,6 +85,7 @@ export const TaskCard = memo(function TaskCard({
     task,
     handleTaskLoaded,
   );
+  const reloadTask = useTaskReload(onTaskPatched);
   const showSummaryOnly = taskNeedsDetailLoad(task) && isLoadingDetails;
   const commentCount = getTaskCommentCount(task);
   const subtaskCount = getTaskSubtaskCount(task);
@@ -94,8 +99,8 @@ export const TaskCard = memo(function TaskCard({
 
   /**
    * タスクの完了状態を切り替えて API に保存する。
-   * サーバーが revision を進めるため、レスポンスをローカル state に反映する。
    * レスポンスは子要素を含まないので、応答到着時点の最新タスクへマージして子要素を保持する。
+   * 応答の revision が「手元の値 + 1」でなければ他の更新が入っているため、詳細を取り直す。
    * @returns 更新処理完了時に解決される Promise
    */
   const toggleCompleted = async () => {
@@ -103,7 +108,8 @@ export const TaskCard = memo(function TaskCard({
       const updated = await api.updateTask(task.id, {
         completed: !task.completed,
       });
-      onTaskPatched(task.id, (prev) => ({ ...prev, ...updated }));
+      onTaskPatched(task.id, (prev) => applySavedTask(prev, updated));
+      if (needsTaskReload(task, updated)) await reloadTask(task.id);
     } catch (err) {
       reportError("タスクの完了状態の更新に失敗しました", err);
     }
@@ -117,8 +123,7 @@ export const TaskCard = memo(function TaskCard({
    * 二系統の永続化経路がある点に注意(モーダル保存前にカードでトグルした値は個別 API 経由で反映済み)。
    *
    * サーバーは個別 API でも親タスクの revision を進める。レスポンスは項目だけで revision を含まないため、
-   * 反映後にタスクを取り直して revision を最新化する。取り込まないと、次のスナップショット保存が
-   * 自分自身の変更で 409 になる。
+   * 反映後にタスクを取り直す。取り込まないと、次のスナップショット保存が自分自身の変更で 409 になる。
    *
    * @param item - 対象チェックリスト項目(id と completed が必要)
    * @param type - 'タスク直下' なら 'task'、'サブタスク配下' なら 'subtask'
@@ -160,12 +165,12 @@ export const TaskCard = memo(function TaskCard({
       reportError("チェックリストの更新に失敗しました", err);
       return;
     }
-    await refreshTaskRevision();
+    await reloadTask(task.id);
   };
 
   /**
    * サブタスクの完了状態を切り替えて API に保存する。
-   * チェックリストと同じく個別 API で即時保存し、親タスクの revision を取り直す。
+   * チェックリストと同じく個別 API で即時保存し、親タスクを取り直す。
    * レスポンスはチェックリストを含まないため、サブタスクの項目だけをマージする。
    * @param subtask - 対象サブタスク(id と completed が必要)
    * @returns 更新処理完了時に解決される Promise
@@ -192,27 +197,7 @@ export const TaskCard = memo(function TaskCard({
       reportError("サブタスクの完了状態の更新に失敗しました", err);
       return;
     }
-    await refreshTaskRevision();
-  };
-
-  /**
-   * 個別 API で子要素を変更したあと、サーバーの最新 revision だけを取得して親の state へ反映する。
-   * タスク全体は置き換えず revision のみマージする。取得中に進んだ連続トグルの結果を巻き戻さないため。
-   * 取得応答が前後しても revision が古い値へ戻らないよう、大きい方を採る。
-   * 保存自体は成功済みなので、取得に失敗してもエラーは出さない。revision が古いまま残る場合、
-   * 次のスナップショット保存は 409 になり、開き直しを促すメッセージで安全側に倒れる。
-   * @returns 反映処理完了時に解決される Promise
-   */
-  const refreshTaskRevision = async () => {
-    try {
-      const { revision } = await api.fetchTask(task.id);
-      onTaskPatched(task.id, (prev) => ({
-        ...prev,
-        revision: Math.max(prev.revision, revision),
-      }));
-    } catch {
-      // 失敗時は上記のとおり 409 側で検知されるため握りつぶす
-    }
+    await reloadTask(task.id);
   };
 
   return (
@@ -222,6 +207,7 @@ export const TaskCard = memo(function TaskCard({
           <button
             type="button"
             className="task-complete-btn"
+            disabled={!canEdit}
             onClick={() => void toggleCompleted()}
             aria-label={
               task.completed
@@ -285,6 +271,7 @@ export const TaskCard = memo(function TaskCard({
                 <button
                   type="button"
                   className="checklist-toggle"
+                  disabled={!canEdit}
                   onClick={() => void toggleChecklist(c, "task")}
                   aria-label={`チェックリスト「${c.content}」を${c.completed ? "未完了" : "完了"}にする`}
                 >
@@ -324,6 +311,7 @@ export const TaskCard = memo(function TaskCard({
                     <button
                       type="button"
                       className="checklist-toggle"
+                      disabled={!canEdit}
                       onClick={() => void toggleSubtaskCompleted(subtask)}
                       aria-label={`サブタスク「${subtask.content}」を${subtask.completed ? "未完了" : "完了"}にする`}
                     >
@@ -358,6 +346,7 @@ export const TaskCard = memo(function TaskCard({
                         <button
                           type="button"
                           className="checklist-toggle"
+                          disabled={!canEdit}
                           onClick={() =>
                             void toggleChecklist(c, "subtask", subtask.id)
                           }
@@ -393,31 +382,33 @@ export const TaskCard = memo(function TaskCard({
           </div>
         )}
 
-        <div className="task-actions">
-          <button
-            type="button"
-            className="action-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              onCopyTask(columnId, task.id);
-            }}
-            aria-label={`タスク「${task.content}」をコピー`}
-            title="コピー"
-          >
-            <Copy size={14} />
-          </button>
-          <button
-            type="button"
-            className="action-btn"
-            onClick={(e) => {
-              e.stopPropagation();
-              setConfirmDelete(true);
-            }}
-            aria-label={`タスク「${task.content}」を削除`}
-          >
-            <Trash2 size={14} />
-          </button>
-        </div>
+        {canEdit && (
+          <div className="task-actions">
+            <button
+              type="button"
+              className="action-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                onCopyTask(columnId, task.id);
+              }}
+              aria-label={`タスク「${task.content}」をコピー`}
+              title="コピー"
+            >
+              <Copy size={14} />
+            </button>
+            <button
+              type="button"
+              className="action-btn"
+              onClick={(e) => {
+                e.stopPropagation();
+                setConfirmDelete(true);
+              }}
+              aria-label={`タスク「${task.content}」を削除`}
+            >
+              <Trash2 size={14} />
+            </button>
+          </div>
+        )}
       </div>
 
       {confirmDelete && (

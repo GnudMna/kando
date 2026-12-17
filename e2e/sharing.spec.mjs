@@ -56,6 +56,14 @@ test.describe("複数ユーザーと行の共有", () => {
         name: `「${username}」を共有から外す`,
       }),
     ).toBeVisible();
+    // 追加した直後は閲覧だけのため、編集できるようにする
+    const permission = shareDialog.getByRole("combobox", {
+      name: `「${username}」の権限`,
+    });
+    await expect(permission).toHaveValue("view");
+    await permission.selectOption("edit");
+    await expect(permission).toHaveValue("edit");
+    await expect(permission).toBeEnabled();
     await shareDialog.getByRole("button", { name: "閉じる" }).click();
     await expect(
       rowByTitle(page, rowTitle).getByRole("button", {

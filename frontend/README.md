@@ -8,7 +8,8 @@ Kando のフロントエンド（React + TypeScript + Vite）です。
 
 - サーバーの状態は TanStack Query で管理する (`src/api/queryClient.ts`)。API クライアントはドメイン別に `src/api/` に置く
 - 認証トークンは HttpOnly Cookie で、JavaScript からは扱わない
-- 入力検証はログイン/登録フォームで `@kando/types/validation` の Zod スキーマを使う
+- 入力検証はログイン/登録・パスワード変更・ユーザー管理のフォームで `@kando/types/validation` の Zod スキーマを使う
+- 行の権限 (`view` / `comment` / `edit`) による操作の出し分けは `RowPermissionContext` (`useCanEditRow`) で行う。可否の判定はサーバーが行う
 - ボードは全行の目次 (`GET /api/board/rows`) と先頭 20 行の中身を取得し、ほかの行は TanStack Virtual の表示範囲 (前後 5 行の先読みを含む) だけ `GET /api/board?row_ids=` で取得する (`useBoardFetch`・`useVirtualRows`)。中身を取得していない行は `RowPlaceholder` で表示する。行は `detail=summary` で取り、タスクの詳細はカードの表示時に `GET /api/tasks/:id` で遅延読み込みする
 
 ## タスク編集
@@ -139,8 +140,11 @@ frontend/
     │   ├── useLazyTaskDetails.ts
     │   ├── useVirtualRows.ts   # 行の仮想スクロールと表示範囲の行の取得
     │   ├── useRealtimeSync.ts  # 変更通知 (SSE) の受信とキャッシュの取り直し
+    │   ├── useTaskReload.ts    # 編集モーダルを開いたまま最新のタスクを取り直す
+    │   ├── useDraggable.ts     # 編集モーダル・メモ帳のドラッグ移動
+    │   ├── useKanbanTouchSensor.ts  # タッチ操作でのドラッグ
     │   └── useGanttDateChange.ts, useGanttScrollSync.ts  # ガントのドラッグでの日付変更・横スクロールの同期
-    ├── context/      # Context 定義と、それを読む hook（useOperationError, useAppNavigation, useCurrentUser）
+    ├── context/      # Context 定義と、それを読む hook（操作エラー・画面遷移・ログイン中のユーザー・行の権限・行の並べ替え）
     ├── providers/    # Provider コンポーネント（OperationError / AppNavigation / Query）
     ├── test/         # ユニットテスト
     ├── types/        # 型定義

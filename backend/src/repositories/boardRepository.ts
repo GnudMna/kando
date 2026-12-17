@@ -1,5 +1,9 @@
 import type { DbRow, Row, RowSummary } from "../types.js";
-import { ROW_SHARING_COLUMNS, type Queryable } from "./rowsRepository.js";
+import {
+  rowPositionSql,
+  rowSharingColumns,
+  type Queryable,
+} from "./rowsRepository.js";
 
 /** ボード取得の詳細度。`summary` は子要素を件数のみ返し、表示時に遅延読み込みする。 */
 export type BoardDetailLevel = "summary" | "full";
@@ -80,6 +84,8 @@ const FULL_HIERARCHY_SQL = `WITH
           'id', tc.id,
           'task_id', tc.task_id,
           'content', tc.content,
+          'user_id', tc.user_id,
+          'author_name', (SELECT u.username FROM users u WHERE u.id = tc.user_id),
           'created_at', tc.created_at,
           'position', tc.position
         ) ORDER BY tc.position ASC, tc.created_at ASC, tc.id ASC
@@ -132,13 +138,13 @@ const FULL_HIERARCHY_SQL = `WITH
 SELECT
   r.id,
   r.title,
-  r.position,
-  ${ROW_SHARING_COLUMNS},
+  ${rowPositionSql("$3")} AS position,
+  ${rowSharingColumns("$3")},
   COALESCE(ac.columns, '[]'::json) AS columns
 FROM rows r
 LEFT JOIN agg_cols ac ON ac.row_id = r.id
 WHERE r.id = ANY($1::int[])
-ORDER BY r.position ASC, r.id ASC`;
+ORDER BY position ASC, r.id ASC`;
 
 /** サマリー取得用の軽量階層 SQL(子要素のネストを省略し件数のみ返す)。 */
 const SUMMARY_HIERARCHY_SQL = `WITH
@@ -238,13 +244,13 @@ const SUMMARY_HIERARCHY_SQL = `WITH
 SELECT
   r.id,
   r.title,
-  r.position,
-  ${ROW_SHARING_COLUMNS},
+  ${rowPositionSql("$2")} AS position,
+  ${rowSharingColumns("$2")},
   COALESCE(ac.columns, '[]'::json) AS columns
 FROM rows r
 LEFT JOIN agg_cols ac ON ac.row_id = r.id
 WHERE r.id = ANY($1::int[])
-ORDER BY r.position ASC, r.id ASC`;
+ORDER BY position ASC, r.id ASC`;
 
 /** 検索で返すタスク件数の上限。短いキーワードで全タスクを詳細付きで返さないための制限。 */
 export const MAX_SEARCH_RESULTS = 200;
@@ -327,6 +333,7 @@ export async function fetchRowsForTaskIds(
  * 行 ID 群に対するボード階層を DB から取得する。
  * @param client - クエリ実行クライアント
  * @param rowIds - 取得対象の行 ID 配列
+ * @param userId - 見る人のユーザー ID (行の `permission` に使う)
  * @param detail - 詳細度
  * @param taskIdsFilter - タスク ID で絞り込む場合の配列(検索時)
  * @returns ネスト済み行配列
@@ -334,19 +341,24 @@ export async function fetchRowsForTaskIds(
 export async function fetchBoardHierarchy(
   client: Queryable,
   rowIds: number[],
+  userId: number,
   detail: BoardDetailLevel,
   taskIdsFilter: number[] | null = null,
 ): Promise<Row[]> {
   if (rowIds.length === 0) return [];
 
   if (detail === "summary") {
-    const result = await client.query<Row>(SUMMARY_HIERARCHY_SQL, [rowIds]);
+    const result = await client.query<Row>(SUMMARY_HIERARCHY_SQL, [
+      rowIds,
+      userId,
+    ]);
     return result.rows;
   }
 
   const result = await client.query<Row>(FULL_HIERARCHY_SQL, [
     rowIds,
     taskIdsFilter,
+    userId,
   ]);
   return result.rows;
 }
@@ -394,12 +406,12 @@ export async function fetchUserRows(
     rowWhereClauses.push(`id = ANY($${rowQueryParams.length}::int[])`);
   }
 
-  let rowsQuery = "SELECT * FROM rows";
+  let rowsQuery = "SELECT r.* FROM rows r";
   if (rowWhereClauses.length > 0) {
     rowsQuery += ` WHERE ${rowWhereClauses.join(" AND ")}`;
   }
   // position が重複してもページング結果が安定するよう id で順序を確定させる
-  rowsQuery += " ORDER BY position ASC, id ASC";
+  rowsQuery += ` ORDER BY ${rowPositionSql("$1")} ASC, r.id ASC`;
 
   if (limit !== null) {
     rowQueryParams.push(limit);
@@ -426,7 +438,7 @@ export async function fetchUserRowSummaries(
   userId: number,
 ): Promise<RowSummary[]> {
   const result = await client.query<RowSummary>(
-    `SELECT r.id, r.title, r.position, ${ROW_SHARING_COLUMNS},
+    `SELECT r.id, r.title, ${rowPositionSql("$1")} AS position, ${rowSharingColumns("$1")},
             COUNT(DISTINCT c.id)::int AS column_count,
             COUNT(t.id)::int AS task_count
      FROM rows r
@@ -434,7 +446,7 @@ export async function fetchUserRowSummaries(
      LEFT JOIN tasks t ON t.column_id = c.id
      WHERE r.id IN (SELECT row_id FROM row_access WHERE user_id = $1)
      GROUP BY r.id
-     ORDER BY r.position ASC, r.id ASC`,
+     ORDER BY position ASC, r.id ASC`,
     [userId],
   );
   return result.rows;

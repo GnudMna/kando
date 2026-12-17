@@ -1,4 +1,10 @@
-import type { Row, RowMembers } from "@kando/types";
+import type {
+  PositionUpdate,
+  Row,
+  RowMembers,
+  RowPermission,
+  WithRebalanced,
+} from "@kando/types";
 import { API_URL, apiClient } from "./client.js";
 
 /**
@@ -81,3 +87,35 @@ export const removeRowMember = (id: number, userId: number): Promise<void> =>
       method: "DELETE",
     })
     .then(() => undefined);
+
+/**
+ * 共有メンバーの権限を変える (所有者のみ)。
+ * @param id - 行 ID
+ * @param userId - 対象のメンバーのユーザー ID
+ * @param permission - 新しい権限
+ * @returns 変更後の所有者とメンバー
+ */
+export const updateRowMember = (
+  id: number,
+  userId: number,
+  permission: RowPermission,
+): Promise<RowMembers> =>
+  apiClient.request<RowMembers>(
+    `${API_URL}/rows/${id}/members/${userId}`,
+    apiClient.json("PUT", { permission }),
+  );
+
+/**
+ * 自分から見た行の表示順を更新する。
+ * @param id - 行 ID
+ * @param position - 新しい表示順
+ * @returns 移動後の position。position の衝突で振り直しが起きた場合は `rebalanced` を含む
+ */
+export const moveRow = (
+  id: number,
+  position: number,
+): Promise<WithRebalanced<PositionUpdate>> =>
+  apiClient.request<WithRebalanced<PositionUpdate>>(
+    `${API_URL}/rows/${id}/move`,
+    apiClient.json("PUT", { position }),
+  );

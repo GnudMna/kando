@@ -2363,6 +2363,12 @@ select {
   cursor: grab;
 }
 
+.task-comment-author {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .task-comment-time {
   font-size: 0.6875rem;
   color: var(--text-muted);
@@ -3230,6 +3236,45 @@ select {
   display: block;
   color: var(--text-muted);
   font-size: 0.75rem;
+}
+
+.memo-share-settings {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.memo-share-permission {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.8125rem;
+  color: var(--text);
+}
+
+.memo-share-permission select {
+  padding: 0.15rem 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+
+.modal-fieldset {
+  display: contents;
+}
+
+.member-permission-select {
+  padding: 0.15rem 0.35rem;
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.8125rem;
 }
 
 .memo-share-note {

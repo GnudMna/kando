@@ -1,16 +1,47 @@
 import type { Pool, PoolClient } from "pg";
+import type { RowPermission } from "@kando/types";
 import type { RowMembers, RowRecord, UserRef } from "../types.js";
+import type { PositionSlot } from "../utils/positionSlot.js";
 
 /** Pool または PoolClient の両方を受け付けるユニオン型。トランザクション外・内の両方で利用できる。 */
 export type Queryable = Pool | PoolClient;
 
 /**
- * 行の所有者と共有の状態を返す SELECT 列。行の別名 `r` を前提とする。
- * `RowRecord` の `user_id`・`owner_username`・`member_count` に対応する。
+ * ユーザーから見た行の表示順を返す SQL の式。並べ替えていない行は `rows.position` を使う。
+ * 行の別名 `r` を前提とする。
+ * @param userParam - 見る人のユーザー ID のプレースホルダー
+ * @returns SQL の式
  */
-export const ROW_SHARING_COLUMNS = `r.user_id,
+export function rowPositionSql(userParam: string): string {
+  return `COALESCE((SELECT rp.position FROM row_positions rp WHERE rp.row_id = r.id AND rp.user_id = ${userParam}), r.position)`;
+}
+
+/**
+ * 行の所有者と共有の状態を返す SELECT 列。行の別名 `r` を前提とする。
+ * `RowRecord` の `user_id`・`owner_username`・`member_count`・`permission` に対応する。
+ * @param permissionSql - 取得するユーザーの権限を返す SQL の式
+ * @returns SELECT 列
+ */
+function sharingColumns(permissionSql: string): string {
+  return `r.user_id,
   (SELECT u.username FROM users u WHERE u.id = r.user_id) AS owner_username,
-  (SELECT COUNT(*)::int FROM row_members rm WHERE rm.row_id = r.id) AS member_count`;
+  (SELECT COUNT(*)::int FROM row_members rm WHERE rm.row_id = r.id) AS member_count,
+  ${permissionSql} AS permission`;
+}
+
+/**
+ * ユーザーが閲覧する行の共有の状態を返す SELECT 列。
+ * @param userParam - 見る人のユーザー ID のプレースホルダー
+ * @returns SELECT 列
+ */
+export function rowSharingColumns(userParam: string): string {
+  return sharingColumns(
+    `(SELECT ra.permission FROM row_access ra WHERE ra.row_id = r.id AND ra.user_id = ${userParam})`,
+  );
+}
+
+/** 所有者だけが行う作成・更新の結果に使う列。作成直後の行は `row_access` にまだ見えないため固定値にする */
+const OWNER_SHARING_COLUMNS = sharingColumns("'edit'");
 
 /**
  * 行を DB に挿入して新規レコードを返す。
@@ -30,7 +61,7 @@ export async function insertRow(
     `WITH r AS (
        INSERT INTO rows (title, position, user_id) VALUES ($1, $2, $3) RETURNING *
      )
-     SELECT r.id, r.title, r.position, ${ROW_SHARING_COLUMNS} FROM r`,
+     SELECT r.id, r.title, r.position, ${OWNER_SHARING_COLUMNS} FROM r`,
     [title, position, userId],
   );
   return result.rows[0];
@@ -54,7 +85,7 @@ export async function updateRowTitle(
     `WITH r AS (
        UPDATE rows SET title = $1 WHERE id = $2 AND user_id = $3 RETURNING *
      )
-     SELECT r.id, r.title, r.position, ${ROW_SHARING_COLUMNS} FROM r`,
+     SELECT r.id, r.title, ${rowPositionSql("$3")} AS position, ${OWNER_SHARING_COLUMNS} FROM r`,
     [title, id, userId],
   );
   return result.rows[0] ?? null;
@@ -121,8 +152,8 @@ export async function fetchRowMembers(
      WHERE r.id = $1`,
     [rowId],
   );
-  const membersResult = await client.query<UserRef>(
-    `SELECT u.id, u.username FROM row_members rm
+  const membersResult = await client.query<RowMembers["members"][number]>(
+    `SELECT u.id, u.username, rm.permission FROM row_members rm
      JOIN users u ON u.id = rm.user_id
      WHERE rm.row_id = $1
      ORDER BY u.username ASC, u.id ASC`,
@@ -150,6 +181,27 @@ export async function insertRowMember(
 }
 
 /**
+ * 共有メンバーの権限を変える。
+ * @param client - クエリ実行クライアント
+ * @param rowId - 行 ID
+ * @param userId - 対象のメンバーのユーザー ID
+ * @param permission - 新しい権限
+ * @returns 変えた場合は `true`、メンバーでなかった場合は `false`
+ */
+export async function updateRowMemberPermission(
+  client: Queryable,
+  rowId: number,
+  userId: number,
+  permission: RowPermission,
+): Promise<boolean> {
+  const result = await client.query(
+    "UPDATE row_members SET permission = $1 WHERE row_id = $2 AND user_id = $3",
+    [permission, rowId, userId],
+  );
+  return (result.rowCount ?? 0) > 0;
+}
+
+/**
  * 行から共有メンバーを外す。
  * @param client - クエリ実行クライアント
  * @param rowId - 行 ID
@@ -166,4 +218,59 @@ export async function deleteRowMember(
     [rowId, userId],
   );
   return (result.rowCount ?? 0) > 0;
+}
+
+/**
+ * ユーザーの並べ替えを直列化するため、ユーザーをロックする。
+ * 参照元の行を追加する処理 (外部キーの `KEY SHARE` ロック) は妨げない。
+ * @param client - トランザクション内のクライアント
+ * @param userId - ユーザー ID
+ */
+export async function lockUserRowOrder(
+  client: Queryable,
+  userId: number,
+): Promise<void> {
+  await client.query("SELECT id FROM users WHERE id = $1 FOR NO KEY UPDATE", [
+    userId,
+  ]);
+}
+
+/**
+ * ユーザーが閲覧できる全行の表示順を取得し、行が削除されないようにロックする。
+ * @param client - トランザクション内のクライアント
+ * @param userId - ユーザー ID
+ * @returns 行 ID と、ユーザーから見た表示順
+ */
+export async function fetchRowPositionsForUpdate(
+  client: Queryable,
+  userId: number,
+): Promise<PositionSlot[]> {
+  const result = await client.query<PositionSlot>(
+    `SELECT r.id, ${rowPositionSql("$1")} AS position FROM rows r
+     WHERE r.id IN (SELECT row_id FROM row_access WHERE user_id = $1)
+     ORDER BY r.id
+     FOR KEY SHARE OF r`,
+    [userId],
+  );
+  return result.rows;
+}
+
+/**
+ * ユーザーごとの行の表示順を保存する。
+ * @param client - トランザクション内のクライアント
+ * @param userId - ユーザー ID
+ * @param slots - 行 ID と表示順
+ */
+export async function upsertRowPositions(
+  client: Queryable,
+  userId: number,
+  slots: PositionSlot[],
+): Promise<void> {
+  await client.query(
+    `INSERT INTO row_positions (user_id, row_id, position)
+     SELECT $1, data.id, data.position
+     FROM unnest($2::int[], $3::float8[]) AS data(id, position)
+     ON CONFLICT (user_id, row_id) DO UPDATE SET position = EXCLUDED.position`,
+    [userId, slots.map((slot) => slot.id), slots.map((slot) => slot.position)],
+  );
 }

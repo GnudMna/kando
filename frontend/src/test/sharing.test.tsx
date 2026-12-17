@@ -34,6 +34,7 @@ const makeRow = (overrides: Partial<Row> = {}): Row => ({
   user_id: alice.id,
   owner_username: alice.username,
   member_count: 0,
+  permission: "edit",
   columns: [],
   ...overrides,
 });
@@ -129,7 +130,7 @@ describe("BoardRowHeader の共有表示", () => {
     ]);
     vi.mocked(rowsApi.addRowMember).mockResolvedValue({
       owner: { id: 1, username: "alice" },
-      members: [{ id: 2, username: "bob" }],
+      members: [{ id: 2, username: "bob", permission: "view" }],
     });
 
     renderRowHeader(row, alice, queryClient);
@@ -168,7 +169,7 @@ describe("BoardRowHeader の共有表示", () => {
     });
     vi.mocked(rowsApi.fetchRowMembers).mockResolvedValue({
       owner: { id: 1, username: "alice" },
-      members: [{ id: 2, username: "bob" }],
+      members: [{ id: 2, username: "bob", permission: "view" }],
     });
     vi.mocked(rowsApi.removeRowMember).mockResolvedValue(undefined);
 
@@ -203,6 +204,7 @@ describe("MemoLinkSection の共有メモ", () => {
       title: "自分のメモ",
       revision: 1,
       shared: false,
+      shared_permission: "edit",
       owner_username: "alice",
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",
@@ -214,6 +216,7 @@ describe("MemoLinkSection の共有メモ", () => {
       title: "bob のメモ",
       revision: 1,
       shared: true,
+      shared_permission: "edit",
       owner_username: "bob",
       created_at: "2026-01-01T00:00:00.000Z",
       updated_at: "2026-01-01T00:00:00.000Z",
@@ -421,5 +424,44 @@ describe("UserAdminDialog", () => {
         "validpassword12",
       ),
     );
+  });
+});
+
+describe("行の共有メンバーの権限", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    vi.mocked(usersApi.fetchUsers).mockResolvedValue([]);
+    vi.mocked(rowsApi.fetchRowMembers).mockResolvedValue({
+      owner: { id: 1, username: "alice" },
+      members: [{ id: 2, username: "bob", permission: "view" }],
+    });
+  });
+
+  it("閲覧のみの行はステータスを追加できず、閲覧のみと表示する", () => {
+    renderRowHeader(makeRow({ permission: "view", member_count: 1 }), bob);
+
+    expect(
+      screen.queryByRole("button", { name: /ステータスを追加/ }),
+    ).toBeNull();
+    expect(screen.getByText("閲覧のみ")).toBeInTheDocument();
+  });
+
+  it("所有者はメンバーの権限を変えられる", async () => {
+    vi.mocked(rowsApi.updateRowMember).mockResolvedValue({
+      owner: { id: 1, username: "alice" },
+      members: [{ id: 2, username: "bob", permission: "comment" }],
+    });
+    renderRowHeader(makeRow({ member_count: 1 }), alice);
+    fireEvent.click(screen.getByRole("button", { name: "行「共有PJ」の共有" }));
+
+    const select = await screen.findByRole("combobox", {
+      name: "「bob」の権限",
+    });
+    fireEvent.change(select, { target: { value: "comment" } });
+
+    await waitFor(() =>
+      expect(rowsApi.updateRowMember).toHaveBeenCalledWith(5, 2, "comment"),
+    );
+    await waitFor(() => expect(select).toHaveValue("comment"));
   });
 });

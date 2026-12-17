@@ -1,3 +1,4 @@
+import { useCanEditRow } from "../../context/rowPermissionContext";
 import { memo, useCallback, useState } from "react";
 import {
   CalendarDays,
@@ -17,6 +18,8 @@ import type { ChecklistItem, Task } from "../../types";
 import * as api from "../../api";
 import { useOperationError } from "../../context/useOperationError";
 import { useLazyTaskDetails } from "../../hooks/useLazyTaskDetails";
+import { applySavedTask, needsTaskReload } from "../../utils/taskRevision";
+import { useTaskReload } from "../../hooks/useTaskReload";
 import {
   formatDueDate,
   getDueStatusLabel,
@@ -136,6 +139,7 @@ export const ListTaskRow = memo(function ListTaskRow({
   onTaskPatched,
 }: Props) {
   const { reportError } = useOperationError();
+  const canEdit = useCanEditRow();
   const [expanded, setExpanded] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const handleTaskLoaded = useCallback(
@@ -143,6 +147,8 @@ export const ListTaskRow = memo(function ListTaskRow({
     [onTaskUpdated],
   );
   const { rootRef } = useLazyTaskDetails(task, handleTaskLoaded);
+
+  const reloadTask = useTaskReload(onTaskPatched);
 
   const progress = getTaskProgress(task);
   const commentCount = getTaskCommentCount(task);
@@ -162,6 +168,7 @@ export const ListTaskRow = memo(function ListTaskRow({
   /**
    * タスクの完了状態を切り替えて API に保存する。
    * レスポンスは子要素を含まないので、応答到着時点の最新タスクへマージする。
+   * 応答の revision が「手元の値 + 1」でなければ他の更新が入っているため、詳細を取り直す。
    * @returns 更新処理完了時に解決される Promise
    */
   const toggleCompleted = async () => {
@@ -169,7 +176,8 @@ export const ListTaskRow = memo(function ListTaskRow({
       const updated = await api.updateTask(task.id, {
         completed: !task.completed,
       });
-      onTaskPatched(task.id, (prev) => ({ ...prev, ...updated }));
+      onTaskPatched(task.id, (prev) => applySavedTask(prev, updated));
+      if (needsTaskReload(task, updated)) await reloadTask(task.id);
     } catch (err) {
       reportError("タスクの完了状態の更新に失敗しました", err);
     }
@@ -212,6 +220,7 @@ export const ListTaskRow = memo(function ListTaskRow({
           <button
             type="button"
             className="list-icon-btn"
+            disabled={!canEdit}
             onClick={() => void toggleCompleted()}
             aria-label={
               task.completed
@@ -297,24 +306,28 @@ export const ListTaskRow = memo(function ListTaskRow({
           className="list-view-col list-view-col-actions"
           onClick={(e) => e.stopPropagation()}
         >
-          <button
-            type="button"
-            className="action-btn"
-            onClick={() => onCopyTask(columnId, task.id)}
-            aria-label={`タスク「${task.content}」をコピー`}
-            title="コピー"
-          >
-            <Copy size={14} />
-          </button>
-          <button
-            type="button"
-            className="action-btn"
-            onClick={() => setConfirmDelete(true)}
-            aria-label={`タスク「${task.content}」を削除`}
-            title="削除"
-          >
-            <Trash2 size={14} />
-          </button>
+          {canEdit && (
+            <>
+              <button
+                type="button"
+                className="action-btn"
+                onClick={() => onCopyTask(columnId, task.id)}
+                aria-label={`タスク「${task.content}」をコピー`}
+                title="コピー"
+              >
+                <Copy size={14} />
+              </button>
+              <button
+                type="button"
+                className="action-btn"
+                onClick={() => setConfirmDelete(true)}
+                aria-label={`タスク「${task.content}」を削除`}
+                title="削除"
+              >
+                <Trash2 size={14} />
+              </button>
+            </>
+          )}
         </span>
       </div>
 

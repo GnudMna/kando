@@ -1,4 +1,8 @@
 import {
+  RowPermissionContext,
+  useCanEditRow,
+} from "../../context/rowPermissionContext";
+import {
   useState,
   type CSSProperties,
   type PointerEvent,
@@ -100,6 +104,7 @@ function GanttBarView({
   onDatesChange: (dates: DateRange) => void;
   onOpen: () => void;
 }) {
+  const canEdit = useCanEditRow();
   const [drag, setDrag] = useState<BarDragState | null>(null);
   const original: DateRange = {
     start_date: startDate ?? null,
@@ -113,6 +118,11 @@ function GanttBarView({
 
   const handlePointerDown = (e: PointerEvent<HTMLSpanElement>) => {
     if (e.button !== 0) return;
+    // 編集できない行ではドラッグを始めず、クリックで詳細を開くだけにする
+    if (!canEdit) {
+      onOpen();
+      return;
+    }
     // テキスト選択や横スクロールの開始を防ぐ
     e.preventDefault();
     const mode =
@@ -167,7 +177,7 @@ function GanttBarView({
   ]
     .filter(Boolean)
     .join(" ");
-  const title = `${label}: ${formatGanttPeriod(shown.start_date, shown.due_date)}（ドラッグで日付を変更、クリックで編集）`;
+  const title = `${label}: ${formatGanttPeriod(shown.start_date, shown.due_date)}（${canEdit ? "ドラッグで日付を変更、クリックで編集" : "クリックで詳細を表示"}）`;
   const pointerHandlers = {
     onPointerDown: handlePointerDown,
     onPointerMove: handlePointerMove,
@@ -199,7 +209,7 @@ function GanttBarView({
       aria-hidden="true"
       {...pointerHandlers}
     >
-      {bar.kind === "range" && (
+      {bar.kind === "range" && canEdit && (
         <>
           <span
             className="gantt-bar-handle gantt-bar-handle-start"
@@ -410,34 +420,36 @@ export function GanttRowBlock({
   } as CSSProperties;
 
   return (
-    <div className="board-row">
-      {onRowHeaderRender(row)}
-      {hasTasks ? (
-        <div className="gantt-scroll" ref={scrollRef} onScroll={onScroll}>
-          <div className="gantt-grid" style={gridStyle}>
-            <GanttScaleHeader layout={layout} />
-            <div role="list" aria-label={`${row.title} のタスク`}>
-              {row.columns.flatMap((column) =>
-                column.tasks.map((task) => (
-                  <GanttTaskLines
-                    key={task.id}
-                    task={task}
-                    column={column}
-                    layout={layout}
-                    collapsed={collapsedTaskIds.has(task.id)}
-                    onToggleCollapsed={onToggleCollapsed}
-                    onTaskClick={onTaskClick}
-                    onTaskDatesChange={onTaskDatesChange}
-                    onSubtaskDatesChange={onSubtaskDatesChange}
-                  />
-                )),
-              )}
+    <RowPermissionContext.Provider value={row.permission}>
+      <div className="board-row">
+        {onRowHeaderRender(row)}
+        {hasTasks ? (
+          <div className="gantt-scroll" ref={scrollRef} onScroll={onScroll}>
+            <div className="gantt-grid" style={gridStyle}>
+              <GanttScaleHeader layout={layout} />
+              <div role="list" aria-label={`${row.title} のタスク`}>
+                {row.columns.flatMap((column) =>
+                  column.tasks.map((task) => (
+                    <GanttTaskLines
+                      key={task.id}
+                      task={task}
+                      column={column}
+                      layout={layout}
+                      collapsed={collapsedTaskIds.has(task.id)}
+                      onToggleCollapsed={onToggleCollapsed}
+                      onTaskClick={onTaskClick}
+                      onTaskDatesChange={onTaskDatesChange}
+                      onSubtaskDatesChange={onSubtaskDatesChange}
+                    />
+                  )),
+                )}
+              </div>
             </div>
           </div>
-        </div>
-      ) : (
-        <div className="list-view-empty">タスクがありません</div>
-      )}
-    </div>
+        ) : (
+          <div className="list-view-empty">タスクがありません</div>
+        )}
+      </div>
+    </RowPermissionContext.Provider>
   );
 }

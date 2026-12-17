@@ -1,4 +1,4 @@
-import type { DbMemo } from "@kando/types";
+import type { DbMemo, MemoPermission } from "@kando/types";
 import type { Queryable } from "./rowsRepository.js";
 
 export type MemoWithTasks = DbMemo & {
@@ -8,13 +8,25 @@ export type MemoWithTasks = DbMemo & {
 
 export type MemoSummaryWithTasks = Omit<MemoWithTasks, "content">;
 
+/** 要求する権限ごとの、共有先のユーザーに必要な `shared_permission` の条件 */
+const PERMISSION_SQL: Record<MemoPermission, string> = {
+  view: "",
+  edit: " AND m.shared_permission IN ('edit', 'manage')",
+  manage: " AND m.shared_permission = 'manage'",
+};
+
 /**
- * メモ `m` にユーザーがアクセスできる条件。所有者か、共有メモで紐付いたタスクの行のメンバーなら真。
+ * メモ `m` にユーザーが指定の権限でアクセスできる条件。所有者か、共有メモで紐付いたタスクの行の
+ * メンバーで、メモの共有権限が足りれば真。
  * @param userParam - ユーザー ID のプレースホルダー (`$1` など)
+ * @param permission - 要求する権限
  * @returns SQL の条件式
  */
-export function memoAccessCondition(userParam: string): string {
-  return `(m.user_id = ${userParam} OR (m.shared AND EXISTS (
+export function memoAccessCondition(
+  userParam: string,
+  permission: MemoPermission = "view",
+): string {
+  return `(m.user_id = ${userParam} OR (m.shared${PERMISSION_SQL[permission]} AND EXISTS (
     SELECT 1 FROM task_memo_links al
     JOIN tasks lt ON lt.id = al.task_id
     JOIN columns lc ON lc.id = lt.column_id
@@ -57,7 +69,7 @@ export async function fetchMemosWithTasks(
 ): Promise<MemoSummaryWithTasks[]> {
   // 一覧では本文(content)を返さない。本文は個別取得 API で取得する
   const result = await client.query<MemoSummaryWithTasks>(
-    `SELECT m.id, m.user_id, m.title, m.revision, m.shared, m.created_at, m.updated_at,
+    `SELECT m.id, m.user_id, m.title, m.revision, m.shared, m.shared_permission, m.created_at, m.updated_at,
        ${memoTasksAgg("$1")}
      WHERE ${memoAccessCondition("$1")}
      GROUP BY m.id, ou.username
@@ -110,7 +122,7 @@ export async function insertMemo(
 }
 
 /**
- * メモを部分更新する。所有者と、共有メモにアクセスできるメンバーが更新できる。
+ * メモを部分更新する。所有者と、編集以上の権限を持つ共有先のユーザーが更新できる。
  * @param client - クエリ実行クライアント
  * @param id - 更新対象メモ ID
  * @param userId - 操作ユーザー ID
@@ -133,35 +145,40 @@ export async function updateMemo(
          content = COALESCE($2, content),
          revision = revision + 1,
          updated_at = NOW()
-     WHERE m.id = $3 AND m.revision = $5 AND ${memoAccessCondition("$4")}`,
+     WHERE m.id = $3 AND m.revision = $5 AND ${memoAccessCondition("$4", "edit")}`,
     [title ?? null, content ?? null, id, userId, revision],
   );
   return result.rowCount ?? 0;
 }
 
 /**
- * メモの共有設定を変える。所有者だけが変えられる。改訂番号は進めない (本文の編集と競合させない)。
+ * メモの共有設定を変える。所有者と、管理権限を持つ共有先のユーザーが変えられる。
+ * 改訂番号は進めない (本文の編集と競合させない)。
  * @param client - クエリ実行クライアント
  * @param id - メモ ID
- * @param userId - 所有者ユーザー ID
+ * @param userId - 操作ユーザー ID
  * @param shared - 共有するか
- * @returns 更新件数。対象なし・所有者でない場合は 0
+ * @param permission - 共有相手の権限。未指定時は変更しない
+ * @returns 更新件数。対象なし・権限なしは 0
  */
 export async function updateMemoShared(
   client: Queryable,
   id: number,
   userId: number,
   shared: boolean,
+  permission: MemoPermission | undefined,
 ): Promise<number> {
   const result = await client.query(
-    "UPDATE memos SET shared = $1 WHERE id = $2 AND user_id = $3",
-    [shared, id, userId],
+    `UPDATE memos m
+     SET shared = $1, shared_permission = COALESCE($2, shared_permission)
+     WHERE m.id = $3 AND ${memoAccessCondition("$4", "manage")}`,
+    [shared, permission ?? null, id, userId],
   );
   return result.rowCount ?? 0;
 }
 
 /**
- * メモを削除する。所有者だけが削除できる。
+ * メモを削除する。所有者と、管理権限を持つ共有先のユーザーが削除できる。
  * @param client - クエリ実行クライアント
  * @param id - 削除対象メモ ID
  * @param userId - 操作ユーザー ID
@@ -173,7 +190,7 @@ export async function deleteMemo(
   userId: number,
 ): Promise<number> {
   const result = await client.query(
-    "DELETE FROM memos WHERE id = $1 AND user_id = $2",
+    `DELETE FROM memos m WHERE m.id = $1 AND ${memoAccessCondition("$2", "manage")}`,
     [id, userId],
   );
   return result.rowCount ?? 0;

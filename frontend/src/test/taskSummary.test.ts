@@ -38,6 +38,8 @@ const fullTask: Task = {
       content: "c",
       created_at: "2026-01-01T00:00:00Z",
       position: 1000,
+      user_id: null,
+      author_name: null,
     },
   ],
 };

@@ -30,6 +30,7 @@ describe("boardApi", () => {
         user_id: 1,
         owner_username: "alice",
         member_count: 0,
+        permission: "edit",
         columns: [],
       },
     ];
@@ -92,6 +93,7 @@ describe("boardApi", () => {
       user_id: 1,
       owner_username: "alice",
       member_count: 0,
+      permission: "edit",
       columns: [],
     };
     respondWithJson(fetchMock, createdRow);
@@ -118,6 +120,7 @@ describe("boardApi", () => {
       user_id: 1,
       owner_username: "alice",
       member_count: 0,
+      permission: "edit",
       columns: [],
     };
     respondWithJson(fetchMock, createdRow);
@@ -144,6 +147,7 @@ describe("boardApi", () => {
       user_id: 1,
       owner_username: "alice",
       member_count: 0,
+      permission: "edit",
       columns: [],
     };
     respondWithJson(fetchMock, updatedRow);

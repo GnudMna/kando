@@ -239,7 +239,6 @@ export function SubtaskCard({
           type="date"
           className="task-content-input due-date-input"
           value={subtask.start_date ?? ""}
-          max={subtask.due_date ?? undefined}
           onChange={(e) =>
             onStartDateChange(subtask.id, e.target.value || null)
           }
@@ -253,7 +252,6 @@ export function SubtaskCard({
           type="date"
           className="task-content-input due-date-input"
           value={subtask.due_date ?? ""}
-          min={subtask.start_date ?? undefined}
           onChange={(e) => onDueDateChange(subtask.id, e.target.value || null)}
           aria-label={`サブタスク「${subtask.content}」の期限`}
         />
