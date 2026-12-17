@@ -8,6 +8,8 @@
 
 ## Unreleased
 
+## 3.0.0 - 2026-12-17
+
 ### Breaking changes
 
 - frontend コンテナの待ち受けポートを 80 から 8080 に変更
