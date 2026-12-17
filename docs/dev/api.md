@@ -23,7 +23,7 @@ Docker Compose 起動時:
 
 ## 共通仕様
 
-- 認証が要らないのは `/api/health`・`/api/liveness`・`/api/auth/*`・`/api/openapi.json`・`/api/docs` だけ。それ以外は JWT 認証が必須 ([認証](#認証))
+- 認証が要らないのは `/api/health`・`/api/liveness`・`/api/auth/status`・`/api/auth/register`・`/api/auth/login`・`/api/auth/logout`・`/api/openapi.json`・`/api/docs` だけ。それ以外は JWT 認証が必須 ([認証](#認証))
 - リクエストボディとクエリパラメータは [`@kando/types`](../../packages/types/README.md) の Zod スキーマで検証し、違反は 400 を返す
 - 共有とアクセス権: ボードのデータ (行とその配下のカラム・タスク・サブタスク・チェックリスト・コメント) は、行の所有者と共有メンバーが読める。書き込めるのは所有者と、権限を持つメンバー。行の名前変更・削除とメンバーの管理は所有者だけ ([行の共有](#行の共有))。アクセスできない対象は 404、見えるが権限のない操作は 403 を返す
 - ほかのブラウザへの反映: 更新が成功すると、同じユーザーと、行を共有しているユーザーの接続へ [変更通知](#変更通知-apievents) を送る
@@ -48,6 +48,7 @@ Docker Compose 起動時:
 | `POST`   | `/api/auth/register` | 初回ユーザー登録・JWT 発行（パスワード 12 文字以上・UTF-8 で 72 バイト以下。登録済みなら 403） |
 | `POST`   | `/api/auth/login`    | ログイン・JWT 発行                                                                             |
 | `POST`   | `/api/auth/logout`   | ログアウト（この端末のセッションを削除し、Cookie を削除）                                      |
+| `GET`    | `/api/auth/verify`   | 認証済みかを確認する（未認証は 401）。要認証                                                   |
 | `GET`    | `/api/auth/me`       | ログイン中のユーザー（`id`・`username`・`is_admin`）。要認証                                   |
 | `PUT`    | `/api/auth/password` | 自分のパスワード変更（`current_password`・`new_password`）。要認証                             |
 
@@ -87,6 +88,8 @@ Docker Compose 起動時:
 
 対象は本人が所有する行と共有された行です。行には所有者の `user_id`・`owner_username` と、所有者を除く共有メンバーの人数 `member_count` が付きます (行の作成・タイトル更新のレスポンスも同じ)。
 
+`q` を指定した検索の結果は、新しいタスクから最大 200 件です。上限で打ち切ったときは、応答ヘッダー `X-Search-Truncated: true` を付けます (CORS でも読めるように公開しています)。
+
 行は `position`、同値なら `id` の昇順で返します。`position` が重複していても順序が確定するため、`limit` / `offset` によるページングが安定します。
 
 ## 行 (`/api/rows`)
@@ -121,7 +124,13 @@ Docker Compose 起動時:
 - `POST /api/rows/:id/members` は存在しないユーザー名なら 404、所有者自身なら 409。すでにメンバーなら何もしない
 - 行の並び順は利用者ごとに持つ。`PUT /api/rows/:id/move` (ボディは `position`) は `row_positions` に自分の並び順を保存し、ほかの利用者の表示は変えない。閲覧できる行なら権限を問わず並べ替えられる。並べ替えていない行は `rows.position` の順になる。レスポンスは `{ id, position }` (振り直し時は `rebalanced` も)。変更通知は操作した利用者にだけ送る
 - `DELETE /api/rows/:id/members/:userId` は、所有者なら誰でも外せる。メンバーは自分だけを外せ (共有から抜ける)、ほかのメンバーを外すと 403。メンバーでないユーザーは 404
-- 共有相手の選択には `GET /api/users`（全ユーザーの `id`・`username`。認証済みなら誰でも取得できる）を使う
+- 共有相手の選択には [`GET /api/users`](#ユーザー一覧-apiusers) を使う
+
+## ユーザー一覧 (`/api/users`)
+
+| メソッド | パス         | 説明                                                                           |
+| -------- | ------------ | ------------------------------------------------------------------------------ |
+| `GET`    | `/api/users` | 全ユーザーの `id`・`username` (共有相手の選択用。認証済みなら誰でも取得できる) |
 
 ## ユーザー管理 (`/api/admin/users`)
 

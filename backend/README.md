@@ -170,14 +170,17 @@ backend/
 │   │   ├── checklistItemsRepository.ts, taskCommentsRepository.ts
 │   │   ├── usersRepository.ts          # ユーザー・パスワード・セッション
 │   │   ├── collaboratorsRepository.ts  # 変更通知の宛先 (変更された行のメンバー)
-│   │   └── ownershipRepository.ts      # タスク・メモのアクセス確認
+│   │   ├── ownershipRepository.ts      # タスク・メモのアクセス確認
+│   │   └── rowAccess.ts                # 行の権限で絞り込む SQL の条件
 │   ├── routes/       # HTTP ルーティング（薄いハンドラ）
 │   ├── services/     # ビジネスロジック
 │   │   ├── boardService.ts
 │   │   ├── rowsService.ts, columnsService.ts, tasksService.ts
 │   │   ├── memosService.ts, subtasksService.ts
 │   │   ├── checklistItemsService.ts, taskCommentsService.ts
-│   │   └── usersService.ts             # パスワード変更・ユーザー管理
+│   │   ├── usersService.ts             # パスワード変更・ユーザー管理
+│   │   ├── rowPermission.ts            # 権限不足 (403) と対象なし (404) の区別
+│   │   └── commentPermission.ts        # コメントの編集・削除の可否
 │   ├── utils/        # groupMap（汎用ヘルパー）、positionSlot（並び順の採番と振り直し）
 │   ├── authToken.ts      # JWT の署名・検証（セッション ID を含む）
 │   ├── changeEvents.ts   # 変更通知 (SSE) の購読者と配信
