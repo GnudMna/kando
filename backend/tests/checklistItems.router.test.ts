@@ -316,4 +316,28 @@ describe("checklist-items router", () => {
     expect(issuedStatements(client)).toHaveLength(2);
     expect(transactionControls(client)).toEqual(["BEGIN", "ROLLBACK"]);
   });
+
+  it.each([
+    ["put", "/api/checklist-items/abc"],
+    ["delete", "/api/checklist-items/abc"],
+  ] as const)("%s %s は不正な ID を 400 で拒否する", async (method, url) => {
+    const res = await request(createApp())[method](url).send({ content: "x" });
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: "Invalid ID" });
+    expect(mockedPool.connect).not.toHaveBeenCalled();
+  });
+
+  it.each(["content", "completed", "position"])(
+    "PUT /api/checklist-items/:id は %s に null を指定すると 400 にする",
+    async (field) => {
+      const res = await request(createApp())
+        .put("/api/checklist-items/1")
+        .send({ [field]: null });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain(field);
+      expect(mockedPool.connect).not.toHaveBeenCalled();
+    },
+  );
 });

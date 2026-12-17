@@ -351,4 +351,28 @@ describe("task-comments router", () => {
 
     expect(res.status).toBe(403);
   });
+
+  it.each([
+    ["put", "/api/task-comments/abc"],
+    ["delete", "/api/task-comments/abc"],
+  ] as const)("%s %s は不正な ID を 400 で拒否する", async (method, url) => {
+    const res = await request(createApp())[method](url).send({ content: "x" });
+
+    expect(res.status).toBe(400);
+    expect(res.body).toEqual({ error: "Invalid ID" });
+    expect(mockedPool.connect).not.toHaveBeenCalled();
+  });
+
+  it.each(["content", "position"])(
+    "PUT /api/task-comments/:id は %s に null を指定すると 400 にする",
+    async (field) => {
+      const res = await request(createApp())
+        .put("/api/task-comments/1")
+        .send({ [field]: null });
+
+      expect(res.status).toBe(400);
+      expect(res.body.error).toContain(field);
+      expect(mockedPool.connect).not.toHaveBeenCalled();
+    },
+  );
 });

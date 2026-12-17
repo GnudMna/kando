@@ -147,4 +147,41 @@ describe("columns router", () => {
     expect(res.body).toEqual({ success: true });
     expect(mockedService.deleteColumn).toHaveBeenCalledWith(20, 99);
   });
+
+  it.each([
+    ["put", "/api/columns/abc", { title: "t" }],
+    ["put", "/api/columns/abc/move", { position: 1 }],
+    ["delete", "/api/columns/abc", undefined],
+  ] as const)(
+    "%s %s は不正な ID を 400 で拒否する",
+    async (method, url, body) => {
+      const res = await request(createApp())[method](url).send(body);
+
+      expect(res.status).toBe(400);
+      expect(res.body).toEqual({ error: "Invalid ID" });
+      expect(mockedService.updateColumnTitle).not.toHaveBeenCalled();
+      expect(mockedService.moveColumn).not.toHaveBeenCalled();
+      expect(mockedService.deleteColumn).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    ["post", "/api/columns", { title: "t", position: 1, row_id: 1 }, "Row"],
+    ["put", "/api/columns/1", { title: "t" }, "Column"],
+    ["put", "/api/columns/1/move", { position: 1 }, "Column"],
+    ["delete", "/api/columns/1", undefined, "Column"],
+  ] as const)(
+    "%s %s は対象がなければ 404 にする",
+    async (method, url, body, target) => {
+      vi.mocked(mockedService.createColumn).mockResolvedValue(null);
+      vi.mocked(mockedService.updateColumnTitle).mockResolvedValue(null);
+      vi.mocked(mockedService.moveColumn).mockResolvedValue(null);
+      vi.mocked(mockedService.deleteColumn).mockResolvedValue(false);
+
+      const res = await request(createApp())[method](url).send(body);
+
+      expect(res.status).toBe(404);
+      expect(res.body).toEqual({ error: `${target} not found` });
+    },
+  );
 });
