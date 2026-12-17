@@ -1,6 +1,6 @@
 {
   "name": "@kando/types",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "license": "MIT",
   "private": true,
   "type": "module",
