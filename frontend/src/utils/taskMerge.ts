@@ -13,6 +13,24 @@ const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 
 /**
+ * 並び順の違いを除いて同じ内容かを調べる。
+ * 並べ替えは項目の編集には数えないため、振り直される `position` と、
+ * 配下の `checklists` の配列順を無視する(並び順は別に反映する)。
+ */
+const sameExceptOrder = (a: unknown, b: unknown) => {
+  const normalize = (key: string, value: unknown) => {
+    if (key === "position") return undefined;
+    if (key === "checklists" && Array.isArray(value)) {
+      return [...(value as { id: Id }[])].sort((x, y) =>
+        String(x.id).localeCompare(String(y.id)),
+      );
+    }
+    return value;
+  };
+  return JSON.stringify(a, normalize) === JSON.stringify(b, normalize);
+};
+
+/**
  * 編集者が変えたスカラー値だけを採用する。
  * @param base - 編集開始時の値
  * @param mine - 編集中の値
@@ -82,7 +100,7 @@ function mergeList<T extends { id: Id }>(
       !isTemp(item.id) &&
       !latestIds.has(item.id) &&
       baseItem &&
-      !same(baseItem, item)
+      !sameExceptOrder(baseItem, item)
     ) {
       merged.push(revive(item));
       ctx.revived++;
