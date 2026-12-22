@@ -183,6 +183,8 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
   );
 
   const [selectedOverride, setSelectedOverride] = useState<number | null>(null);
+  // ユーザーが選んだのではなく、最初に表示したために固定したメモの ID
+  const [autoSelectedId, setAutoSelectedId] = useState<number | null>(null);
   const [userDraft, setUserDraft] = useState<MemoDraft | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<MemoSummary | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -191,6 +193,23 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
     message: string;
   } | null>(null);
   const [saving, setSaving] = useState(false);
+
+  // 選んでいなくても最初に表示したメモに固定する。一覧は更新日時順のため、
+  // 固定しないと他の更新で先頭が入れ替わったときに編集中のメモが切り替わる
+  if (selectedOverride === null && initialTarget !== null) {
+    setSelectedOverride(initialTarget.id);
+    setAutoSelectedId(initialTarget.id);
+  }
+  // 再取得前の古い一覧で固定した場合などに備え、そのメモが一覧から消えて未入力なら選び直す
+  if (
+    selectedOverride !== null &&
+    selectedOverride === autoSelectedId &&
+    userDraft?.id !== selectedOverride &&
+    !memos.some((m) => m.id === selectedOverride)
+  ) {
+    setSelectedOverride(null);
+    setAutoSelectedId(null);
+  }
 
   const selectedId = selectedOverride ?? initialTarget?.id ?? null;
   // 本文は一覧に含まれないため個別取得する。取得できるまで編集・保存は行わない
@@ -243,6 +262,8 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
 
   useEffect(() => {
     selectedIdRef.current = selectedId;
+    // 選び直しでは switchTo を通らないため、前のメモの保存済み状態をここで捨てる
+    savedRef.current = null;
   }, [selectedId]);
 
   useEffect(() => {
@@ -288,6 +309,7 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
   /** 別メモへ選択を切り替える。保存済み状態は本文の取得完了後に確定する。 */
   const switchTo = useCallback((id: number | null) => {
     setSelectedOverride(id);
+    setAutoSelectedId(null);
     setUserDraft(null);
     savedRef.current = null;
   }, []);

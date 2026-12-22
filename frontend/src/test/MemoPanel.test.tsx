@@ -608,6 +608,84 @@ describe("MemoPanel", () => {
     });
   });
 
+  it("メモを選んでいない状態で一覧の順序が変わっても、編集中のメモを切り替えない", async () => {
+    const queryClient = createQueryClient();
+    vi.mocked(updateMemo).mockResolvedValue({
+      ...sampleMemos[0],
+      content: "入力中の文章",
+      revision: 2,
+    });
+    render(<MemoPanel onClose={onClose} />, {
+      wrapper: createQueryWrapper(queryClient),
+    });
+    await waitFor(() => screen.getByDisplayValue("内容A"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "入力中の文章" },
+    });
+    // ほかのタブや共有相手の更新で、別のメモが一覧の先頭になる
+    act(() => {
+      queryClient.setQueryData(
+        queryKeys.memos.list(),
+        [sampleMemos[1], sampleMemos[0]].map(
+          ({ content: _content, ...summary }) => summary,
+        ),
+      );
+    });
+    await waitFor(() =>
+      expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("メモB"),
+    );
+
+    expect(screen.getByLabelText("メモ内容")).toHaveValue("入力中の文章");
+    await waitFor(() => expect(updateMemo).toHaveBeenCalledTimes(1), {
+      timeout: 3000,
+    });
+    expect(updateMemo).toHaveBeenCalledWith(1, {
+      title: "メモA",
+      content: "入力中の文章",
+      revision: 1,
+    });
+  });
+
+  describe("最初に表示したメモが一覧から消えた場合", () => {
+    const renderAndRemoveFirst = async (input?: string) => {
+      const queryClient = createQueryClient();
+      render(<MemoPanel onClose={onClose} />, {
+        wrapper: createQueryWrapper(queryClient),
+      });
+      await waitFor(() => screen.getByDisplayValue("内容A"));
+      if (input !== undefined) {
+        fireEvent.change(screen.getByLabelText("メモ内容"), {
+          target: { value: input },
+        });
+      }
+      // 再取得で、ほかの場所で削除されたメモが一覧から外れる
+      const { content: _content, ...rest } = sampleMemos[1];
+      act(() => {
+        queryClient.setQueryData(queryKeys.memos.list(), [rest]);
+      });
+      await waitFor(() => expect(screen.queryByText("メモA")).toBeNull());
+    };
+
+    it("未入力なら新しい先頭を表示する", async () => {
+      await renderAndRemoveFirst();
+
+      await waitFor(() =>
+        expect(screen.getByLabelText("メモ内容")).toHaveValue("内容B"),
+      );
+      expect(updateMemo).not.toHaveBeenCalled();
+    });
+
+    it("入力していれば別のメモへ切り替えない", async () => {
+      await renderAndRemoveFirst("入力中の文章");
+
+      expect(screen.queryByDisplayValue("内容B")).toBeNull();
+      expect(
+        screen.getByText("メモを選択するか、新しいメモを作成してください。"),
+      ).toBeInTheDocument();
+    });
+  });
+
   it("未保存の入力があるときは、ほかのブラウザの更新で上書きしない", async () => {
     const queryClient = createQueryClient();
     render(<MemoPanel onClose={onClose} />, {
