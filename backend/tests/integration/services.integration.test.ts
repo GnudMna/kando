@@ -603,7 +603,16 @@ describe("メモ (実 DB)", () => {
       member.username,
     ]);
 
+    // 投稿日時がコピー時刻にならないことを確かめるため、過去の日時にしておく
+    await pool.query(
+      "UPDATE task_comments SET created_at = '2026-01-01T00:00:00.123456Z' WHERE task_id = $1",
+      [task.id],
+    );
+    const source = await getTask(task.id, owner.id);
     const copied = await copyTask(task.id, owner.id);
+    expect(copied.comments.map((c) => c.created_at)).toEqual(
+      source.comments.map((c) => c.created_at),
+    );
     expect(copied.comments.map((c) => c.user_id)).toEqual([
       owner.id,
       member.id,
