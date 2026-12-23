@@ -141,5 +141,5 @@ pnpm --filter ./frontend run dev --host
 | `pnpm run check:audit`                                             | 本番依存の脆弱性チェック（`pnpm audit`、moderate 以上で失敗）                                                                                                           |
 | `pnpm run check:compliance`                                        | `check:licenses` と `check:audit` を続けて実行                                                                                                                          |
 | `./scripts/linux/db-backup.sh` / `scripts\windows\db-backup.bat`   | Compose 上の DB を論理バックアップ（`.sql`）。手順は [docs/user/backup.md](../user/backup.md)                                                                           |
-| `./scripts/linux/db-restore.sh` / `scripts\windows\db-restore.bat` | `.sql` から DB 復元（`public` スキーマを再作成）                                                                                                                        |
+| `./scripts/linux/db-restore.sh` / `scripts\windows\db-restore.bat` | `.sql` から DB 復元（`public` スキーマを再作成。事前に自動バックアップ）                                                                                                |
 | `pnpm run release`                                                 | リリース準備（バージョン・CHANGELOG 更新、品質チェック、コミット、Docker イメージの保存。Dev Container 内で実行。`scripts/common/release.mjs`。手順は contributing.md） |
