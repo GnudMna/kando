@@ -8,6 +8,12 @@ import {
 } from "../api/memos";
 import { ApiError } from "../api/client";
 import { queryKeys } from "../api/queryKeys";
+import {
+  createDraftId,
+  forgetPendingSave,
+  registerPendingSaveFlusher,
+  trackPendingSave,
+} from "../api/pendingSaves";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   MAX_MEMO_CONTENT_LENGTH,
@@ -228,11 +234,13 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
   const selectedIdRef = useRef<number | null>(null);
   const draftRef = useRef({ title: "", content: "" });
   // 保存リクエストを直列化するためのチェーン(古いリクエストが後着して上書きするのを防ぐ)
-  const saveChainRef = useRef<Promise<void>>(Promise.resolve());
+  const saveChainRef = useRef<Promise<unknown>>(Promise.resolve());
   const pendingSavesRef = useRef(0);
   // メモごとの未完了の保存数。離脱時の送信で、先に通る保存分だけ revision を進めるために使う
   const pendingByMemoRef = useRef(new Map<number, number>());
   const saveErrorRef = useRef(saveError);
+  // 画面の入力の ID。選び直すたびに取り直し、保存の失敗をどの入力のものか区別する
+  const draftIdRef = useRef(0);
   // pagehide で送信した内容。bfcache から復元されたとき、サーバーの内容と照合して revision を合わせる
   const leaveSentRef = useRef<{
     memoId: number;
@@ -264,6 +272,7 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
     selectedIdRef.current = selectedId;
     // 選び直しでは switchTo を通らないため、前のメモの保存済み状態をここで捨てる
     savedRef.current = null;
+    draftIdRef.current = createDraftId();
   }, [selectedId]);
 
   useEffect(() => {
@@ -312,6 +321,7 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
     setAutoSelectedId(null);
     setUserDraft(null);
     savedRef.current = null;
+    draftIdRef.current = createDraftId();
   }, []);
 
   /**
@@ -320,16 +330,17 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
    * @param memoId - 保存対象のメモ ID
    * @param title - 保存するタイトル
    * @param content - 保存する内容
-   * @returns 保存の完了(失敗しても reject しない)
+   * @returns 保存の完了。失敗しても reject せず `false` を返す(セッション切れは確認の対象外で `true`)
    */
   const persist = useCallback(
-    (memoId: number, title: string, content: string): Promise<void> => {
+    (memoId: number, title: string, content: string): Promise<boolean> => {
       pendingSavesRef.current += 1;
       pendingByMemoRef.current.set(
         memoId,
         (pendingByMemoRef.current.get(memoId) ?? 0) + 1,
       );
       setSaving(true);
+      const draftId = draftIdRef.current;
       const run = async () => {
         try {
           const revision = revisionRef.current.get(memoId);
@@ -346,6 +357,7 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
             savedRef.current = { title, content };
           }
           setSaveError((prev) => (prev?.memoId === memoId ? null : prev));
+          return true;
         } catch (err) {
           const label =
             memosRef.current.find((m) => m.id === memoId)?.title.trim() ||
@@ -368,6 +380,15 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
               ? `「${label}」は他の場所で先に更新されたため保存していません。別のメモを選んでから開き直すと最新の内容を読み込みます(この入力は破棄されます)`
               : `「${label}」の保存に失敗しました(${reason})。内容は保存されていません`,
           });
+          // 401 はログイン画面に戻るため、ログアウト前の確認はしない
+          if (err instanceof ApiError && err.status === 401) return true;
+          // 保存中に保存済みの内容へ戻されていれば、失われる入力はない
+          return (
+            draftId === draftIdRef.current &&
+            pendingByMemoRef.current.get(memoId) === 1 &&
+            savedRef.current?.title === draftRef.current.title &&
+            savedRef.current?.content === draftRef.current.content
+          );
         } finally {
           pendingSavesRef.current -= 1;
           pendingByMemoRef.current.set(
@@ -379,29 +400,18 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
       };
       const next = saveChainRef.current.then(run);
       saveChainRef.current = next;
+      trackPendingSave(memoId, draftId, next);
       return next;
     },
     [queryClient],
   );
 
-  const handleSelect = useCallback(
-    (memo: MemoSummary) => {
-      if (autosaveTimer.current) {
-        clearTimeout(autosaveTimer.current);
-        autosaveTimer.current = null;
-      }
-      if (
-        selectedId !== null &&
-        savedRef.current &&
-        (editTitle !== savedRef.current.title ||
-          editContent !== savedRef.current.content)
-      ) {
-        void persist(selectedId, editTitle, editContent);
-      }
-      switchTo(memo.id);
-    },
-    [selectedId, editTitle, editContent, persist, switchTo],
-  );
+  /** 入力が保存済みの内容へ戻されていれば、その入力の失敗の記録を消す。 */
+  const forgetRevertedFailure = useCallback((memoId: number) => {
+    if ((pendingByMemoRef.current.get(memoId) ?? 0) === 0) {
+      forgetPendingSave(memoId, draftIdRef.current);
+    }
+  }, []);
 
   const scheduleAutosave = useCallback(() => {
     if (autosaveTimer.current) clearTimeout(autosaveTimer.current);
@@ -414,13 +424,14 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
         savedRef.current?.title === title &&
         savedRef.current?.content === content
       ) {
+        forgetRevertedFailure(memoId);
         return;
       }
       void persist(memoId, title, content);
     }, AUTOSAVE_DELAY_MS);
-  }, [persist]);
+  }, [persist, forgetRevertedFailure]);
 
-  const flushPendingSave = useCallback((): Promise<void> | undefined => {
+  const flushPendingSave = useCallback((): Promise<boolean> | undefined => {
     if (autosaveTimer.current) {
       clearTimeout(autosaveTimer.current);
       autosaveTimer.current = null;
@@ -431,10 +442,20 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
     if (
       savedRef.current.title === title &&
       savedRef.current.content === content
-    )
+    ) {
+      forgetRevertedFailure(memoId);
       return;
+    }
     return persist(memoId, title, content);
-  }, [persist]);
+  }, [persist, forgetRevertedFailure]);
+
+  const handleSelect = useCallback(
+    (memo: MemoSummary) => {
+      void flushPendingSave();
+      switchTo(memo.id);
+    },
+    [flushPendingSave, switchTo],
+  );
 
   const handleTitleChange = useCallback(
     (value: string) => {
@@ -482,6 +503,8 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
     async (id: number) => {
       try {
         await removeMutationRef.current.mutateAsync(id);
+        // 削除したメモの保存失敗は、ログアウト前の確認に含めない
+        forgetPendingSave(id);
         const next = memos.filter((m) => m.id !== id);
         if (selectedId === id) {
           switchTo(next[0]?.id ?? null);
@@ -522,7 +545,11 @@ export function MemoPanel({ onClose }: MemoPanelProps) {
   );
 
   useEffect(() => {
+    const unregister = registerPendingSaveFlusher(
+      () => void flushPendingSave(),
+    );
     return () => {
+      unregister();
       void flushPendingSave();
     };
   }, [flushPendingSave]);

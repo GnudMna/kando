@@ -3,12 +3,14 @@ import { renderHook, act, waitFor } from "@testing-library/react";
 import { AUTH_RETRY_INTERVAL_MS, useAuth } from "../hooks/useAuth";
 import * as api from "../api";
 import { queryClient } from "../api/queryClient";
+import { resetPendingSaves, trackPendingSave } from "../api/pendingSaves";
 
 vi.mock("../api");
 
 describe("useAuth", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    resetPendingSaves();
     vi.mocked(api.setOnUnauthorized).mockImplementation(() => undefined);
   });
 
@@ -165,6 +167,54 @@ describe("useAuth", () => {
     expect(clearSpy).toHaveBeenCalled();
     expect(result.current.status).toBe("unauthenticated");
     clearSpy.mockRestore();
+  });
+
+  it("logout は保存の完了を待ってからセッションを削除する", async () => {
+    vi.mocked(api.verify).mockResolvedValue(true);
+    vi.mocked(api.logout).mockResolvedValue(undefined);
+    let finishSave: () => void = () => undefined;
+    trackPendingSave(
+      1,
+      1,
+      new Promise<boolean>((resolve) => {
+        finishSave = () => resolve(true);
+      }),
+    );
+
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.status).toBe("authenticated"));
+
+    let logout: Promise<void> = Promise.resolve();
+    act(() => {
+      logout = result.current.logout();
+    });
+    expect(api.logout).not.toHaveBeenCalled();
+
+    await act(async () => {
+      finishSave();
+      await logout;
+    });
+    expect(api.logout).toHaveBeenCalled();
+  });
+
+  it("保存に失敗したら logout を中断し、確認後にログアウトする", async () => {
+    vi.mocked(api.verify).mockResolvedValue(true);
+    vi.mocked(api.logout).mockResolvedValue(undefined);
+    const { result } = renderHook(() => useAuth());
+    await waitFor(() => expect(result.current.status).toBe("authenticated"));
+    trackPendingSave(1, 1, Promise.resolve(false));
+
+    await act(() => result.current.logout());
+    expect(result.current.logoutUnsaved).toBe(true);
+    expect(result.current.status).toBe("authenticated");
+    expect(api.logout).not.toHaveBeenCalled();
+
+    act(() => result.current.cancelLogout());
+    expect(result.current.logoutUnsaved).toBe(false);
+
+    await act(() => result.current.confirmLogout());
+    expect(api.logout).toHaveBeenCalled();
+    expect(result.current.status).toBe("unauthenticated");
   });
 
   it("logout 失敗時は authenticated のままエラーを設定しキャッシュを消さない", async () => {

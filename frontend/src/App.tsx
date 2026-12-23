@@ -17,6 +17,7 @@ import { ErrorBanner } from "./components/ErrorBanner";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { LoginScreen } from "./components/LoginScreen";
 import { MemoPanel } from "./components/MemoPanel";
+import { ConfirmDialog } from "./components/ConfirmDialog";
 import { ServerUnavailableScreen } from "./components/ServerUnavailableScreen";
 import { useAuth } from "./hooks/useAuth";
 import { useRealtimeSync } from "./hooks/useRealtimeSync";
@@ -88,8 +89,18 @@ function useThemeMode() {
  * @returns ルートアプリの JSX 要素
  */
 function App() {
-  const { status, login, register, logout, error, clearError, retry } =
-    useAuth();
+  const {
+    status,
+    login,
+    register,
+    logout,
+    logoutUnsaved,
+    confirmLogout,
+    cancelLogout,
+    error,
+    clearError,
+    retry,
+  } = useAuth();
 
   const { themeMode, toggleTheme } = useThemeMode();
 
@@ -138,6 +149,9 @@ function App() {
       <AuthenticatedApp
         status={status}
         logout={logout}
+        logoutUnsaved={logoutUnsaved}
+        confirmLogout={confirmLogout}
+        cancelLogout={cancelLogout}
         authError={error}
         clearAuthError={clearError}
         onToggleTheme={toggleTheme}
@@ -153,6 +167,9 @@ function App() {
 type AuthenticatedAppProps = {
   status: ReturnType<typeof useAuth>["status"];
   logout: () => Promise<void>;
+  logoutUnsaved: boolean;
+  confirmLogout: () => Promise<void>;
+  cancelLogout: () => void;
   authError: string | null;
   clearAuthError: () => void;
   onToggleTheme: () => void;
@@ -165,6 +182,9 @@ type AuthenticatedAppProps = {
 function AuthenticatedApp({
   status,
   logout,
+  logoutUnsaved,
+  confirmLogout,
+  cancelLogout,
   authError,
   clearAuthError,
   onToggleTheme,
@@ -279,6 +299,15 @@ function AuthenticatedApp({
         )}
         {accountOpen && <AccountDialog onClose={() => setAccountOpen(false)} />}
         {adminOpen && <UserAdminDialog onClose={() => setAdminOpen(false)} />}
+        {logoutUnsaved && (
+          <ConfirmDialog
+            title="保存できていない入力があります"
+            message="保存に失敗したメモがあります。閉じたり切り替えたりしたメモの入力は元に戻せません。メモ帳に残っている入力も、ログアウトすると失われます。"
+            confirmLabel="破棄してログアウト"
+            onConfirm={() => void confirmLogout()}
+            onCancel={cancelLogout}
+          />
+        )}
       </div>
     </CurrentUserContext.Provider>
   );

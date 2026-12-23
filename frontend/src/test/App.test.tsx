@@ -23,6 +23,8 @@ describe("App", () => {
   const login = vi.fn();
   const register = vi.fn();
   const logout = vi.fn();
+  const confirmLogout = vi.fn();
+  const cancelLogout = vi.fn();
   const clearError = vi.fn();
   const retry = vi.fn();
 
@@ -40,6 +42,9 @@ describe("App", () => {
       login,
       register,
       logout,
+      logoutUnsaved: false,
+      confirmLogout,
+      cancelLogout,
       error: null,
       clearError,
       retry,
@@ -55,6 +60,9 @@ describe("App", () => {
       login,
       register,
       logout,
+      logoutUnsaved: false,
+      confirmLogout,
+      cancelLogout,
       error: null,
       clearError,
       retry,
@@ -78,6 +86,9 @@ describe("App", () => {
       login,
       register,
       logout,
+      logoutUnsaved: false,
+      confirmLogout,
+      cancelLogout,
       error: null,
       clearError,
       retry,
@@ -95,6 +106,9 @@ describe("App", () => {
       login,
       register,
       logout,
+      logoutUnsaved: false,
+      confirmLogout,
+      cancelLogout,
       error: null,
       clearError,
       retry,
@@ -115,6 +129,9 @@ describe("App", () => {
       login,
       register,
       logout,
+      logoutUnsaved: false,
+      confirmLogout,
+      cancelLogout,
       error: null,
       clearError,
       retry,
@@ -135,6 +152,9 @@ describe("App", () => {
       login,
       register,
       logout,
+      logoutUnsaved: false,
+      confirmLogout,
+      cancelLogout,
       error: null,
       clearError,
       retry,
@@ -169,6 +189,9 @@ describe("App", () => {
       login,
       register,
       logout,
+      logoutUnsaved: false,
+      confirmLogout,
+      cancelLogout,
       error: null,
       clearError,
       retry,
@@ -199,6 +222,9 @@ describe("App", () => {
       login,
       register,
       logout,
+      logoutUnsaved: false,
+      confirmLogout,
+      cancelLogout,
       error: null,
       clearError,
       retry,
@@ -206,5 +232,30 @@ describe("App", () => {
 
     renderApp();
     expect(document.documentElement.dataset.theme).toBe("dark");
+  });
+
+  it("保存できない入力があるときは、破棄してログアウトするかを確認する", async () => {
+    vi.mocked(useAuth).mockReturnValue({
+      status: "authenticated",
+      login,
+      register,
+      logout,
+      logoutUnsaved: true,
+      confirmLogout,
+      cancelLogout,
+      error: null,
+      clearError,
+      retry,
+    });
+
+    renderApp();
+    await userEvent.click(screen.getByRole("button", { name: "キャンセル" }));
+    expect(cancelLogout).toHaveBeenCalledTimes(1);
+    expect(confirmLogout).not.toHaveBeenCalled();
+
+    await userEvent.click(
+      screen.getByRole("button", { name: "破棄してログアウト" }),
+    );
+    expect(confirmLogout).toHaveBeenCalledTimes(1);
   });
 });
