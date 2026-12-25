@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { applyRowPositions } from "../hooks/useBoard/boardCache";
-import { computeMoveRowPosition } from "../hooks/useBoard/boardOptimisticUpdates";
+import { computeMoveRow } from "../hooks/useBoard/boardOptimisticUpdates";
 import type { Row } from "../types";
 
 const rows = [1, 2, 3].map(
@@ -9,15 +9,28 @@ const rows = [1, 2, 3].map(
 
 describe("行の並べ替え", () => {
   it("隣の行を越える position を計算する", () => {
-    expect(computeMoveRowPosition(rows, 3, "up")).toBe(1500);
-    expect(computeMoveRowPosition(rows, 2, "up")).toBe(500);
-    expect(computeMoveRowPosition(rows, 1, "down")).toBe(2500);
-    expect(computeMoveRowPosition(rows, 2, "down")).toBe(4000);
+    expect(computeMoveRow(rows, 3, "up")?.position).toBe(1500);
+    expect(computeMoveRow(rows, 2, "up")?.position).toBe(500);
+    expect(computeMoveRow(rows, 1, "down")?.position).toBe(2500);
+    expect(computeMoveRow(rows, 2, "down")?.position).toBe(4000);
   });
 
   it("端の行は外側へ動かせない", () => {
-    expect(computeMoveRowPosition(rows, 1, "up")).toBeNull();
-    expect(computeMoveRowPosition(rows, 3, "down")).toBeNull();
+    expect(computeMoveRow(rows, 1, "up")).toBeNull();
+    expect(computeMoveRow(rows, 3, "down")).toBeNull();
+  });
+
+  it("前後が同じ position でも 1 回で 1 つだけ動く", () => {
+    const tied = [1000, 1000, 2000].map(
+      (position, i) => ({ id: i + 1, position, columns: [] }) as unknown as Row,
+    );
+
+    const move = computeMoveRow(tied, 3, "up");
+
+    expect(move?.afterRowId).toBe(1);
+    expect(
+      applyRowPositions(tied, move?.updates ?? []).map((row) => row.id),
+    ).toEqual([1, 3, 2]);
   });
 
   it("position を反映して並べ直す", () => {

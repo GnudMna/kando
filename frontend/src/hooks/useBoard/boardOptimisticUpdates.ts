@@ -287,18 +287,27 @@ export function computeMoveColumnUpdate({
 /** 行を 1 つ動かす向き。 */
 export type RowMoveDirection = "up" | "down";
 
+/** 行を 1 つ動かすときの送信内容と、画面に先に反映する position。 */
+export type RowMove = {
+  position: number;
+  /** 直前に来る行 ID。先頭は `null` */
+  afterRowId: number | null;
+  updates: Array<{ id: number; position: number }>;
+};
+
 /**
- * 行を 1 つ上か下へ動かすときの新しい position を計算する。動かせない場合は `null`。
+ * 行を 1 つ上か下へ動かすときの変更内容を計算する。動かせない場合は `null`。
+ * 移動先の前後が同じ position のときは、画面の並びを崩さないよう全行を振り直す。
  * @param rows - 表示順の行配列
  * @param rowId - 動かす行 ID
  * @param direction - 動かす向き
- * @returns 新しい position
+ * @returns 変更内容
  */
-export function computeMoveRowPosition(
+export function computeMoveRow(
   rows: Row[],
   rowId: number,
   direction: RowMoveDirection,
-): number | null {
+): RowMove | null {
   const index = rows.findIndex((row) => row.id === rowId);
   const target = direction === "up" ? index - 1 : index + 1;
   if (index < 0 || target < 0 || target >= rows.length) return null;
@@ -306,8 +315,20 @@ export function computeMoveRowPosition(
   const others = rows.filter((row) => row.id !== rowId);
   const prev = others[target - 1];
   const next = others[target];
-  if (prev && next) return (prev.position + next.position) / 2;
-  if (prev) return prev.position + POSITION_GAP;
-  if (next) return next.position / 2;
-  return null;
+  let position: number;
+  if (prev && next) position = (prev.position + next.position) / 2;
+  else if (prev) position = prev.position + POSITION_GAP;
+  else if (next) position = next.position / 2;
+  else return null;
+
+  const ordered = [...others];
+  ordered.splice(target, 0, rows[index]!);
+  const updates =
+    prev && next && prev.position === next.position
+      ? ordered.map((row, i) => ({
+          id: row.id,
+          position: (i + 1) * POSITION_GAP,
+        }))
+      : [{ id: rowId, position }];
+  return { position, afterRowId: prev?.id ?? null, updates };
 }

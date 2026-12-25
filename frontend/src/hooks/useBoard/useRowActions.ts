@@ -14,7 +14,8 @@ import {
   removeBoardRow,
 } from "./boardCache";
 import {
-  computeMoveRowPosition,
+  computeMoveRow,
+  type RowMove,
   type RowMoveDirection,
 } from "./boardOptimisticUpdates";
 import type { BoardActionContext } from "./types";
@@ -65,16 +66,17 @@ export function useRowActions({ rowsRef }: BoardActionContext) {
   });
 
   const moveRowMutation = useMutation({
-    mutationFn: ({ rowId, position }: { rowId: number; position: number }) =>
-      moveRowApi(rowId, position),
-    onMutate: ({ rowId, position }) => {
+    mutationFn: ({
+      rowId,
+      position,
+      afterRowId,
+    }: RowMove & { rowId: number }) => moveRowApi(rowId, position, afterRowId),
+    onMutate: ({ updates }) => {
       const prevPositions = rowsRef.current.map((r) => ({
         id: r.id,
         position: r.position,
       }));
-      setBoardRows((rows) =>
-        applyRowPositions(rows, [{ id: rowId, position }]),
-      );
+      setBoardRows((rows) => applyRowPositions(rows, updates));
       return { prevPositions };
     },
     onSuccess: ({ id, position, rebalanced = [] }) => {
@@ -132,14 +134,10 @@ export function useRowActions({ rowsRef }: BoardActionContext) {
 
   const moveRow = useCallback(
     async (rowId: number, direction: RowMoveDirection) => {
-      const position = computeMoveRowPosition(
-        rowsRef.current,
-        rowId,
-        direction,
-      );
-      if (position === null) return;
+      const move = computeMoveRow(rowsRef.current, rowId, direction);
+      if (move === null) return;
       try {
-        await moveRowMutation.mutateAsync({ rowId, position });
+        await moveRowMutation.mutateAsync({ rowId, ...move });
       } catch {
         /* mutation onError が UI エラーを処理する */
       }

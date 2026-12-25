@@ -55,7 +55,7 @@ describe("useBoard の行操作", () => {
 
     await act(() => result.current.moveRow(2, "up"));
 
-    expect(moveRow).toHaveBeenCalledWith(2, 500);
+    expect(moveRow).toHaveBeenCalledWith(2, 500, null);
     await waitFor(() =>
       expect(result.current.rows.map((r) => [r.id, r.position])).toEqual([
         [2, 500],

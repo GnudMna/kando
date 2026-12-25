@@ -86,6 +86,10 @@ export const updateRowTitleBodySchema = z.object({
 /** 行移動リクエストボディ */
 export const moveRowBodySchema = z.object({
   position: positiveNumberField("position"),
+  /** 直前に来る行。先頭は `null`。position が同じ値の行の間に置くために使う */
+  after_row_id: idField("after_row_id", { required: false })
+    .nullable()
+    .optional(),
 });
 
 /** カラム作成リクエストボディ */

@@ -297,6 +297,38 @@ describe("rows router", () => {
     );
   });
 
+  it.each([
+    [null, { id: 3, position: 1000 }, [1, 2], [2000, 3000]],
+    [1, { id: 3, position: 2000 }, [1, 2], [1000, 3000]],
+  ])(
+    "PUT /api/rows/:id/move は after_row_id が %s ならその直後に置く",
+    async (afterRowId, moved, otherIds, otherPositions) => {
+      const client = setupTransactionClient(
+        mockedPool.connect,
+        (statement) => ({
+          rows: statement.includes("FOR KEY SHARE")
+            ? [
+                { id: 1, position: 1000 },
+                { id: 2, position: 1000 },
+                { id: 3, position: 2000 },
+              ]
+            : [],
+        }),
+      );
+
+      const res = await request(createApp())
+        .put("/api/rows/3/move")
+        .send({ position: 1000, after_row_id: afterRowId });
+
+      expect(res.status).toBe(200);
+      expect(res.body).toMatchObject(moved);
+      expect(client.query).toHaveBeenCalledWith(
+        expect.stringContaining("INSERT INTO row_positions"),
+        [99, [3, ...otherIds], [moved.position, ...otherPositions]],
+      );
+    },
+  );
+
   it("PUT /api/rows/:id/move は閲覧できない行なら 404", async () => {
     setupTransactionClient(mockedPool.connect, () => ({ rows: [] }));
 

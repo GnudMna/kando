@@ -161,6 +161,20 @@ describe("行・カラム・タスク (実 DB)", () => {
     expect(board.rows[0].position).toBe(500);
   });
 
+  it("moveRow: position が同じ行の間にも 1 回で動かせる", async () => {
+    const owner = await newUser("tieowner");
+    const member = await newUser("tiemember");
+    const own = await createRow("own", 1000, member.id);
+    const shared = await createRow("shared", 1000, owner.id);
+    const last = await createRow("last", 2000, member.id);
+    await addRowMember(shared.id, member.username, owner.id);
+
+    await moveRow(last.id, 1000, member.id, own.id);
+
+    const rows = await getRowSummaries(member.id);
+    expect(rows.map((row) => row.id)).toEqual([own.id, last.id, shared.id]);
+  });
+
   it("moveRow: 閲覧できない行は動かせない", async () => {
     const owner = await newUser("orderowner");
     const stranger = await newUser("orderstranger");

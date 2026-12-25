@@ -109,13 +109,15 @@ export const updateRowMember = (
  * 自分から見た行の表示順を更新する。
  * @param id - 行 ID
  * @param position - 新しい表示順
+ * @param afterRowId - 直前に来る行 ID。先頭は `null`
  * @returns 移動後の position。position の衝突で振り直しが起きた場合は `rebalanced` を含む
  */
 export const moveRow = (
   id: number,
   position: number,
+  afterRowId: number | null,
 ): Promise<WithRebalanced<PositionUpdate>> =>
   apiClient.request<WithRebalanced<PositionUpdate>>(
     `${API_URL}/rows/${id}/move`,
-    apiClient.json("PUT", { position }),
+    apiClient.json("PUT", { position, after_row_id: afterRowId }),
   );
