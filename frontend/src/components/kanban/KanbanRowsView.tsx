@@ -38,6 +38,7 @@ interface KanbanRowsViewProps {
   onSaveRowTitle: () => Promise<void>;
   addingColumnRowId: number | null;
   newColumnTitle: string;
+  isSubmittingColumn: boolean;
   onNewColumnTitleChange: (value: string) => void;
   onSubmitAddColumn: () => void;
   onCancelAddColumn: () => void;
@@ -69,6 +70,7 @@ type KanbanRowBlockProps = {
   onSaveRowTitle: () => Promise<void>;
   addingColumnRowId: number | null;
   newColumnTitle: string;
+  isSubmittingColumn: boolean;
   onNewColumnTitleChange: (value: string) => void;
   onSubmitAddColumn: () => void;
   onCancelAddColumn: () => void;
@@ -97,6 +99,7 @@ function KanbanRowBlock({
   onSaveRowTitle,
   addingColumnRowId,
   newColumnTitle,
+  isSubmittingColumn,
   onNewColumnTitleChange,
   onSubmitAddColumn,
   onCancelAddColumn,
@@ -124,6 +127,7 @@ function KanbanRowBlock({
           onSaveRowTitle={onSaveRowTitle}
           addingColumnRowId={addingColumnRowId}
           newColumnTitle={newColumnTitle}
+          isSubmittingColumn={isSubmittingColumn}
           onNewColumnTitleChange={onNewColumnTitleChange}
           onSubmitAddColumn={onSubmitAddColumn}
           onCancelAddColumn={onCancelAddColumn}
@@ -195,6 +199,7 @@ export function KanbanRowsView({
   onSaveRowTitle,
   addingColumnRowId,
   newColumnTitle,
+  isSubmittingColumn,
   onNewColumnTitleChange,
   onSubmitAddColumn,
   onCancelAddColumn,
@@ -218,6 +223,7 @@ export function KanbanRowsView({
     onSaveRowTitle,
     addingColumnRowId,
     newColumnTitle,
+    isSubmittingColumn,
     onNewColumnTitleChange,
     onSubmitAddColumn,
     onCancelAddColumn,

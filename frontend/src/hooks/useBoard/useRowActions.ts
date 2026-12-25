@@ -99,8 +99,10 @@ export function useRowActions({ rowsRef }: BoardActionContext) {
           : POSITION_GAP;
       try {
         await addRowMutation.mutateAsync({ title, position });
+        return true;
       } catch {
         /* mutation onError が UI エラーを処理する */
+        return false;
       }
     },
     [addRowMutation, rowsRef],

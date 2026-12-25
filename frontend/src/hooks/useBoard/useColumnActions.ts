@@ -114,15 +114,17 @@ export function useColumnActions({
   const addColumn = useCallback(
     async (rowId: number, title: string) => {
       const row = rowsRef.current.find((r) => r.id === rowId);
-      if (!row) return;
+      if (!row) return false;
       const position =
         row.columns.length > 0
           ? row.columns[row.columns.length - 1].position + POSITION_GAP
           : POSITION_GAP;
       try {
         await addColumnMutation.mutateAsync({ title, position, rowId });
+        return true;
       } catch {
         /* mutation onError が UI エラーを処理する */
+        return false;
       }
     },
     [addColumnMutation, rowsRef],

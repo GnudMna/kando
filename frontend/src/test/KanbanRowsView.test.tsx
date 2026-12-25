@@ -22,6 +22,7 @@ describe("KanbanRowsView", () => {
     onSaveRowTitle: noopAsync,
     addingColumnRowId: null,
     newColumnTitle: "",
+    isSubmittingColumn: false,
     onNewColumnTitleChange: vi.fn(),
     onSubmitAddColumn: vi.fn(),
     onCancelAddColumn: vi.fn(),

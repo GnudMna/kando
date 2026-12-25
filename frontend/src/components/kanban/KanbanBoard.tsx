@@ -39,6 +39,7 @@ export function KanbanBoard() {
   const {
     isAddingRow,
     newRowTitle,
+    isSubmittingRow,
     setNewRowTitle,
     submitAddRow,
     cancelAddRow,
@@ -61,6 +62,7 @@ export function KanbanBoard() {
     handleSaveRowTitle,
     addingColumnRowId,
     newColumnTitle,
+    isSubmittingColumn,
     setNewColumnTitle,
     submitAddColumn,
     cancelAddColumn,
@@ -125,6 +127,7 @@ export function KanbanBoard() {
       <BoardToolbar
         isAddingRow={isAddingRow}
         newRowTitle={newRowTitle}
+        isSubmittingRow={isSubmittingRow}
         onNewRowTitleChange={setNewRowTitle}
         onSubmitAddRow={() => void submitAddRow()}
         onCancelAddRow={cancelAddRow}
@@ -148,6 +151,7 @@ export function KanbanBoard() {
             variant="no-rows"
             isAddingRow={isAddingRow}
             newRowTitle={newRowTitle}
+            isSubmittingRow={isSubmittingRow}
             onNewRowTitleChange={setNewRowTitle}
             onSubmitAddRow={() => void submitAddRow()}
             onCancelAddRow={cancelAddRow}
@@ -161,6 +165,7 @@ export function KanbanBoard() {
             variant="no-search-results"
             isAddingRow={isAddingRow}
             newRowTitle={newRowTitle}
+            isSubmittingRow={isSubmittingRow}
             onNewRowTitleChange={setNewRowTitle}
             onSubmitAddRow={() => void submitAddRow()}
             onCancelAddRow={cancelAddRow}
@@ -178,6 +183,7 @@ export function KanbanBoard() {
             onSaveRowTitle={handleSaveRowTitle}
             addingColumnRowId={addingColumnRowId}
             newColumnTitle={newColumnTitle}
+            isSubmittingColumn={isSubmittingColumn}
             onNewColumnTitleChange={setNewColumnTitle}
             onSubmitAddColumn={() => void submitAddColumn()}
             onCancelAddColumn={cancelAddColumn}

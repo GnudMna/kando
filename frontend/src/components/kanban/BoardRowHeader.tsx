@@ -15,6 +15,7 @@ interface BoardRowHeaderProps {
   onSaveRowTitle: () => Promise<void>;
   addingColumnRowId: number | null;
   newColumnTitle: string;
+  isSubmittingColumn: boolean;
   onNewColumnTitleChange: (value: string) => void;
   onSubmitAddColumn: () => void;
   onCancelAddColumn: () => void;
@@ -36,6 +37,7 @@ export function BoardRowHeader({
   onSaveRowTitle,
   addingColumnRowId,
   newColumnTitle,
+  isSubmittingColumn,
   onNewColumnTitleChange,
   onSubmitAddColumn,
   onCancelAddColumn,
@@ -97,6 +99,7 @@ export function BoardRowHeader({
             label="ステータス名"
             placeholder="ステータス名を入力"
             value={newColumnTitle}
+            isSubmitting={isSubmittingColumn}
             onChange={onNewColumnTitleChange}
             onSubmit={onSubmitAddColumn}
             onCancel={onCancelAddColumn}

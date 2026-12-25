@@ -10,6 +10,7 @@ import type { DropResult } from "@hello-pangea/dnd";
 import type { Row, Task, ViewMode } from "../types";
 import { fetchTask, type TaskSnapshotPayload } from "../api/tasks";
 import { useMemoMutations } from "./useMemos";
+import { useInlineAdd } from "./useInlineAdd";
 import { countTasks } from "../utils/taskSearch";
 import { taskNeedsDetailLoad } from "../utils/taskSummary";
 import { useBoardSearch } from "./useBoard/useBoardSearch";
@@ -70,11 +71,23 @@ export function useKanbanBoardState(board: BoardApi) {
   const [editingTask, setEditingTask] = useState<EditingTask | null>(null);
   const [editingRow, setEditingRow] = useState<InlineEditState | null>(null);
   const [isAddingRow, setIsAddingRow] = useState(false);
-  const [newRowTitle, setNewRowTitle] = useState("");
+  const {
+    title: newRowTitle,
+    setTitle: setNewRowTitle,
+    isSubmitting: isSubmittingRow,
+    reset: resetNewRow,
+    submit: submitNewRow,
+  } = useInlineAdd();
   const [addingColumnRowId, setAddingColumnRowId] = useState<number | null>(
     null,
   );
-  const [newColumnTitle, setNewColumnTitle] = useState("");
+  const {
+    title: newColumnTitle,
+    setTitle: setNewColumnTitle,
+    isSubmitting: isSubmittingColumn,
+    reset: resetNewColumn,
+    submit: submitNewColumn,
+  } = useInlineAdd();
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const rowsRef = useRef(rows);
   const { registerOpenTaskHandler } = useAppNavigation();
@@ -167,40 +180,41 @@ export function useKanbanBoardState(board: BoardApi) {
 
   const startAddRow = useCallback(() => {
     setAddingColumnRowId(null);
-    setNewColumnTitle("");
+    resetNewColumn();
     setIsAddingRow(true);
-    setNewRowTitle("");
-  }, []);
+    resetNewRow();
+  }, [resetNewColumn, resetNewRow]);
 
   const cancelAddRow = useCallback(() => {
     setIsAddingRow(false);
-    setNewRowTitle("");
-  }, []);
+    resetNewRow();
+  }, [resetNewRow]);
 
-  const submitAddRow = useCallback(async () => {
-    const title = newRowTitle.trim();
-    if (!title) return;
-    await addRow(title);
-    cancelAddRow();
-  }, [addRow, cancelAddRow, newRowTitle]);
+  const submitAddRow = useCallback(
+    () => submitNewRow(addRow, cancelAddRow),
+    [addRow, cancelAddRow, submitNewRow],
+  );
 
-  const startAddColumn = useCallback((rowId: number) => {
-    setAddingColumnRowId(rowId);
-    setNewColumnTitle("");
-  }, []);
+  const startAddColumn = useCallback(
+    (rowId: number) => {
+      setAddingColumnRowId(rowId);
+      resetNewColumn();
+    },
+    [resetNewColumn],
+  );
 
   const cancelAddColumn = useCallback(() => {
     setAddingColumnRowId(null);
-    setNewColumnTitle("");
-  }, []);
+    resetNewColumn();
+  }, [resetNewColumn]);
 
   const submitAddColumn = useCallback(async () => {
     if (addingColumnRowId === null) return;
-    const title = newColumnTitle.trim();
-    if (!title) return;
-    await addColumn(addingColumnRowId, title);
-    cancelAddColumn();
-  }, [addColumn, addingColumnRowId, cancelAddColumn, newColumnTitle]);
+    await submitNewColumn(
+      (title) => addColumn(addingColumnRowId, title),
+      cancelAddColumn,
+    );
+  }, [addColumn, addingColumnRowId, cancelAddColumn, submitNewColumn]);
 
   const handleSaveRowTitle = useCallback(async () => {
     if (!editingRow) return;
@@ -342,6 +356,7 @@ export function useKanbanBoardState(board: BoardApi) {
         addingColumnRowId={addingColumnRowId}
         newColumnTitle={newColumnTitle}
         onNewColumnTitleChange={setNewColumnTitle}
+        isSubmittingColumn={isSubmittingColumn}
         onSubmitAddColumn={() => void submitAddColumn()}
         onCancelAddColumn={cancelAddColumn}
         onStartAddColumn={startAddColumn}
@@ -355,8 +370,10 @@ export function useKanbanBoardState(board: BoardApi) {
       confirmAction,
       editingRow,
       handleSaveRowTitle,
+      isSubmittingColumn,
       newColumnTitle,
       removeRow,
+      setNewColumnTitle,
       startAddColumn,
       submitAddColumn,
     ],
@@ -373,6 +390,7 @@ export function useKanbanBoardState(board: BoardApi) {
     isAddingRow,
     newRowTitle,
     setNewRowTitle,
+    isSubmittingRow,
     confirmState,
     setConfirmState,
     taskDueHighlights,
@@ -395,6 +413,7 @@ export function useKanbanBoardState(board: BoardApi) {
     addingColumnRowId,
     newColumnTitle,
     setNewColumnTitle,
+    isSubmittingColumn,
     submitAddColumn,
     cancelAddColumn,
     startAddColumn,

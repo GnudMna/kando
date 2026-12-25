@@ -50,6 +50,7 @@ function renderView(
         onSaveRowTitle={noop}
         addingColumnRowId={null}
         newColumnTitle=""
+        isSubmittingColumn={false}
         onNewColumnTitleChange={noop}
         onSubmitAddColumn={noop}
         onCancelAddColumn={noop}

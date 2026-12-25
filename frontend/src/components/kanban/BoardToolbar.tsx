@@ -14,6 +14,7 @@ import { MAX_DUE_SOON_DAYS, normalizeDueSoonDays } from "../../utils/dueDate";
 interface BoardToolbarProps {
   isAddingRow: boolean;
   newRowTitle: string;
+  isSubmittingRow: boolean;
   onNewRowTitleChange: (value: string) => void;
   onSubmitAddRow: () => void;
   onCancelAddRow: () => void;
@@ -40,6 +41,7 @@ interface BoardToolbarProps {
 export function BoardToolbar({
   isAddingRow,
   newRowTitle,
+  isSubmittingRow,
   onNewRowTitleChange,
   onSubmitAddRow,
   onCancelAddRow,
@@ -149,6 +151,7 @@ export function BoardToolbar({
               label="行のタイトル"
               placeholder="行のタイトルを入力"
               value={newRowTitle}
+              isSubmitting={isSubmittingRow}
               onChange={onNewRowTitleChange}
               onSubmit={onSubmitAddRow}
               onCancel={onCancelAddRow}

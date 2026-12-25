@@ -71,6 +71,7 @@ function renderRowHeader(row: Row, me: CurrentUser, queryClient?: QueryClient) {
       onSaveRowTitle={vi.fn()}
       addingColumnRowId={null}
       newColumnTitle=""
+      isSubmittingColumn={false}
       onNewColumnTitleChange={vi.fn()}
       onSubmitAddColumn={vi.fn()}
       onCancelAddColumn={vi.fn()}
