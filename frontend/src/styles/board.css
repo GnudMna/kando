@@ -1,0 +1,180 @@
+/* =========================================================================
+   インライン入力(行・カラムの追加)
+   ========================================================================= */
+.inline-name-form {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  flex-wrap: wrap;
+}
+
+.inline-name-form-toolbar .inline-name-input {
+  min-width: 14rem;
+}
+
+.inline-name-form-empty {
+  justify-content: center;
+}
+
+.inline-name-form-row-header {
+  flex: 1;
+  min-width: min(100%, 18rem);
+}
+
+.inline-name-input {
+  height: 2rem;
+  min-width: 12rem;
+  padding: 0 0.65rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.8125rem;
+  outline: none;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.inline-name-input:focus {
+  border-color: var(--accent);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.inline-name-form-actions {
+  display: flex;
+  gap: 0.3rem;
+  flex-shrink: 0;
+}
+
+/* =========================================================================
+   空状態
+   ========================================================================= */
+.board-empty-state {
+  display: grid;
+  place-items: center;
+  gap: 0.6rem;
+  padding: 3.5rem 1.5rem;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-lg);
+  text-align: center;
+}
+
+.board-empty-title {
+  font-size: 1rem;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.board-empty-description {
+  max-width: 26rem;
+  margin-bottom: 0.4rem;
+  font-size: 0.8125rem;
+  color: var(--text-secondary);
+}
+
+/* =========================================================================
+   行(ボードのグループ)
+   ========================================================================= */
+.kanban-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+/* 仮想スクロールでは各行が絶対配置になり gap が効かないため、ラッパーで間隔を取る */
+.kanban-rows-virtual > div,
+.list-view-virtual > div {
+  padding-bottom: 1rem;
+}
+
+.list-view-virtual,
+.kanban-rows-virtual {
+  width: 100%;
+}
+
+.board-row {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-subtle);
+  overflow: hidden;
+}
+
+.board-row-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 2rem 1rem;
+  color: var(--text-muted);
+  font-size: 0.875rem;
+}
+
+.board-row-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  min-height: 2.75rem;
+  padding: 0.4rem 0.5rem 0.4rem 1rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.board-row-title {
+  min-width: 0;
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  color: var(--text);
+}
+
+.board-title-button {
+  padding: 0.1rem 0.3rem;
+  margin-left: -0.3rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  text-align: left;
+  cursor: text;
+  transition: background-color 0.15s ease;
+}
+
+.board-title-button:hover {
+  background: var(--surface-hover);
+}
+
+.board-row-title-input {
+  height: 1.875rem;
+  min-width: 12rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--accent);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 600;
+  outline: none;
+  box-shadow: 0 0 0 3px var(--accent-soft);
+}
+
+.board-row-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  flex-wrap: wrap;
+}
+
+.board-row-columns {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.75rem;
+  padding: 0.75rem;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border-strong) transparent;
+}
+
+.board-row-columns .column-container {
+  flex-shrink: 0;
+}

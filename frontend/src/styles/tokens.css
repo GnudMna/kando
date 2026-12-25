@@ -1,0 +1,112 @@
+/* =========================================================================
+   デザイントークン
+   ダークを既定とし、ライトは data-theme="light" で上書きする。
+   ========================================================================= */
+:root {
+  color-scheme: dark;
+
+  --font-sans:
+    "Inter", "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP",
+    "Yu Gothic UI", "Meiryo", system-ui, sans-serif;
+
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+
+  --header-height: 52px;
+  --page-gutter: clamp(1rem, 3vw, 2rem);
+  --column-width: 300px;
+
+  --bg: #0d0f14;
+  --bg-subtle: #12151c;
+  --surface: #171a22;
+  --surface-hover: #1e222c;
+  --surface-active: #262b37;
+  --surface-sunken: #101319;
+  --surface-overlay: #1a1e27;
+
+  --border: #262b36;
+  --border-subtle: #1f232d;
+  --border-strong: #363c4a;
+
+  --text: #e7e9ee;
+  --text-secondary: #a4abb9;
+  --text-muted: #6e7686;
+  --text-on-accent: #ffffff;
+
+  --accent: #818cf8;
+  --accent-strong: #6366f1;
+  --accent-hover: #7078f5;
+  --accent-soft: rgba(129, 140, 248, 0.14);
+  --accent-soft-strong: rgba(129, 140, 248, 0.24);
+  --accent-text: #a5b4fc;
+
+  --danger: #f2707e;
+  --danger-strong: #e5484d;
+  --danger-soft: rgba(242, 112, 126, 0.14);
+
+  --warning: #f5a524;
+  --warning-text: #f8c66b;
+  --warning-soft: rgba(245, 165, 36, 0.14);
+
+  --overdue: #f2707e;
+  --overdue-text: #f8a3ad;
+  --overdue-soft: rgba(242, 112, 126, 0.14);
+
+  --shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.35);
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4), 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 8px 24px rgba(0, 0, 0, 0.45);
+  --shadow-lg: 0 24px 56px rgba(0, 0, 0, 0.6);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px rgba(129, 140, 248, 0.6);
+
+  --overlay-bg: rgba(5, 6, 10, 0.6);
+}
+
+:root[data-theme="light"] {
+  color-scheme: light;
+
+  --bg: #f7f8fa;
+  --bg-subtle: #f0f2f5;
+  --surface: #ffffff;
+  --surface-hover: #f4f5f8;
+  --surface-active: #eceef3;
+  --surface-sunken: #f0f2f5;
+  --surface-overlay: #ffffff;
+
+  --border: #e2e5eb;
+  --border-subtle: #eceef2;
+  --border-strong: #cdd2db;
+
+  --text: #191c23;
+  --text-secondary: #4d5463;
+  --text-muted: #7f8796;
+  --text-on-accent: #ffffff;
+
+  --accent: #4f46e5;
+  --accent-strong: #4f46e5;
+  --accent-hover: #4338ca;
+  --accent-soft: rgba(79, 70, 229, 0.08);
+  --accent-soft-strong: rgba(79, 70, 229, 0.16);
+  --accent-text: #4338ca;
+
+  --danger: #d4303d;
+  --danger-strong: #d4303d;
+  --danger-soft: rgba(212, 48, 61, 0.08);
+
+  --warning: #d98a00;
+  --warning-text: #9a5b00;
+  --warning-soft: rgba(217, 138, 0, 0.1);
+
+  --overdue: #d4303d;
+  --overdue-text: #b4232f;
+  --overdue-soft: rgba(212, 48, 61, 0.08);
+
+  --shadow-xs: 0 1px 2px rgba(16, 24, 40, 0.05);
+  --shadow-sm:
+    0 1px 3px rgba(16, 24, 40, 0.08), 0 1px 2px rgba(16, 24, 40, 0.04);
+  --shadow-md: 0 8px 24px rgba(16, 24, 40, 0.1);
+  --shadow-lg: 0 24px 56px rgba(16, 24, 40, 0.18);
+  --focus-ring: 0 0 0 2px var(--bg), 0 0 0 4px rgba(79, 70, 229, 0.45);
+
+  --overlay-bg: rgba(15, 18, 26, 0.36);
+}

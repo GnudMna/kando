@@ -146,6 +146,7 @@ frontend/
     │   └── useGanttDateChange.ts, useGanttScrollSync.ts  # ガントのドラッグでの日付変更・横スクロールの同期
     ├── context/      # Context 定義と、それを読む hook（操作エラー・画面遷移・ログイン中のユーザー・行の権限・行の並べ替え）
     ├── providers/    # Provider コンポーネント（OperationError / AppNavigation / Query）
+    ├── styles/       # 機能ごとの CSS（`src/index.css` から読み込む。読み込み順が優先順位）
     ├── test/         # ユニットテスト
     ├── types/        # 型定義
     └── utils/        # 日付/検索/operationError/所有者の判定 等の純粋関数

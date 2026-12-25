@@ -1,0 +1,396 @@
+/* =========================================================================
+   タスクカード
+   ========================================================================= */
+.task-card {
+  position: relative;
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-xs);
+  cursor: grab;
+  contain: layout style;
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease;
+}
+
+.task-card:hover {
+  border-color: var(--border-strong);
+  box-shadow: var(--shadow-sm);
+}
+
+.task-card:active {
+  cursor: grabbing;
+}
+
+.task-card-dragging {
+  border-color: var(--accent);
+  box-shadow: var(--shadow-md);
+  transform-origin: center;
+  will-change: transform;
+  cursor: grabbing;
+}
+
+/* ドラッグ中: ドラッグされていないカードのトランジション・ホバーを停止して repaint を抑制 */
+.kanban-wrapper.is-dragging .task-card:not(.task-card-dragging) {
+  transition: none;
+  pointer-events: none;
+}
+
+.kanban-wrapper.is-dragging .board-row-columns {
+  scroll-snap-type: none;
+}
+
+@media (hover: none) {
+  .task-card {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    /* touch-action: none にすると JS で自前スクロールする必要があり、スマホで振動する。
+       スクロールはブラウザに任せ、長押し後のドラッグ中だけ touchmove で止める。
+       touch-action は継承されないため、本文ボタンを含む子孫にも指定する。 */
+    touch-action: pan-x pan-y !important;
+  }
+
+  .task-card * {
+    touch-action: pan-x pan-y !important;
+  }
+}
+
+/* 期限の強調はカード左端のバーで示す */
+.task-card.task-overdue,
+.task-card.task-soon {
+  padding-left: calc(0.7rem + 2px);
+}
+
+.task-card.task-overdue::before,
+.task-card.task-soon::before {
+  content: "";
+  position: absolute;
+  top: 0.5rem;
+  bottom: 0.5rem;
+  left: 0.25rem;
+  width: 3px;
+  border-radius: 999px;
+  background: var(--overdue);
+}
+
+.task-card.task-soon::before {
+  background: var(--warning);
+}
+
+.task-card.task-completed {
+  background: color-mix(in srgb, var(--surface) 60%, transparent);
+  box-shadow: none;
+}
+
+.task-card.task-completed
+  .task-card-inner
+  > :not(.task-card-header):not(.task-actions) {
+  opacity: 0.6;
+}
+
+.task-card-inner {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.task-card-header {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.45rem;
+  padding-right: 3.5rem;
+}
+
+.task-complete-btn {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  margin-top: 0.1rem;
+  padding: 0;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.task-complete-btn:hover {
+  color: var(--accent);
+}
+
+.task-complete-icon {
+  transition: color 0.15s ease;
+}
+
+.task-complete-icon.completed {
+  color: var(--accent);
+}
+
+.task-title-completed {
+  text-decoration: line-through;
+  color: var(--text-muted) !important;
+}
+
+.task-content {
+  color: var(--text);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.task-title-btn {
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+}
+
+.task-title-btn:hover {
+  color: var(--accent-text);
+}
+
+.task-actions {
+  position: absolute;
+  top: 0.35rem;
+  right: 0.35rem;
+  display: flex;
+  gap: 1px;
+  padding: 1px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  box-shadow: var(--shadow-sm);
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.task-actions .action-btn {
+  width: 1.5rem;
+  height: 1.5rem;
+}
+
+.task-card:hover .task-actions,
+.task-actions:focus-within {
+  opacity: 1;
+}
+
+.task-due-date {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.task-due-date.task-due-date-overdue {
+  color: var(--overdue-text);
+}
+
+.task-due-date.task-due-date-soon {
+  color: var(--warning-text);
+}
+
+.task-due-state {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 0.35rem;
+  border-radius: 4px;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.125rem;
+}
+
+.task-due-state.task-due-state-overdue {
+  background: var(--overdue-soft);
+  color: var(--overdue-text);
+}
+
+.task-due-state.task-due-state-soon {
+  background: var(--warning-soft);
+  color: var(--warning-text);
+}
+
+.task-subtask-due {
+  display: flex;
+}
+
+.subtask-due-date {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.task-comment-summary {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 0.75rem;
+}
+
+.task-summary-hint {
+  font-size: 0.75rem;
+}
+
+/* カード上のチェックリスト・サブタスク */
+.task-checklists {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.checklist-item {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 1.625rem;
+  padding: 0.1rem 0.3rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-sm);
+  cursor: grab;
+  transition: background-color 0.12s ease;
+}
+
+.checklist-item:hover {
+  background: var(--surface-hover);
+}
+
+.checklist-item.checklist-drag-over {
+  border-top-color: var(--accent);
+}
+
+.checklist-drag-handle {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  opacity: 0;
+}
+
+.checklist-item:hover .checklist-drag-handle {
+  opacity: 1;
+}
+
+.subtask-drag-handle {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+  color: var(--text-muted);
+  cursor: grab;
+}
+
+.subtask-card.subtask-drag-over {
+  box-shadow: 0 -2px 0 var(--accent);
+}
+
+.checklist-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.checklist-text {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+.checklist-text.completed {
+  text-decoration: line-through;
+  opacity: 0.6;
+}
+
+.checklist-del {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.15rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  opacity: 0;
+  cursor: pointer;
+}
+
+.checklist-del:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.checklist-item:hover .checklist-del,
+.checklist-del:focus-visible {
+  opacity: 1;
+}
+
+.subtasks-container {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+}
+
+.subtask-card {
+  padding: 0.3rem 0.45rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  background: var(--surface-sunken);
+}
+
+:root[data-theme="light"] .subtask-card {
+  background: var(--bg-subtle);
+}
+
+.subtask-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.subtask-title-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  min-width: 0;
+}
+
+.subtask-title {
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.subtask-title.subtask-title-completed {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+
+/* カード上のサブタスク期限はタイトルの下に置き、タイトル文字の開始位置にそろえる */
+.subtask-card-due {
+  display: flex;
+  margin-top: 0.1rem;
+  margin-left: 2.1rem;
+}
+
+.subtask-card-due .subtask-due-date {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+.task-checklists-nested {
+  margin-top: 0.2rem;
+  margin-left: 1.1rem;
+}

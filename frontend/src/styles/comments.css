@@ -1,0 +1,99 @@
+/* =========================================================================
+   コメント
+   ========================================================================= */
+.comment-sort-controls {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  flex-wrap: wrap;
+}
+
+.task-comments {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.task-comment-item {
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  background: var(--surface-sunken);
+}
+
+:root[data-theme="light"] .task-comment-item {
+  background: var(--bg);
+}
+
+.task-comment-item.comment-manual {
+  cursor: grab;
+}
+
+.task-comment-item.comment-manual:active {
+  cursor: grabbing;
+}
+
+.task-comment-item.comment-drag-over {
+  border-top: 2px solid var(--accent);
+}
+
+.task-comment-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+}
+
+.task-comment-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+
+.comment-drag-handle {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-muted);
+  cursor: grab;
+}
+
+.task-comment-author {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.task-comment-time {
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.task-comment-content-btn {
+  width: 100%;
+  margin-top: 0.2rem;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.8125rem;
+  line-height: 1.55;
+  text-align: left;
+  word-break: break-word;
+  cursor: pointer;
+}
+
+.task-comment-content-btn:hover {
+  color: var(--accent-text);
+}
+
+.comment-link {
+  color: var(--accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  word-break: break-all;
+}
+
+.comment-link:hover {
+  opacity: 0.8;
+}
