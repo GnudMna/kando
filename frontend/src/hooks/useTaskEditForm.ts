@@ -1,17 +1,18 @@
 import { useState, useRef, useEffect, useMemo } from "react";
-import type {
-  Task,
-  LocalTask,
-  LocalSubtask,
-  LocalChecklistItem,
-  TempId,
-} from "../types";
+import type { Task, LocalTask, TempId } from "../types";
 import * as api from "../api";
 import { fetchTask } from "../api/tasks";
 import { ApiError } from "../api/client";
 import { isStartAfterDue, normalizeDueDateValue } from "../utils/dueDate";
 import { POSITION_GAP } from "../utils/constants";
-import { tempId, isTemp } from "../utils/localId";
+import { isTemp } from "../utils/localId";
+import {
+  appendChecklistItem,
+  appendSubtask,
+  applyDrafts,
+  commitOrphanedDrafts,
+  type CommentDraft,
+} from "../utils/taskDrafts";
 import { reapplyTaskEdits } from "../utils/taskMerge";
 import { taskNeedsDetailLoad } from "../utils/taskSummary";
 import { useMemoMutations, useMemosQuery } from "./useMemos";
@@ -105,6 +106,10 @@ export function useTaskEditForm({
     number | null
   >(null);
   const [newChecklistContent, setNewChecklistContent] = useState("");
+  const [commentDraft, setCommentDraft] = useState<CommentDraft>({
+    newContent: "",
+    editing: null,
+  });
   const [saveError, setSaveError] = useState<string | null>(null);
   const [isSaving, setIsSaving] = useState(false);
   const [hasConflict, setHasConflict] = useState(false);
@@ -139,10 +144,23 @@ export function useTaskEditForm({
     linkedOverride !== null &&
     (linkedOverride.size !== initialLinkedMemoIds.size ||
       [...linkedOverride].some((id) => !initialLinkedMemoIds.has(id)));
+  const drafts = {
+    subtaskContent: newSubtaskContent,
+    checklistParent: addingChecklist,
+    checklistContent: newChecklistContent,
+    comment: commentDraft,
+  };
+  const draftsRef = useRef(drafts);
+  useEffect(() => {
+    draftsRef.current = drafts;
+  });
+  /** 入力欄に、まだ「追加」「保存」を押していない内容があるか。 */
+  const hasPendingInput = applyDrafts(localTask, drafts) !== localTask;
   /** 保存していない編集内容があるか。 */
   const isDirty =
-    !isLoadingDetails &&
-    (JSON.stringify(localTask) !== baseline || linkedMemosChanged);
+    hasPendingInput ||
+    (!isLoadingDetails &&
+      (JSON.stringify(localTask) !== baseline || linkedMemosChanged));
   const [showMemoPicker, setShowMemoPicker] = useState(false);
 
   useEffect(() => {
@@ -178,7 +196,9 @@ export function useTaskEditForm({
       );
       return;
     }
-    const dateRangeError = findDateRangeError(localTask);
+    // 「追加」を押し忘れた入力も保存する。失敗時は入力欄に残したいので state は変えない
+    const submitted = applyDrafts(localTask, drafts);
+    const dateRangeError = findDateRangeError(submitted);
     if (dateRangeError) {
       setSaveError(dateRangeError);
       return;
@@ -187,7 +207,7 @@ export function useTaskEditForm({
     setHasConflict(false);
     setIsSaving(true);
     try {
-      const final: LocalTask = structuredClone(localTask) as LocalTask;
+      const final: LocalTask = structuredClone(submitted) as LocalTask;
       normalizeTaskDates(final);
       const payload: api.TaskSnapshotPayload = {
         content: final.content,
@@ -270,11 +290,23 @@ export function useTaskEditForm({
       const latest = structuredClone(await fetchTask(task.id)) as LocalTask;
       normalizeTaskDates(latest);
       // 読み込み中も入力できるため、呼び出し時点ではなく現在の編集内容へ適用する
-      const { task: merged, revived } = reapplyTaskEdits(
-        JSON.parse(baseline) as LocalTask,
-        localTaskRef.current,
-        latest,
+      const base = JSON.parse(baseline) as LocalTask;
+      const current = localTaskRef.current;
+      let result = reapplyTaskEdits(base, current, latest);
+      // 再適用で反映先が無くなる入力は、先に確定して編集内容に含める
+      const committed = commitOrphanedDrafts(
+        current,
+        result.task,
+        draftsRef.current,
       );
+      if (committed.task !== current) {
+        result = reapplyTaskEdits(base, committed.task, latest);
+      }
+      if (committed.checklist) {
+        setAddingChecklist(null);
+        setNewChecklistContent("");
+      }
+      const { task: merged, revived } = result;
       setLocalTask(merged);
       setBaseline(JSON.stringify(latest));
       setHasConflict(false);
@@ -292,23 +324,7 @@ export function useTaskEditForm({
 
   const addSubtask = () => {
     if (!newSubtaskContent.trim()) return;
-    const newSub: LocalSubtask = {
-      id: tempId(),
-      task_id: task.id,
-      content: newSubtaskContent,
-      start_date: null,
-      due_date: null,
-      completed: false,
-      position: 0,
-      checklists: [],
-    };
-    setLocalTask((prev) => ({
-      ...prev,
-      subtasks: [
-        ...prev.subtasks,
-        { ...newSub, position: (prev.subtasks.length + 1) * POSITION_GAP },
-      ],
-    }));
+    setLocalTask((prev) => appendSubtask(prev, newSubtaskContent));
     setNewSubtaskContent("");
     setAddingSubtask(false);
   };
@@ -408,43 +424,28 @@ export function useTaskEditForm({
     subtaskId: number | TempId | null = null,
   ) => {
     if (!newChecklistContent.trim()) return;
-    setLocalTask((prev) => {
-      if (type === "task") {
-        const position = (prev.checklists.length + 1) * POSITION_GAP;
-        const newItem: LocalChecklistItem = {
-          id: tempId(),
-          content: newChecklistContent,
-          completed: false,
-          task_id: task.id,
-          subtask_id: null,
-          position,
-        };
-        return { ...prev, checklists: [...prev.checklists, newItem] };
-      }
-      return {
-        ...prev,
-        subtasks: prev.subtasks.map((s) =>
-          s.id === subtaskId
-            ? {
-                ...s,
-                checklists: [
-                  ...s.checklists,
-                  {
-                    id: tempId(),
-                    content: newChecklistContent,
-                    completed: false,
-                    task_id: null,
-                    subtask_id: subtaskId,
-                    position: (s.checklists.length + 1) * POSITION_GAP,
-                  },
-                ],
-              }
-            : s,
-        ),
-      };
-    });
+    const parent = type === "task" ? "task" : subtaskId;
+    if (parent !== null) {
+      setLocalTask((prev) =>
+        appendChecklistItem(prev, parent, newChecklistContent),
+      );
+    }
     setNewChecklistContent("");
     setAddingChecklist(null);
+  };
+
+  /**
+   * チェック項目の追加欄を開く。別の追加欄に入力中の内容は、先に項目として追加する。
+   * @param parent - `"task"` かサブタスク ID
+   */
+  const startAddingChecklist = (parent: "task" | number | TempId) => {
+    if (addingChecklist !== null) {
+      setLocalTask((prev) =>
+        appendChecklistItem(prev, addingChecklist, newChecklistContent),
+      );
+    }
+    setAddingChecklist(parent);
+    setNewChecklistContent("");
   };
 
   const moveChecklistItem = (
@@ -554,6 +555,8 @@ export function useTaskEditForm({
     reloadAndReapply,
     isLoadingDetails,
     isDirty,
+    hasPendingInput,
+    setCommentDraft,
     allMemos,
     linkedMemoIds,
     setLinkedMemoIds,
@@ -569,6 +572,7 @@ export function useTaskEditForm({
     removeSubtask,
     moveSubtask,
     addChecklistItem,
+    startAddingChecklist,
     moveChecklistItem,
     toggleChecklist,
     removeChecklist,

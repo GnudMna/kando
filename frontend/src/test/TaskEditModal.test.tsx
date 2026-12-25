@@ -122,6 +122,153 @@ describe("TaskEditModal", () => {
     expect(onClose).not.toHaveBeenCalled();
   });
 
+  it.each([
+    ["サブタスクを追加", "サブタスク名..."],
+    ["チェック項目を追加", "チェック項目..."],
+    ["コメントを追加", "コメントを入力..."],
+  ])(
+    "「%s」の入力を確定せずに×で閉じると確認が出ること",
+    async (openLabel, placeholder) => {
+      const user = userEvent.setup();
+      await renderModal();
+      await user.click(screen.getByText(openLabel));
+      await user.type(screen.getByPlaceholderText(placeholder), "入力途中");
+      await user.click(screen.getByLabelText("編集モーダルを閉じる"));
+      expect(screen.getByText("変更の破棄")).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each(["×", "Esc"])(
+    "コメント権限で入力途中のまま %s で閉じると確認が出ること",
+    async (how) => {
+      const user = userEvent.setup();
+      render(
+        <TaskEditModal
+          task={baseTask}
+          onClose={onClose}
+          onTaskUpdated={onTaskUpdated}
+          permission="comment"
+        />,
+        { wrapper: createQueryWrapper() },
+      );
+      await user.click(screen.getByText("コメントを追加"));
+      await user.type(
+        screen.getByPlaceholderText("コメントを入力..."),
+        "入力途中",
+      );
+      if (how === "×") {
+        await user.click(screen.getByLabelText("編集モーダルを閉じる"));
+      } else {
+        await user.tab();
+        await user.keyboard("{Escape}");
+      }
+      expect(screen.getByText("変更の破棄")).toBeInTheDocument();
+      expect(onClose).not.toHaveBeenCalled();
+    },
+  );
+
+  it("入力欄を開いただけなら確認なしで閉じること", async () => {
+    const user = userEvent.setup();
+    await renderModal();
+    await user.click(screen.getByText("コメントを追加"));
+    await user.click(screen.getByText("サブタスクを追加"));
+    await user.click(screen.getByLabelText("編集モーダルを閉じる"));
+    expect(onClose).toHaveBeenCalledWith("dismiss");
+  });
+
+  it("確定していない入力も含めて保存すること", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.saveTaskSnapshot).mockResolvedValue(baseTask);
+    await renderModal();
+    await user.click(screen.getByText("コメントを追加"));
+    await user.type(
+      screen.getByPlaceholderText("コメントを入力..."),
+      "途中のコメント",
+    );
+    await user.click(screen.getByText("サブタスクを追加"));
+    await user.type(
+      screen.getByPlaceholderText("サブタスク名..."),
+      "途中のサブタスク",
+    );
+    await user.click(screen.getByText("チェック項目を追加"));
+    await user.type(
+      screen.getByPlaceholderText("チェック項目..."),
+      "途中の項目",
+    );
+    await user.click(screen.getByRole("button", { name: "保存して閉じる" }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith("saved"));
+    expect(api.saveTaskSnapshot).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({
+        comments: [expect.objectContaining({ content: "途中のコメント" })],
+        subtasks: [expect.objectContaining({ content: "途中のサブタスク" })],
+        checklists: [expect.objectContaining({ content: "途中の項目" })],
+      }),
+    );
+  });
+
+  it("編集中で確定していないコメントも保存すること", async () => {
+    const user = userEvent.setup();
+    vi.mocked(api.saveTaskSnapshot).mockResolvedValue(baseTask);
+    await renderModal({
+      ...baseTask,
+      comments: [
+        {
+          id: 5,
+          task_id: 1,
+          content: "元の本文",
+          created_at: "2026-01-01T00:00:00.000Z",
+          position: 1000,
+          user_id: null,
+          author_name: null,
+        },
+      ],
+    });
+    await user.click(screen.getByText("元の本文"));
+    await user.type(screen.getByDisplayValue("元の本文"), "と追記");
+    await user.click(screen.getByRole("button", { name: "保存して閉じる" }));
+
+    await waitFor(() => expect(onClose).toHaveBeenCalledWith("saved"));
+    expect(api.saveTaskSnapshot).toHaveBeenCalledWith(
+      1,
+      expect.objectContaining({
+        comments: [{ id: 5, content: "元の本文と追記" }],
+      }),
+    );
+  });
+
+  it("別の追加欄を開いても、入力中のチェック項目が残ること", async () => {
+    const user = userEvent.setup();
+    await renderModal(taskWithSubtasks);
+    const openButtons = screen.getAllByText("チェック項目を追加");
+    await user.click(openButtons[0]);
+    await user.type(
+      screen.getByPlaceholderText("チェック項目..."),
+      "切り替え前の項目",
+    );
+    await user.click(screen.getAllByText("チェック項目を追加")[0]);
+
+    expect(screen.getByText("切り替え前の項目")).toBeInTheDocument();
+    expect(screen.getByPlaceholderText("チェック項目...")).toHaveValue("");
+  });
+
+  it("追加欄を開いたサブタスクが無くなっても、Esc が効くこと", async () => {
+    const user = userEvent.setup();
+    await renderModal(taskWithSubtasks);
+    // 0 番目はタスク直下、1 番目が最初のサブタスクの追加ボタン
+    await user.click(screen.getAllByText("チェック項目を追加")[1]);
+    await user.click(
+      screen.getByRole("button", {
+        name: `サブタスク「${taskWithSubtasks.subtasks[0].content}」を削除`,
+      }),
+    );
+    await user.keyboard("{Escape}");
+
+    expect(screen.getByText("変更の破棄")).toBeInTheDocument();
+  });
+
   it("IME 変換中の Esc ではモーダルを閉じないこと", async () => {
     await renderModal();
     fireEvent.keyDown(document, { key: "Escape", isComposing: true });

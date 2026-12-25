@@ -65,7 +65,8 @@ export function TaskEditModal({
   const taskDueDateInputId = useId();
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
-  const isDirty = canEdit && form.isDirty;
+  // 編集できない権限では保存する対象が無いため、投稿前の入力だけを確認する
+  const isDirty = canEdit ? form.isDirty : form.hasPendingInput;
 
   /**
    * コメントだけを投稿して、表示中のタスクとボードへ反映する (`comment` 権限)。
@@ -111,10 +112,12 @@ export function TaskEditModal({
   };
 
   // インライン編集中の Esc はそちらのキャンセルを優先し、モーダルは閉じない
+  // 追加欄を開いたサブタスクが削除されると欄は消えるため、存在する欄だけを数える
+  const checklistInputShown =
+    form.addingChecklist === "task" ||
+    form.localTask.subtasks.some((s) => s.id === form.addingChecklist);
   const inlineEditing =
-    form.editingSubtaskId !== null ||
-    form.addingSubtask ||
-    form.addingChecklist !== null;
+    form.editingSubtaskId !== null || form.addingSubtask || checklistInputShown;
 
   useEffect(() => {
     if (confirmDiscard || inlineEditing || form.isSaving) return;
@@ -198,6 +201,7 @@ export function TaskEditModal({
             onUpdateComment={updateComment}
             onDeleteComment={deleteComment}
             isRowOwner={isRowOwner}
+            onDraftChange={form.setCommentDraft}
           />
 
           <fieldset className="modal-fieldset" disabled={!canEdit}>
@@ -209,10 +213,7 @@ export function TaskEditModal({
                 addingChecklist={form.addingChecklist}
                 newChecklistContent={form.newChecklistContent}
                 onNewChecklistContentChange={form.setNewChecklistContent}
-                onStartAdding={() => {
-                  form.setAddingChecklist("task");
-                  form.setNewChecklistContent("");
-                }}
+                onStartAdding={() => form.startAddingChecklist("task")}
                 onCancelAdding={() => {
                   form.setAddingChecklist(null);
                   form.setNewChecklistContent("");
@@ -257,10 +258,7 @@ export function TaskEditModal({
               addingChecklist={form.addingChecklist}
               newChecklistContent={form.newChecklistContent}
               onNewChecklistContentChange={form.setNewChecklistContent}
-              onStartAddingChecklist={(subtaskId) => {
-                form.setAddingChecklist(subtaskId);
-                form.setNewChecklistContent("");
-              }}
+              onStartAddingChecklist={form.startAddingChecklist}
               onCancelAddingChecklist={() => {
                 form.setAddingChecklist(null);
                 form.setNewChecklistContent("");
