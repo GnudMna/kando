@@ -272,6 +272,17 @@ describe("GanttView", () => {
     });
   });
 
+  it("遠い日付があると「すべて」で絞ったことを知らせ、期間指定では消す", () => {
+    renderGantt(rowsWith({ ...task, due_date: "9999-12-31" }));
+    const message = "日付の幅が広いため、3 年分だけを表示しています";
+
+    expect(screen.getByText(message)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "期間指定" }));
+
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+  });
+
   it("表示期間のプリセットを選ぶと範囲を切り替えて保存する", () => {
     renderGantt(rowsWith(task));
     const now = new Date();

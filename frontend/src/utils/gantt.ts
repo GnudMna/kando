@@ -14,6 +14,8 @@ export interface GanttRange {
   startMs: number;
   /** 表示する日数 */
   days: number;
+  /** 自動 (`all`) で全タスクの日付が上限に収まらず、一部を表示期間の外にしたか */
+  truncated?: boolean;
 }
 
 /**
@@ -58,9 +60,23 @@ export function getSubtaskSchedule(task: Task): SubtaskSchedule[] {
   return task.subtask_schedule ?? [];
 }
 
+/** 表示できる最大の日数 (約 3 年)。目盛りの要素が増えすぎて重くならないよう抑える。 */
+export const MAX_GANTT_PERIOD_DAYS = 1096;
+
+/** 全タスクが上限に収まらないとき、今日より前に残す日数。 */
+const TRUNCATED_PAST_DAYS = 365;
+
+/** その日を含む週の月曜日の時刻を返す。 */
+function toMonday(ms: number): number {
+  // getUTCDay: 日曜 0 〜 土曜 6。月曜まで戻す日数を求める
+  return ms - ((new Date(ms).getUTCDay() + 6) % 7) * DAY_MS;
+}
+
 /**
  * 読み込み済みの全タスク・サブタスクの日付と今日を含む表示期間を求める。
  * 週の区切りが見やすいよう、開始日は月曜日にそろえる。
+ * 遠い日付があっても固まらないよう、長さは `MAX_GANTT_PERIOD_DAYS` までにする。
+ * 超える場合は今日を含む範囲に絞り、今日より前は約 1 年分を残す (先の日付が少なければ過去を広げる)。
  * @param rows - 表示する行
  * @param today - 今日の UTC 0 時の時刻
  * @returns 表示期間
@@ -86,16 +102,37 @@ export function computeGanttRange(rows: Row[], today: number): GanttRange {
       }
     }
   }
-  const paddedStart = min - RANGE_PADDING_BEFORE_DAYS * DAY_MS;
-  // getUTCDay: 日曜 0 〜 土曜 6。月曜まで戻す日数を求める
-  const backToMonday = (new Date(paddedStart).getUTCDay() + 6) % 7;
-  const startMs = paddedStart - backToMonday * DAY_MS;
+  const startMs = toMonday(min - RANGE_PADDING_BEFORE_DAYS * DAY_MS);
   const endMs = max + RANGE_PADDING_AFTER_DAYS * DAY_MS;
-  return { startMs, days: Math.round((endMs - startMs) / DAY_MS) + 1 };
-}
+  const days = Math.round((endMs - startMs) / DAY_MS) + 1;
+  if (days <= MAX_GANTT_PERIOD_DAYS) return { startMs, days };
 
-/** 指定期間で表示できる最大の日数 (約 3 年)。目盛りの要素が増えすぎて重くならないよう抑える。 */
-export const MAX_GANTT_PERIOD_DAYS = 1096;
+  // 余白を削れば全部の日付が入る場合は、範囲外が無いので絞った扱いにしない
+  const fitStart = toMonday(min);
+  if (max - fitStart <= (MAX_GANTT_PERIOD_DAYS - 1) * DAY_MS) {
+    return {
+      startMs: fitStart,
+      days: Math.min(
+        MAX_GANTT_PERIOD_DAYS,
+        Math.round((endMs - fitStart) / DAY_MS) + 1,
+      ),
+    };
+  }
+
+  const latestStart = Math.min(
+    today - TRUNCATED_PAST_DAYS * DAY_MS,
+    endMs - (MAX_GANTT_PERIOD_DAYS - 1) * DAY_MS,
+  );
+  const truncatedStart = Math.max(startMs, toMonday(latestStart));
+  return {
+    startMs: truncatedStart,
+    days: Math.min(
+      MAX_GANTT_PERIOD_DAYS,
+      Math.round((endMs - truncatedStart) / DAY_MS) + 1,
+    ),
+    truncated: true,
+  };
+}
 
 /**
  * 表示期間の選び方。

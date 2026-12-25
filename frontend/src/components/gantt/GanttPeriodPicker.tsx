@@ -16,6 +16,8 @@ interface GanttPeriodPickerProps {
   onPeriodChange: (period: GanttPeriod) => void;
   /** 「期間指定」に切り替えたときの初期値。今表示している範囲を渡す */
   currentDates: { from: string; to: string };
+  /** 「すべて」で一部の日付が表示期間の外になっているか */
+  truncated?: boolean;
 }
 
 /**
@@ -28,6 +30,7 @@ export function GanttPeriodPicker({
   period,
   onPeriodChange,
   currentDates,
+  truncated = false,
 }: GanttPeriodPickerProps) {
   const fromId = useId();
   const toId = useId();
@@ -84,6 +87,13 @@ export function GanttPeriodPicker({
           );
         })}
       </div>
+
+      {truncated && !showCustom && (
+        <span className="subtask-due-warning" role="note">
+          <TriangleAlert size={12} aria-hidden="true" />
+          日付の幅が広いため、3 年分だけを表示しています
+        </span>
+      )}
 
       {showCustom && (
         <div className="gantt-period-custom">
