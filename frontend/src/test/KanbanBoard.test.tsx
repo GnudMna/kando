@@ -117,6 +117,28 @@ describe("KanbanBoard", () => {
     expect(screen.getByText("まだ行がありません")).toBeInTheDocument();
   });
 
+  it("読み込みに失敗した場合は空状態ではなく再試行ボタンを表示すること", async () => {
+    const reload = vi.fn();
+    vi.mocked(useBoard).mockReturnValue(
+      createMockUseBoardReturn({
+        rows: [],
+        loadFailed: true,
+        reload,
+      }) as ReturnType<typeof useBoard>,
+    );
+    const user = userEvent.setup();
+
+    render(<KanbanBoard />, { wrapper: createQueryWrapper() });
+
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "ボードの読み込みに失敗しました",
+    );
+    expect(screen.queryByText("まだ行がありません")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("ボード統計")).not.toBeInTheDocument();
+    await user.click(screen.getByRole("button", { name: "再試行" }));
+    expect(reload).toHaveBeenCalled();
+  });
+
   it("operationError は KanbanBoard では表示しない(App ヘッダー下で表示)", () => {
     vi.mocked(useBoard).mockReturnValue(
       createMockUseBoardReturn({

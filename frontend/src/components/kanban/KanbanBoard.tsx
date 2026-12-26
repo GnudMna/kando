@@ -4,6 +4,7 @@ import { useBoard } from "../../hooks/useBoard";
 import { useKanbanBoardState } from "../../hooks/useKanbanBoardState";
 import { BoardToolbar } from "./BoardToolbar";
 import { BoardEmptyState } from "./BoardEmptyState";
+import { BoardLoadError } from "./BoardLoadError";
 import { KanbanRowsView } from "./KanbanRowsView";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { useCurrentUser } from "../../context/useCurrentUser";
@@ -28,6 +29,8 @@ export function KanbanBoard() {
   const board = useBoard();
   const {
     isLoading,
+    loadFailed,
+    reload,
     rows,
     unloadedRowIds,
     loadVisibleRows,
@@ -127,29 +130,33 @@ export function KanbanBoard() {
 
   return (
     <div className="kanban-wrapper" ref={boardWrapperRef}>
-      <BoardToolbar
-        isAddingRow={isAddingRow}
-        newRowTitle={newRowTitle}
-        isSubmittingRow={isSubmittingRow}
-        onNewRowTitleChange={setNewRowTitle}
-        onSubmitAddRow={() => void submitAddRow()}
-        onCancelAddRow={cancelAddRow}
-        onStartAddRow={startAddRow}
-        searchQuery={searchQuery}
-        onSearchQueryChange={setSearchQuery}
-        isSearchActive={isSearchActive}
-        dueSoonDays={dueSoonDays}
-        onDueSoonDaysChange={setDueSoonDays}
-        boardStats={boardStats}
-        matchedTaskCount={matchedTaskCount}
-        isSearchTruncated={isSearchTruncated}
-        isDeferredSearchActive={isDeferredSearchActive}
-        activeViewMode={activeViewMode}
-        onViewModeChange={setViewMode}
-      />
+      {!loadFailed && (
+        <BoardToolbar
+          isAddingRow={isAddingRow}
+          newRowTitle={newRowTitle}
+          isSubmittingRow={isSubmittingRow}
+          onNewRowTitleChange={setNewRowTitle}
+          onSubmitAddRow={() => void submitAddRow()}
+          onCancelAddRow={cancelAddRow}
+          onStartAddRow={startAddRow}
+          searchQuery={searchQuery}
+          onSearchQueryChange={setSearchQuery}
+          isSearchActive={isSearchActive}
+          dueSoonDays={dueSoonDays}
+          onDueSoonDaysChange={setDueSoonDays}
+          boardStats={boardStats}
+          matchedTaskCount={matchedTaskCount}
+          isSearchTruncated={isSearchTruncated}
+          isDeferredSearchActive={isDeferredSearchActive}
+          activeViewMode={activeViewMode}
+          onViewModeChange={setViewMode}
+        />
+      )}
 
       <RowOrderContext.Provider value={rowOrder}>
-        {rows.length === 0 ? (
+        {loadFailed ? (
+          <BoardLoadError onRetry={reload} />
+        ) : rows.length === 0 ? (
           <BoardEmptyState
             variant="no-rows"
             isAddingRow={isAddingRow}
