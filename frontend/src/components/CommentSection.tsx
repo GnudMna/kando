@@ -8,6 +8,7 @@ import { isTemp, tempId } from "../utils/localId";
 import type { CommentDraft } from "../utils/taskDrafts";
 import { useCurrentUser } from "../context/useCurrentUser";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { isCancelEscape } from "../utils/keyboard";
 
 const URL_REGEX = /https?:\/\/[^\s<>'"]+/g;
 
@@ -461,7 +462,7 @@ export function CommentSection({
                       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
                         saveCommentEdit(comment.id);
                       }
-                      if (e.key === "Escape") {
+                      if (isCancelEscape(e)) {
                         e.preventDefault();
                         cancelCommentEdit();
                       }
@@ -554,7 +555,7 @@ export function CommentSection({
               if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
                 addComment();
               }
-              if (e.key === "Escape") {
+              if (isCancelEscape(e)) {
                 e.preventDefault();
                 setAddingComment(false);
                 setNewCommentContent("");

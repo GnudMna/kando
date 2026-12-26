@@ -1,5 +1,6 @@
 import { useEffect, useId } from "react";
 import { createPortal } from "react-dom";
+import { isImeComposing } from "../utils/keyboard";
 
 /** `ConfirmDialog` コンポーネントの props。 */
 interface Props {
@@ -40,7 +41,7 @@ export function ConfirmDialog({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing) return;
+      if (e.key !== "Escape" || isImeComposing(e)) return;
       e.preventDefault();
       onCancel();
     };

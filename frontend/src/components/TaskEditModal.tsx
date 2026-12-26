@@ -18,6 +18,7 @@ import { SubtaskSection } from "./taskEdit/SubtaskSection";
 import { DEFAULT_DUE_SOON_DAYS } from "../utils/dueDate";
 import { MemoLinkSection } from "./taskEdit/MemoLinkSection";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { isImeComposing } from "../utils/keyboard";
 
 /** `TaskEditModal` コンポーネントの props。 */
 interface Props {
@@ -123,7 +124,7 @@ export function TaskEditModal({
     if (confirmDiscard || inlineEditing || form.isSaving) return;
     const onKeyDown = (e: KeyboardEvent) => {
       // IME の変換取り消しの Esc ではモーダルを閉じない
-      if (e.key !== "Escape" || e.defaultPrevented || e.isComposing) return;
+      if (e.key !== "Escape" || e.defaultPrevented || isImeComposing(e)) return;
       if (isDirty) setConfirmDiscard(true);
       else onClose("dismiss");
     };

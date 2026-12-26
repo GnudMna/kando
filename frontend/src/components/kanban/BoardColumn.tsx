@@ -9,6 +9,7 @@ import type { Column, Task } from "../../types";
 import { getDueHighlight } from "../../utils/dueDate";
 import type { DueHighlightResult } from "../../utils/dueDate";
 import { taskDragPortalTarget } from "./constants";
+import { isCancelEscape, isSubmitEnter } from "../../utils/keyboard";
 
 /** カラム内で初回に描画するタスク数(超過分は「さらに表示」)。 */
 const INITIAL_VISIBLE_TASKS = 30;
@@ -106,8 +107,8 @@ export const BoardColumn = memo(function BoardColumn({
             onChange={(e) => setEditTitle(e.target.value)}
             onBlur={() => void handleSave()}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void handleSave();
-              if (e.key === "Escape") setIsEditing(false);
+              if (isSubmitEnter(e)) void handleSave();
+              if (isCancelEscape(e)) setIsEditing(false);
             }}
           />
         ) : !canEdit ? (

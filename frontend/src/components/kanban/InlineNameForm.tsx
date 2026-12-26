@@ -1,3 +1,5 @@
+import { isCancelEscape } from "../../utils/keyboard";
+
 /** 行・カラム追加用インラインフォームの props。 */
 export interface InlineNameFormProps {
   label: string;
@@ -50,7 +52,7 @@ export function InlineNameForm({
         aria-label={label}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Escape") {
+          if (isCancelEscape(e)) {
             e.preventDefault();
             onCancel();
           }

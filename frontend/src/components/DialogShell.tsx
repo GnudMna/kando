@@ -1,6 +1,7 @@
 import { useEffect, useId, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { isImeComposing } from "../utils/keyboard";
 
 /** `DialogShell` コンポーネントの props。 */
 interface DialogShellProps {
@@ -33,7 +34,7 @@ export function DialogShell({
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing) return;
+      if (e.key !== "Escape" || isImeComposing(e)) return;
       // 上に重ねた確認ダイアログが開いているときは、そちらだけを閉じる
       if (document.querySelector(".confirm-dialog")) return;
       e.preventDefault();

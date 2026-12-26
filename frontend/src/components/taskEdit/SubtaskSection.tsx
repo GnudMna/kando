@@ -3,6 +3,7 @@ import { Plus } from "lucide-react";
 import type { LocalSubtask, TempId } from "../../types";
 import type { MutableRefObject } from "react";
 import { SubtaskCard } from "./SubtaskCard";
+import { isCancelEscape, isSubmitEnter } from "../../utils/keyboard";
 
 interface SubtaskSectionProps {
   subtasks: LocalSubtask[];
@@ -166,8 +167,8 @@ export function SubtaskSection({
             value={newSubtaskContent}
             onChange={(e) => onNewSubtaskContentChange(e.target.value)}
             onKeyDown={(e) => {
-              if (e.key === "Enter") onAddSubtask();
-              if (e.key === "Escape") {
+              if (isSubmitEnter(e)) onAddSubtask();
+              if (isCancelEscape(e)) {
                 e.preventDefault();
                 onCancelAddingSubtask();
               }

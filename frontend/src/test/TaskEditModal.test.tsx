@@ -272,6 +272,8 @@ describe("TaskEditModal", () => {
   it("IME 変換中の Esc ではモーダルを閉じないこと", async () => {
     await renderModal();
     fireEvent.keyDown(document, { key: "Escape", isComposing: true });
+    // Safari は isComposing が false で keyCode 229 になる
+    fireEvent.keyDown(document, { key: "Escape", keyCode: 229 });
     expect(onClose).not.toHaveBeenCalled();
   });
 

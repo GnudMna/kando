@@ -1,4 +1,5 @@
 import { MAX_CHECKLIST_CONTENT_LENGTH } from "@kando/types/validation";
+import { isCancelEscape, isSubmitEnter } from "../../utils/keyboard";
 interface ChecklistInputProps {
   value: string;
   onChange: (v: string) => void;
@@ -32,8 +33,8 @@ export function ChecklistInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter") onAdd();
-          if (e.key === "Escape") {
+          if (isSubmitEnter(e)) onAdd();
+          if (isCancelEscape(e)) {
             e.preventDefault();
             onCancel();
           }

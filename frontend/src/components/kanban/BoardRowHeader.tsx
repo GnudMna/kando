@@ -7,6 +7,7 @@ import { InlineNameForm } from "./InlineNameForm";
 import { RowMembersDialog } from "./RowMembersDialog";
 import { useCurrentUser } from "../../context/useCurrentUser";
 import { isOwnedBy } from "../../utils/ownership";
+import { isCancelEscape, isSubmitEnter } from "../../utils/keyboard";
 
 interface BoardRowHeaderProps {
   row: Row;
@@ -79,8 +80,8 @@ export function BoardRowHeader({
           }
           onBlur={() => void onSaveRowTitle()}
           onKeyDown={(e) => {
-            if (e.key === "Enter") void onSaveRowTitle();
-            if (e.key === "Escape") onEditingRowChange(null);
+            if (isSubmitEnter(e)) void onSaveRowTitle();
+            if (isCancelEscape(e)) onEditingRowChange(null);
           }}
         />
       ) : (
