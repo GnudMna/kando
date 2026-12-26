@@ -46,8 +46,18 @@ vi.mock("../components/TaskEditModal", () => ({
 }));
 
 vi.mock("../components/list/ListView", () => ({
-  ListView: ({ rows }: { rows: unknown[] }) => (
-    <div data-testid="list-view">{rows.length} rows in list</div>
+  // canAddTask の既定値は実物の ListView に合わせる
+  ListView: ({
+    rows,
+    canAddTask = true,
+  }: {
+    rows: unknown[];
+    canAddTask?: boolean;
+  }) => (
+    <div>
+      <div data-testid="list-view">{rows.length} rows in list</div>
+      {canAddTask && <button type="button">リストでタスクを追加</button>}
+    </div>
   ),
 }));
 
@@ -277,6 +287,27 @@ describe("KanbanBoard", () => {
 
     expect(screen.getByTestId("list-view")).toBeInTheDocument();
     expect(screen.getByText("2 rows in list")).toBeInTheDocument();
+  });
+
+  it("リスト表示の追加ボタンは検索中だけ出さないこと", async () => {
+    const user = userEvent.setup();
+    render(<KanbanBoard />, { wrapper: createQueryWrapper() });
+    fireEvent.click(screen.getByRole("button", { name: /リスト/ }));
+    const addButton = () =>
+      screen.queryByRole("button", { name: "リストでタスクを追加" });
+    expect(addButton()).toBeInTheDocument();
+
+    const search =
+      screen.getByPlaceholderText("タスク名・サブタスク・コメントで検索");
+    await user.type(search, "テスト");
+    await waitFor(() => {
+      expect(screen.getByLabelText("ボード統計")).toHaveTextContent("件ヒット");
+    });
+    expect(screen.getByTestId("list-view")).toBeInTheDocument();
+    expect(addButton()).not.toBeInTheDocument();
+
+    await user.clear(search);
+    await waitFor(() => expect(addButton()).toBeInTheDocument());
   });
 
   it("ガントチャートに切り替えできること", async () => {

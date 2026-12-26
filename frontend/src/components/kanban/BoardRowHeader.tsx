@@ -1,4 +1,4 @@
-import { useContext, useState } from "react";
+import { useContext, useState, type ReactNode } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2, Users } from "lucide-react";
 import { RowOrderContext } from "../../context/rowOrderContext";
 import type { Row } from "../../types";
@@ -11,6 +11,8 @@ import { isCancelEscape, isSubmitEnter } from "../../utils/keyboard";
 
 interface BoardRowHeaderProps {
   row: Row;
+  /** 操作ボタンの先頭に加える、表示モード固有の操作 */
+  extraActions?: ReactNode;
   editingRow: InlineEditState | null;
   onEditingRowChange: (state: InlineEditState | null) => void;
   onSaveRowTitle: () => Promise<void>;
@@ -33,6 +35,7 @@ interface BoardRowHeaderProps {
  */
 export function BoardRowHeader({
   row,
+  extraActions,
   editingRow,
   onEditingRowChange,
   onSaveRowTitle,
@@ -95,6 +98,7 @@ export function BoardRowHeader({
         </button>
       )}
       <div className="board-row-header-actions">
+        {extraActions}
         {addingColumnRowId === row.id ? (
           <InlineNameForm
             label="ステータス名"

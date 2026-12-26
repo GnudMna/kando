@@ -14,7 +14,7 @@ import {
   Square,
   Trash2,
 } from "lucide-react";
-import type { ChecklistItem, Task } from "../../types";
+import type { ChecklistItem, Subtask, Task } from "../../types";
 import * as api from "../../api";
 import { useOperationError } from "../../context/useOperationError";
 import { useLazyTaskDetails } from "../../hooks/useLazyTaskDetails";
@@ -39,6 +39,8 @@ import { ConfirmDialog } from "../ConfirmDialog";
 interface Props {
   task: Task;
   columnId: number;
+  /** ステータス名 */
+  status: string;
   dueHighlight: DueHighlightResult | undefined;
   /** サブタスク期限の「期限が近い」判定日数 */
   dueSoonDays: number;
@@ -53,6 +55,18 @@ interface Props {
 interface Progress {
   done: number | null;
   total: number;
+}
+
+/**
+ * 項目の完了数と件数を数える。
+ * @param items - 完了状態を持つ項目
+ * @returns 進捗
+ */
+function countDone(items: { completed: boolean }[]): Progress {
+  return {
+    done: items.filter((item) => item.completed).length,
+    total: items.length,
+  };
 }
 
 /**
@@ -76,14 +90,8 @@ function getTaskProgress(task: Task): {
     ...task.subtasks.flatMap((s) => s.checklists),
   ];
   return {
-    subtasks: {
-      done: task.subtasks.filter((s) => s.completed).length,
-      total: task.subtasks.length,
-    },
-    checklists: {
-      done: allChecklists.filter((c) => c.completed).length,
-      total: allChecklists.length,
-    },
+    subtasks: countDone(task.subtasks),
+    checklists: countDone(allChecklists),
   };
 }
 
@@ -99,37 +107,132 @@ function formatProgress(progress: Progress): string {
 }
 
 /**
- * チェックリスト項目を読み取り専用で表示する。
+ * 進捗 1 種類分の表示。すべて完了していれば色を変える。
+ * @param props - 種類と進捗
+ * @returns 進捗の JSX 要素。項目が無ければ `null`
+ */
+function ProgressItem({
+  kind,
+  progress,
+}: {
+  kind: "subtasks" | "checklists";
+  progress: Progress;
+}) {
+  if (progress.total === 0) return null;
+  const isSubtasks = kind === "subtasks";
+  return (
+    <span
+      className={`list-meta-item list-meta-${kind}${progress.done === progress.total ? " list-meta-done" : ""}`}
+      title={isSubtasks ? "サブタスク" : "チェックリスト"}
+    >
+      {isSubtasks ? <CornerDownRight size={12} /> : <ListChecks size={12} />}
+      {isSubtasks ? "サブタスク" : "チェック"} {formatProgress(progress)}
+    </span>
+  );
+}
+
+/**
+ * チェックリスト項目を、表の 1 行として読み取り専用で表示する。
  * @param item - チェックリスト項目
+ * @param nested - サブタスクの中の項目なら `true`。一段深く字下げする
  * @returns チェックリスト行の JSX 要素
  */
-function ChecklistLine({ item }: { item: ChecklistItem }) {
+function ChecklistLine({
+  item,
+  nested = false,
+}: {
+  item: ChecklistItem;
+  nested?: boolean;
+}) {
   return (
-    <li className="list-child-item">
-      {item.completed ? (
-        <CheckSquare size={13} className="accent" aria-label="完了" />
-      ) : (
-        <Square size={13} className="list-child-icon" aria-label="未完了" />
-      )}
-      <span
-        className={`list-child-text${item.completed ? " list-child-text-completed" : ""}`}
-      >
-        {item.content}
+    <li className={`list-child-row${nested ? " list-child-row-nested" : ""}`}>
+      <span className="list-child-item">
+        {item.completed ? (
+          <CheckSquare size={16} className="accent" aria-label="完了" />
+        ) : (
+          <Square size={16} className="list-child-icon" aria-label="未完了" />
+        )}
+        <span
+          className={`list-child-text${item.completed ? " list-child-text-completed" : ""}`}
+        >
+          {item.content}
+        </span>
       </span>
     </li>
   );
 }
 
 /**
+ * サブタスクを、タスクと列をそろえた表の 1 行として表示する。中のチェックリストは続く行に並べる。
+ * @param props - サブタスクと期限の強調の条件
+ * @returns サブタスク行の JSX 要素
+ */
+function SubtaskLine({
+  subtask,
+  dueSoonDays,
+  taskCompleted,
+}: {
+  subtask: Subtask;
+  dueSoonDays: number;
+  taskCompleted: boolean;
+}) {
+  return (
+    <li>
+      <div className="list-child-row">
+        <span className="list-child-item list-child-subtask">
+          {subtask.completed ? (
+            <CircleCheck size={16} className="accent" aria-label="完了" />
+          ) : (
+            <Circle size={16} className="list-child-icon" aria-label="未完了" />
+          )}
+          <span
+            className={`list-child-text${subtask.completed ? " list-child-text-completed" : ""}`}
+          >
+            {subtask.content}
+          </span>
+        </span>
+        <span className="list-view-details">
+          {subtask.checklists.length > 0 && (
+            <span className="list-view-col list-view-col-meta">
+              <ProgressItem
+                kind="checklists"
+                progress={countDone(subtask.checklists)}
+              />
+            </span>
+          )}
+          {subtask.due_date && (
+            <span className="list-view-col list-view-col-due">
+              <SubtaskDueBadge
+                dueDate={subtask.due_date}
+                dueSoonDays={dueSoonDays}
+                completed={taskCompleted || subtask.completed}
+              />
+            </span>
+          )}
+        </span>
+      </div>
+      {subtask.checklists.length > 0 && (
+        <ul className="list-child-list">
+          {subtask.checklists.map((item) => (
+            <ChecklistLine key={item.id} item={item} nested />
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+/**
  * リストビューのタスク 1 件分の行。
- * 完了切り替え・進捗サマリー・期限・コピー/削除を 1 行にまとめ、
- * サブタスクとチェックリストは折りたたみで表示する。
+ * 完了切り替え・ステータス・進捗サマリー・期限・コピー/削除を列の位置をそろえて並べ、
+ * サブタスクとチェックリストは、開くと同じ表の続きの行として表示する。
  * @param props - `Props`(同ファイル interface を参照)
  * @returns タスク行の JSX 要素
  */
 export const ListTaskRow = memo(function ListTaskRow({
   task,
   columnId,
+  status,
   dueHighlight,
   dueSoonDays,
   onTaskClick,
@@ -248,58 +351,57 @@ export const ListTaskRow = memo(function ListTaskRow({
           >
             {task.content}
           </button>
+        </span>
+
+        <span className="list-view-details">
+          <span
+            className="list-view-col list-view-col-status"
+            title="ステータス"
+          >
+            {status}
+          </span>
+
           {(hasChildren || commentCount > 0) && (
-            <span className="list-task-meta">
-              {progress.subtasks.total > 0 && (
-                <span
-                  className={`list-meta-chip${progress.subtasks.done !== null && progress.subtasks.done === progress.subtasks.total ? " list-meta-chip-done" : ""}`}
-                  title="サブタスク"
-                >
-                  <CornerDownRight size={12} />
-                  サブタスク {formatProgress(progress.subtasks)}
-                </span>
-              )}
-              {progress.checklists.total > 0 && (
-                <span
-                  className={`list-meta-chip${progress.checklists.done !== null && progress.checklists.done === progress.checklists.total ? " list-meta-chip-done" : ""}`}
-                  title="チェックリスト"
-                >
-                  <ListChecks size={12} />
-                  チェック {formatProgress(progress.checklists)}
-                </span>
-              )}
+            <span className="list-view-col list-view-col-meta">
+              <ProgressItem kind="subtasks" progress={progress.subtasks} />
+              <ProgressItem kind="checklists" progress={progress.checklists} />
               {commentCount > 0 && (
-                <span className="list-meta-chip" title="コメント">
+                <span
+                  className="list-meta-item list-meta-comments"
+                  title="コメント"
+                >
                   <MessageSquare size={12} />
                   {commentCount}
                 </span>
               )}
             </span>
           )}
-        </span>
 
-        <span className="list-view-col list-view-col-due">
-          {task.due_date && (
-            <span
-              className={`task-due-date list-due-date${dueStatus === "none" ? "" : ` task-due-date-${dueStatus}`}`}
-            >
-              <CalendarDays size={13} />
-              <span>{formatDueDate(task.due_date)}</span>
-              {dueLabel && (
-                <span className={`task-due-state task-due-state-${dueStatus}`}>
-                  {dueLabel}
-                </span>
-              )}
-            </span>
-          )}
-          {nextSubtaskDueDate && (
-            <SubtaskDueBadge
-              dueDate={nextSubtaskDueDate}
-              dueSoonDays={dueSoonDays}
-              completed={task.completed}
-              prefix="サブタスク "
-            />
-          )}
+          <span className="list-view-col list-view-col-due">
+            {task.due_date && (
+              <span
+                className={`task-due-date list-due-date${dueStatus === "none" ? "" : ` task-due-date-${dueStatus}`}`}
+              >
+                <CalendarDays size={13} />
+                <span>{formatDueDate(task.due_date)}</span>
+                {dueLabel && (
+                  <span
+                    className={`task-due-state task-due-state-${dueStatus}`}
+                  >
+                    {dueLabel}
+                  </span>
+                )}
+              </span>
+            )}
+            {nextSubtaskDueDate && (
+              <SubtaskDueBadge
+                dueDate={nextSubtaskDueDate}
+                dueSoonDays={dueSoonDays}
+                completed={task.completed}
+                prefix="サブタスク "
+              />
+            )}
+          </span>
         </span>
 
         <span
@@ -331,61 +433,28 @@ export const ListTaskRow = memo(function ListTaskRow({
         </span>
       </div>
 
-      {expanded && hasChildren && (
-        <div className="list-task-children">
-          {taskNeedsDetailLoad(task) ? (
-            <p className="list-child-loading">内訳を読み込んでいます…</p>
-          ) : (
-            <>
-              {task.checklists.length > 0 && (
-                <ul className="list-child-list">
-                  {task.checklists.map((item) => (
-                    <ChecklistLine key={item.id} item={item} />
-                  ))}
-                </ul>
-              )}
-              {task.subtasks.map((subtask) => (
-                <div key={subtask.id} className="list-child-subtask">
-                  <div className="list-child-item list-child-subtask-head">
-                    {subtask.completed ? (
-                      <CircleCheck
-                        size={13}
-                        className="accent"
-                        aria-label="完了"
-                      />
-                    ) : (
-                      <Circle
-                        size={13}
-                        className="list-child-icon"
-                        aria-label="未完了"
-                      />
-                    )}
-                    <span
-                      className={`list-child-text${subtask.completed ? " list-child-text-completed" : ""}`}
-                    >
-                      {subtask.content}
-                    </span>
-                    {subtask.due_date && (
-                      <SubtaskDueBadge
-                        dueDate={subtask.due_date}
-                        dueSoonDays={dueSoonDays}
-                        completed={task.completed || subtask.completed}
-                      />
-                    )}
-                  </div>
-                  {subtask.checklists.length > 0 && (
-                    <ul className="list-child-list list-child-list-nested">
-                      {subtask.checklists.map((item) => (
-                        <ChecklistLine key={item.id} item={item} />
-                      ))}
-                    </ul>
-                  )}
-                </div>
-              ))}
-            </>
-          )}
-        </div>
-      )}
+      {expanded &&
+        hasChildren &&
+        (taskNeedsDetailLoad(task) ? (
+          <p className="list-child-loading">内訳を読み込んでいます…</p>
+        ) : (
+          <ul
+            className="list-child-list"
+            aria-label={`タスク「${task.content}」の内訳`}
+          >
+            {task.checklists.map((item) => (
+              <ChecklistLine key={item.id} item={item} />
+            ))}
+            {task.subtasks.map((subtask) => (
+              <SubtaskLine
+                key={subtask.id}
+                subtask={subtask}
+                dueSoonDays={dueSoonDays}
+                taskCompleted={task.completed}
+              />
+            ))}
+          </ul>
+        ))}
 
       {confirmDelete && (
         <ConfirmDialog

@@ -10,6 +10,56 @@
 /* =========================================================================
    レスポンシブ
    ========================================================================= */
+@media (max-width: 1280px) {
+  /* リストの進捗はタスク名の下に回し、タスク名の幅を確保する */
+  .list-head,
+  .list-view-row,
+  .list-child-row {
+    grid-template-columns:
+      var(--list-icon-width) var(--list-icon-width) minmax(0, 1fr)
+      var(--list-status-width) var(--list-due-width) var(--list-actions-width);
+  }
+
+  .list-view-row {
+    grid-template-rows: 1fr auto;
+  }
+
+  .list-view-row > .list-view-col-expand,
+  .list-view-row > .list-view-col-complete,
+  .list-view-row > .list-view-col-actions,
+  .list-view-row .list-view-col-status,
+  .list-view-row .list-view-col-due {
+    grid-row: 1 / span 2;
+  }
+
+  .list-head-label {
+    display: none;
+  }
+
+  .list-view-col-meta {
+    display: flex;
+    flex-wrap: wrap;
+    grid-row: 2;
+    grid-column: 3;
+    gap: 0.15rem 0.75rem;
+    margin-top: 0.2rem;
+  }
+
+  .list-child-row .list-view-col-meta {
+    margin-top: 0;
+    padding-left: 1.5rem;
+  }
+
+  .list-head-due,
+  .list-view-col-due {
+    grid-column: 5;
+  }
+
+  .list-view-col-actions {
+    grid-column: 6;
+  }
+}
+
 @media (max-width: 1024px) {
   .board-row-columns {
     scroll-snap-type: x mandatory;
@@ -259,6 +309,85 @@
     height: auto;
   }
 
+  .list-view-body {
+    --list-actions-width: 4.65rem;
+    --list-padding-x: 0.35rem;
+  }
+
+  /* 列を並べる幅がないため、ステータス・進捗・期限はタスク名の下に続けて並べる */
+  .list-head {
+    display: flex;
+    gap: 0.5rem;
+    padding-left: 0.85rem;
+  }
+
+  .list-head-btn {
+    min-height: 2.25rem;
+  }
+
+  .list-view-row,
+  .list-child-row {
+    grid-template-columns:
+      var(--list-icon-width) var(--list-icon-width) minmax(0, 1fr)
+      var(--list-actions-width);
+    grid-template-rows: auto;
+  }
+
+  .list-view-row > .list-view-col-expand,
+  .list-view-row > .list-view-col-complete,
+  .list-view-row > .list-view-col-actions {
+    grid-row: 1;
+  }
+
+  .list-view-col-actions {
+    grid-column: 4;
+    opacity: 1;
+  }
+
+  .list-child-item {
+    grid-column: 3 / -1;
+  }
+
+  .list-view-details {
+    display: flex;
+    flex-wrap: wrap;
+    grid-row: 2;
+    grid-column: 3 / -1;
+    align-items: center;
+    gap: 0.15rem 0.75rem;
+  }
+
+  .list-view-details:empty {
+    display: none;
+  }
+
+  .list-child-row > .list-view-details {
+    padding-left: 1.5rem;
+  }
+
+  .list-view-details > .list-view-col-meta {
+    margin-top: 0;
+    padding-left: 0;
+  }
+
+  .list-view-col-status {
+    font-size: 0.75rem;
+  }
+
+  .list-view-col-due {
+    flex-flow: row wrap;
+    gap: 0.15rem 0.75rem;
+  }
+
+  .list-view-col-due:empty {
+    display: none;
+  }
+
+  .list-view-col-actions .action-btn {
+    min-width: 2.25rem;
+    min-height: 2.25rem;
+  }
+
   .checklist-drag-handle,
   .checklist-del,
   .memo-delete-btn {
@@ -304,41 +433,6 @@
     flex: 1;
     height: 2.75rem;
   }
-
-  .list-view-body {
-    padding: 0.6rem;
-  }
-
-  .list-view-row {
-    flex-wrap: wrap;
-    align-items: flex-start;
-    padding: 0.5rem 0.4rem;
-  }
-
-  .list-view-col-task {
-    flex: 1 1 0;
-  }
-
-  .list-view-col-due {
-    order: 5;
-    width: auto;
-    flex: 1 1 100%;
-    flex-direction: row;
-    flex-wrap: wrap;
-    padding-left: 3.55rem;
-  }
-
-  .list-view-col-due:empty {
-    display: none;
-  }
-
-  .list-view-col-actions {
-    opacity: 1;
-  }
-
-  .list-task-children {
-    margin-left: 1.8rem;
-  }
 }
 
 @media (hover: none) {
@@ -350,9 +444,8 @@
     opacity: 1;
   }
 
-  .list-view-col-expand,
-  .list-view-col-complete {
-    width: 2.25rem;
+  .list-view-body {
+    --list-icon-width: 2.25rem;
   }
 
   .list-icon-btn {

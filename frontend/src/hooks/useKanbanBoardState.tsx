@@ -5,6 +5,7 @@ import {
   useEffect,
   useRef,
   useDeferredValue,
+  type ReactNode,
 } from "react";
 import type { DropResult } from "@hello-pangea/dnd";
 import type { Row, Task, ViewMode } from "../types";
@@ -347,9 +348,10 @@ export function useKanbanBoardState(board: BoardApi) {
   }, []);
 
   const renderRowHeader = useCallback(
-    (row: Row) => (
+    (row: Row, extraActions?: ReactNode) => (
       <BoardRowHeader
         row={row}
+        extraActions={extraActions}
         editingRow={editingRow}
         onEditingRowChange={setEditingRow}
         onSaveRowTitle={handleSaveRowTitle}

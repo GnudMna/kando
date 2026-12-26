@@ -223,6 +223,7 @@ export function KanbanBoard() {
               onDeleteTask={handleDeleteTask}
               onCopyTask={handleCopyTask}
               onAddTask={handleAddTask}
+              canAddTask={!isSearchActive && !isDeferredSearchActive}
               onTaskUpdated={updateTask}
               onTaskPatched={patchTask}
             />
