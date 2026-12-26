@@ -81,6 +81,9 @@ export function KanbanBoard() {
     taskDueHighlights,
     editingTask,
     handleCloseTaskModal,
+    isSwitchingTask,
+    handleSwitchTask,
+    handleCancelSwitchTask,
     handleCreateTask,
     confirmState,
     setConfirmState,
@@ -234,8 +237,13 @@ export function KanbanBoard() {
       {editingTask && (
         <Suspense fallback={null}>
           <TaskEditModal
+            // タスクを切り替えたら、前のタスクの編集内容を引き継がないよう作り直す
+            key={editingTask.sessionId}
             task={editingTask.task}
-            onClose={handleCloseTaskModal}
+            onClose={() => handleCloseTaskModal(editingTask.sessionId)}
+            isSwitchRequested={isSwitchingTask}
+            onSwitch={handleSwitchTask}
+            onCancelSwitch={handleCancelSwitchTask}
             onTaskUpdated={updateTask}
             onCreate={editingTask.isNew ? handleCreateTask : undefined}
             dueSoonDays={dueSoonDays}

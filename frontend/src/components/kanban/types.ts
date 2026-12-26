@@ -10,6 +10,11 @@ export interface EditingTask {
   rowId?: number;
 }
 
+/** 編集画面で開いているタスク。同じタスクでも開き直すと `sessionId` が変わる。 */
+export interface OpenEditingTask extends EditingTask {
+  sessionId: number;
+}
+
 /** インライン編集中の行・カラムの ID とタイトルを保持する型。 */
 export interface InlineEditState {
   id: number;

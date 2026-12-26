@@ -33,6 +33,12 @@ interface Props {
   permission?: RowPermission;
   /** ログインユーザーがタスクのある行の所有者か。所有者は他人のコメントも削除できる */
   isRowOwner?: boolean;
+  /** 別のタスクを開く操作があり、切り替えを待っているか */
+  isSwitchRequested?: boolean;
+  /** 待っているタスクへ切り替える。未保存の入力が無いか、破棄を確認した後に呼ぶ */
+  onSwitch?: () => void;
+  /** 切り替えをやめて編集を続ける */
+  onCancelSwitch?: () => void;
 }
 
 /**
@@ -45,6 +51,9 @@ interface Props {
  * @param onCreate - 新規タスクの作成関数(指定時は保存まで何もサーバーへ作成しない)
  * @param dueSoonDays - サブタスク期限の「期限が近い」判定日数
  * @param isRowOwner - ログインユーザーが行の所有者か
+ * @param isSwitchRequested - 別のタスクへの切り替え待ちか
+ * @param onSwitch - 切り替えの実行
+ * @param onCancelSwitch - 切り替えの取り消し
  * @returns タスク編集モーダルの JSX 要素
  */
 export function TaskEditModal({
@@ -55,6 +64,9 @@ export function TaskEditModal({
   dueSoonDays = DEFAULT_DUE_SOON_DAYS,
   permission = "edit",
   isRowOwner = false,
+  isSwitchRequested = false,
+  onSwitch,
+  onCancelSwitch,
 }: Props) {
   const canEdit = permission === "edit";
   const form = useTaskEditForm({ task, onClose, onTaskUpdated, onCreate });
@@ -68,6 +80,14 @@ export function TaskEditModal({
 
   // 編集できない権限では保存する対象が無いため、投稿前の入力だけを確認する
   const isDirty = canEdit ? form.isDirty : form.hasPendingInput;
+
+  // 保存中は結果を待つ。成功すれば画面が閉じて切り替わり、失敗すれば破棄を確認する
+  const canSwitch = isSwitchRequested && !form.isSaving;
+  const confirmSwitch = canSwitch && isDirty;
+
+  useEffect(() => {
+    if (canSwitch && !isDirty) onSwitch?.();
+  }, [canSwitch, isDirty, onSwitch]);
 
   /**
    * コメントだけを投稿して、表示中のタスクとボードへ反映する (`comment` 権限)。
@@ -121,7 +141,8 @@ export function TaskEditModal({
     form.editingSubtaskId !== null || form.addingSubtask || checklistInputShown;
 
   useEffect(() => {
-    if (confirmDiscard || inlineEditing || form.isSaving) return;
+    if (confirmDiscard || confirmSwitch || inlineEditing || form.isSaving)
+      return;
     const onKeyDown = (e: KeyboardEvent) => {
       // IME の変換取り消しの Esc ではモーダルを閉じない
       if (e.key !== "Escape" || e.defaultPrevented || isImeComposing(e)) return;
@@ -130,7 +151,14 @@ export function TaskEditModal({
     };
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [confirmDiscard, inlineEditing, form.isSaving, isDirty, onClose]);
+  }, [
+    confirmDiscard,
+    confirmSwitch,
+    inlineEditing,
+    form.isSaving,
+    isDirty,
+    onClose,
+  ]);
 
   return createPortal(
     <div
@@ -340,6 +368,16 @@ export function TaskEditModal({
             onClose("dismiss");
           }}
           onCancel={() => setConfirmDiscard(false)}
+        />
+      )}
+      {confirmSwitch && (
+        <ConfirmDialog
+          title="変更の破棄"
+          message="保存されていない変更があります。破棄して別のタスクを開きますか？"
+          confirmLabel="破棄する"
+          cancelLabel="編集を続ける"
+          onConfirm={() => onSwitch?.()}
+          onCancel={() => onCancelSwitch?.()}
         />
       )}
     </div>,

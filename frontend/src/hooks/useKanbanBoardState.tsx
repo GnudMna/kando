@@ -20,6 +20,7 @@ import type {
   ConfirmState,
   EditingTask,
   InlineEditState,
+  OpenEditingTask,
 } from "../components/kanban/types";
 import { BoardRowHeader } from "../components/kanban/BoardRowHeader";
 import {
@@ -69,7 +70,13 @@ export function useKanbanBoardState(board: BoardApi) {
     if (stored === null) return DEFAULT_DUE_SOON_DAYS;
     return normalizeDueSoonDays(Number(stored));
   });
-  const [editingTask, setEditingTask] = useState<EditingTask | null>(null);
+  // 編集画面で開いているタスク(current)と、切り替えを待っているタスク(pending)
+  const [editor, setEditor] = useState<{
+    current: OpenEditingTask | null;
+    pending: OpenEditingTask | null;
+  }>({ current: null, pending: null });
+  const editingTask = editor.current;
+  const sessionIdRef = useRef(0);
   const [editingRow, setEditingRow] = useState<InlineEditState | null>(null);
   const [isAddingRow, setIsAddingRow] = useState(false);
   const {
@@ -224,27 +231,47 @@ export function useKanbanBoardState(board: BoardApi) {
     setEditingRow(null);
   }, [editingRow, renameRow]);
 
-  const handleAddTask = useCallback((colId: number, rowId: number) => {
-    // サーバーへは保存時に初めて作成する。破棄しても空のタスクが残らない
-    setEditingTask({
-      task: {
-        id: 0,
-        column_id: colId,
-        content: DRAFT_TASK_CONTENT,
-        start_date: null,
-        due_date: null,
-        position: 0,
-        completed: false,
-        revision: 0,
-        subtasks: [],
-        checklists: [],
-        comments: [],
-      },
-      colId,
-      rowId,
-      isNew: true,
+  /**
+   * タスクを編集画面で開く。別のタスクを開いている場合は切り替え待ちにして、
+   * 未保存の入力を確認できる編集画面の側で切り替える。
+   * @param next - 開くタスク
+   */
+  const openEditor = useCallback((next: EditingTask) => {
+    sessionIdRef.current += 1;
+    const opened = { ...next, sessionId: sessionIdRef.current };
+    setEditor(({ current }) => {
+      if (!current) return { current: opened, pending: null };
+      // 開いているタスクをもう一度開いた場合は、入力中の画面をそのまま使う
+      const isSameTask =
+        !current.isNew && !opened.isNew && current.task.id === opened.task.id;
+      return { current, pending: isSameTask ? null : opened };
     });
   }, []);
+
+  const handleAddTask = useCallback(
+    (colId: number, rowId: number) => {
+      // サーバーへは保存時に初めて作成する。破棄しても空のタスクが残らない
+      openEditor({
+        task: {
+          id: 0,
+          column_id: colId,
+          content: DRAFT_TASK_CONTENT,
+          start_date: null,
+          due_date: null,
+          position: 0,
+          completed: false,
+          revision: 0,
+          subtasks: [],
+          checklists: [],
+          comments: [],
+        },
+        colId,
+        rowId,
+        isNew: true,
+      });
+    },
+    [openEditor],
+  );
 
   const handleCreateTask = useCallback(
     async (payload: TaskSnapshotPayload, memoIds: number[]): Promise<Task> => {
@@ -289,16 +316,16 @@ export function useKanbanBoardState(board: BoardApi) {
         try {
           const full = await fetchTask(task.id);
           updateTask(full);
-          setEditingTask({ task: full, colId, isNew: false });
+          openEditor({ task: full, colId, isNew: false });
           return;
         } catch (err) {
           reportError("タスク詳細の読み込みに失敗しました", err);
           return;
         }
       }
-      setEditingTask({ task, colId, isNew: false });
+      openEditor({ task, colId, isNew: false });
     },
-    [updateTask, reportError],
+    [updateTask, reportError, openEditor],
   );
 
   useEffect(() => {
@@ -316,13 +343,13 @@ export function useKanbanBoardState(board: BoardApi) {
       void (async () => {
         try {
           const full = await fetchTask(taskId);
-          setEditingTask({ task: full, colId: full.column_id, isNew: false });
+          openEditor({ task: full, colId: full.column_id, isNew: false });
         } catch (err) {
           reportError("タスク詳細の読み込みに失敗しました", err);
         }
       })();
     });
-  }, [registerOpenTaskHandler, handleEditTask, reportError]);
+  }, [registerOpenTaskHandler, handleEditTask, reportError, openEditor]);
 
   const boardStats = useMemo(() => {
     // 中身を未取得の行は、行の目次にある件数で数える
@@ -343,8 +370,27 @@ export function useKanbanBoardState(board: BoardApi) {
     };
   }, [rows, unloadedCounts]);
 
-  const handleCloseTaskModal = useCallback(() => {
-    setEditingTask(null);
+  /**
+   * 編集画面を閉じる。切り替え待ちのタスクがあれば続けて開く。
+   * @param sessionId - 閉じる画面の識別子。切り替え前の画面の保存が後から終わっても、
+   *   今の画面は閉じない
+   */
+  const handleCloseTaskModal = useCallback((sessionId: number) => {
+    setEditor((prev) =>
+      prev.current?.sessionId === sessionId
+        ? { current: prev.pending, pending: null }
+        : prev,
+    );
+  }, []);
+
+  const handleSwitchTask = useCallback(() => {
+    setEditor((prev) =>
+      prev.pending ? { current: prev.pending, pending: null } : prev,
+    );
+  }, []);
+
+  const handleCancelSwitchTask = useCallback(() => {
+    setEditor((prev) => ({ ...prev, pending: null }));
   }, []);
 
   const renderRowHeader = useCallback(
@@ -389,6 +435,9 @@ export function useKanbanBoardState(board: BoardApi) {
     dueSoonDays,
     setDueSoonDays,
     editingTask,
+    isSwitchingTask: editor.pending !== null,
+    handleSwitchTask,
+    handleCancelSwitchTask,
     isAddingRow,
     newRowTitle,
     setNewRowTitle,
