@@ -58,7 +58,8 @@ const MEMBERS_SQL: Record<ChangeTargetKind, string> = {
      JOIN tasks t ON t.id = l.task_id
      JOIN columns c ON c.id = t.column_id
      JOIN row_access ra ON ra.row_id = c.row_id
-     WHERE m.id = ANY($1::int[]) AND m.shared`,
+     WHERE m.id = ANY($1::int[]) AND m.shared
+       AND c.row_id IN (SELECT row_id FROM row_access WHERE user_id = m.user_id)`,
 };
 
 /**

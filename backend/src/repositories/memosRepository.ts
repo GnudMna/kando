@@ -17,7 +17,8 @@ const PERMISSION_SQL: Record<MemoPermission, string> = {
 
 /**
  * メモ `m` にユーザーが指定の権限でアクセスできる条件。所有者か、共有メモで紐付いたタスクの行の
- * メンバーで、メモの共有権限が足りれば真。
+ * メンバーで、メモの共有権限が足りれば真。紐付けを数えるのは所有者もアクセスできる行だけ
+ * (所有者が行から外れたら、その行のメンバーへの共有は止まる)。
  * @param userParam - ユーザー ID のプレースホルダー (`$1` など)
  * @param permission - 要求する権限
  * @returns SQL の条件式
@@ -32,6 +33,7 @@ export function memoAccessCondition(
     JOIN columns lc ON lc.id = lt.column_id
     WHERE al.memo_id = m.id
       AND lc.row_id IN (SELECT row_id FROM row_access WHERE user_id = ${userParam})
+      AND lc.row_id IN (SELECT row_id FROM row_access WHERE user_id = m.user_id)
   )))`;
 }
 
