@@ -9,7 +9,7 @@ import {
 } from "../../api/columns";
 import { queryKeys } from "../../api/queryKeys";
 import { POSITION_GAP } from "../../utils/constants";
-import { applyColumnPositions } from "./boardCache";
+import { applyColumnPositions, updateSearchRows } from "./boardCache";
 import { computeMoveColumnUpdate } from "./boardOptimisticUpdates";
 import type { BoardActionContext } from "./types";
 import { useBoardMutationContext } from "./useBoardMutationContext";
@@ -56,14 +56,15 @@ export function useColumnActions({
     mutationFn: ({ colId, title }: { colId: number; title: string }) =>
       updateColumn(colId, title),
     onSuccess: (updated) => {
-      setBoardRows((rows) =>
+      const rename = (rows: Row[]) =>
         rows.map((r) => ({
           ...r,
           columns: r.columns.map((c) =>
             c.id === updated.id ? { ...c, title: updated.title } : c,
           ),
-        })),
-      );
+        }));
+      setBoardRows(rename);
+      updateSearchRows(queryClient, rename);
     },
     onError: onMutationError("カラム名の変更に失敗しました"),
   });
@@ -71,12 +72,13 @@ export function useColumnActions({
   const removeColumnMutation = useMutation({
     mutationFn: (colId: number) => deleteColumn(colId),
     onSuccess: (_result, colId) => {
-      setBoardRows((rows) =>
+      const remove = (rows: Row[]) =>
         rows.map((r) => ({
           ...r,
           columns: r.columns.filter((c) => c.id !== colId),
-        })),
-      );
+        }));
+      setBoardRows(remove);
+      updateSearchRows(queryClient, remove);
       // カラム内のタスクも削除されるため、メモの「関連タスク」を再取得させる
       void queryClient.invalidateQueries({ queryKey: queryKeys.memos.all });
     },

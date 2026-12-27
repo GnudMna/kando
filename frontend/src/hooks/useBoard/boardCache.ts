@@ -62,7 +62,7 @@ export function addLocalBoardRow(queryClient: QueryClient, row: Row): void {
 }
 
 /**
- * 行をキャッシュから削除する。
+ * 行をボードと検索結果のキャッシュから削除する。
  * @param queryClient - React Query クライアント
  * @param rowId - 削除する行 ID
  */
@@ -75,6 +75,7 @@ export function removeBoardRow(queryClient: QueryClient, rowId: number): void {
       pending: withoutPending(old.pending, [rowId]),
     };
   });
+  updateSearchRows(queryClient, (rows) => rows.filter((r) => r.id !== rowId));
 }
 
 /**

@@ -7,11 +7,13 @@ import {
   updateRow,
 } from "../../api/rows";
 import { queryKeys } from "../../api/queryKeys";
+import type { Row } from "../../types";
 import { POSITION_GAP } from "../../utils/constants";
 import {
   addLocalBoardRow,
   applyRowPositions,
   removeBoardRow,
+  updateSearchRows,
 } from "./boardCache";
 import {
   computeMoveRow,
@@ -46,11 +48,12 @@ export function useRowActions({ rowsRef }: BoardActionContext) {
     mutationFn: ({ rowId, title }: { rowId: number; title: string }) =>
       updateRow(rowId, title),
     onSuccess: (updated) => {
-      setBoardRows((rows) =>
+      const rename = (rows: Row[]) =>
         rows.map((r) =>
           r.id === updated.id ? { ...r, title: updated.title } : r,
-        ),
-      );
+        );
+      setBoardRows(rename);
+      updateSearchRows(queryClient, rename);
     },
     onError: onMutationError("行名の変更に失敗しました"),
   });
