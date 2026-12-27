@@ -37,7 +37,7 @@ docker compose up --build -d
 | ヘルスチェック                | http://localhost:8080/api/health |
 | API ドキュメント (Swagger UI) | http://localhost:8080/api/docs   |
 
-backend の API は Docker ネットワーク内だけで待ち受け、ブラウザからは frontend (Nginx) の `/api` 経由で届きます。Swagger UI は unpkg から読み込むため、閲覧にはインターネット接続が必要です。
+backend の API は Docker ネットワーク内だけで待ち受け、ブラウザからは frontend (Nginx) の `/api` 経由で届きます。Swagger UI も backend が配信するため、閲覧にインターネット接続は不要です。
 
 ## 初回セットアップ
 

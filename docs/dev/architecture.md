@@ -23,7 +23,7 @@
 | 配信元         | 内容                                                                                                                                                                                         |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Nginx（SPA）   | `Content-Security-Policy`（スクリプトは `'self'` のみ。外部許可は Google Fonts の CSS / フォントだけ）、`X-Frame-Options`、`X-Content-Type-Options`、`Referrer-Policy`、`Permissions-Policy` |
-| Express（API） | `helmet` の既定ヘッダー。Swagger UI が使う unpkg とインラインスクリプトの許可は `/api/docs` だけに、nonce 付き CSP で限定                                                                    |
+| Express（API） | `helmet` の既定ヘッダー。Swagger UI が使うインラインスクリプトの許可は `/api/docs` だけに、nonce 付き CSP で限定                                                                             |
 
 フロントエンドで外部のスクリプト・スタイル・フォントを追加する場合は、`frontend/nginx.conf` の CSP も更新してください。
 

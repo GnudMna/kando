@@ -14,7 +14,7 @@ Zod バリデーションスキーマ（`@kando/types/validation`）からビル
 - 仕様のソース: [`packages/types/src/openapi/`](../../packages/types/src/openapi/)（生成手順は [packages/types/README.md](../../packages/types/README.md) 参照）
 - リクエストボディ・クエリパラメータは Zod スキーマと同期（単一の真実の源）
 - 認証方式: HttpOnly Cookie（`token`）を優先、`Authorization: Bearer <JWT>` にフォールバック
-- `GET /api/docs` の Swagger UI は unpkg から配信されるため、閲覧にはインターネット接続が必要。このページだけ、unpkg とインラインスクリプトを許可する nonce 付き CSP を返す。それ以外の API は `helmet` の既定 CSP のまま
+- `GET /api/docs` の Swagger UI は、backend の依存パッケージ `swagger-ui-dist` のファイルを `/api/docs/` 配下から配信する (外部 CDN は使わない)。このページだけ、インラインスクリプトを許可する nonce 付き CSP を返す。それ以外の API は `helmet` の既定 CSP のまま
 
 Docker Compose 起動時:
 
