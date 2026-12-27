@@ -2,7 +2,7 @@ import { useState, useRef, useEffect, useMemo } from "react";
 import type { Task, LocalTask, TempId } from "../types";
 import * as api from "../api";
 import { fetchTask } from "../api/tasks";
-import { ApiError } from "../api/client";
+import { ApiError, UserChangedError } from "../api/client";
 import { isStartAfterDue, normalizeDueDateValue } from "../utils/dueDate";
 import { POSITION_GAP } from "../utils/constants";
 import { isTemp } from "../utils/localId";
@@ -270,6 +270,8 @@ export function useTaskEditForm({
         setSaveError(
           "コメントやサブタスクの量が多すぎて保存できません。不要なコメントやサブタスクを削除してから保存してください。",
         );
+      } else if (err instanceof UserChangedError) {
+        setSaveError(err.message);
       } else {
         setSaveError("保存中にエラーが発生しました。再試行してください。");
       }

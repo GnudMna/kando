@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { fetchRowSummaries } from "../api/board";
-import { apiClient } from "../api/client";
+import { apiClient, UserChangedError } from "../api/client";
 import { CLIENT_ID } from "../api/clientId";
 import { createQueryClient } from "../api/queryClient";
 import { queryKeys } from "../api/queryKeys";
@@ -80,6 +80,7 @@ describe("useRealtimeSync", () => {
   });
 
   afterEach(() => {
+    apiClient.setUserChanged(false);
     vi.useRealTimers();
     vi.unstubAllGlobals();
     vi.restoreAllMocks();
@@ -341,6 +342,37 @@ describe("useRealtimeSync", () => {
     expect(reload).toHaveBeenCalledTimes(reloads);
     // 別の利用者のデータは反映しない
     expect(mockedFetchRowSummaries).toHaveBeenCalledTimes(1 - reloads);
+  });
+
+  it("読み込み直しを取り消した画面からは、同じ利用者に戻るまで更新を送らない", async () => {
+    vi.stubGlobal("location", { reload: vi.fn() });
+    const fetchSpy = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    const me = { id: 1, username: "alice", is_admin: false };
+    mockedFetchMe.mockResolvedValue({ ...me, id: 2 });
+    const { queryClient, source } = setup();
+    queryClient.setQueryData(queryKeys.me, me);
+    act(() => source.emit("open"));
+    const reopen = async () => {
+      setVisibility("hidden");
+      setVisibility("visible");
+      act(() =>
+        FakeEventSource.instances[FakeEventSource.instances.length - 1].emit(
+          "open",
+        ),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(REFRESH_MIN_INTERVAL_MS));
+    };
+    const save = () => apiClient.request("/api/tasks/1", { method: "PUT" });
+
+    await reopen();
+    await expect(save()).rejects.toThrow(UserChangedError);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    mockedFetchMe.mockResolvedValue(me);
+    await reopen();
+    await expect(save()).resolves.toBeUndefined();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   it("アンマウントで接続を閉じる", () => {

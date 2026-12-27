@@ -44,7 +44,8 @@ interface Props {
 /**
  * タスク詳細を編集するモーダルコンポーネント。
  * チェックリスト・サブタスク・コメント・メモ連携を含む編集内容を保存時に API へ一括反映する。
- * Esc キーまたは×ボタンで閉じられる。未保存の編集がある場合は破棄の確認を挟む。
+ * Esc キーまたは×ボタンで閉じられる。未保存の編集がある場合は破棄の確認を挟み、
+ * タブを閉じる・再読み込みする操作にはブラウザの離脱確認を出す。
  * @param task - 編集対象タスク
  * @param onClose - モーダル終了コールバック(保存または破棄の理由を渡す)
  * @param onTaskUpdated - 保存後のタスク更新コールバック
@@ -88,6 +89,22 @@ export function TaskEditModal({
   useEffect(() => {
     if (canSwitch && !isDirty) onSwitch?.();
   }, [canSwitch, isDirty, onSwitch]);
+
+  // タブを閉じるときや再読み込みではフォーカスが外れず、サブタスク名の編集は確定されないため別に数える
+  const isRenamingSubtask = form.localTask.subtasks.some(
+    (s) =>
+      s.id === form.editingSubtaskId &&
+      form.editingSubtaskContent.trim() !== "" &&
+      s.content !== form.editingSubtaskContent,
+  );
+  const warnBeforeLeave = isDirty || isRenamingSubtask;
+
+  useEffect(() => {
+    if (!warnBeforeLeave) return;
+    const onBeforeUnload = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", onBeforeUnload);
+    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+  }, [warnBeforeLeave]);
 
   /**
    * コメントだけを投稿して、表示中のタスクとボードへ反映する (`comment` 権限)。

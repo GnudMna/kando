@@ -55,7 +55,8 @@ function parseChangeEvent(
  * - 非表示のタブは切断し、表示されたら接続し直す。HTTP/1.1 ではブラウザが 1 ホストあたり 6 接続までのため、
  *   タブごとに接続を持ち続けると、ほかのタブの API まで応答しなくなる
  * - 接続し直したときは、切断中の変更を取りこぼしていないよう全体を取り直す。切断中に別のタブで利用者が
- *   切り替わっていた場合は、前の利用者の画面に別の利用者のデータを混ぜないよう、ページを読み込み直す
+ *   切り替わっていた場合は、前の利用者の画面に別の利用者のデータを混ぜないよう、ページを読み込み直す。
+ *   離脱確認で読み込み直しが取り消されても、前の利用者の画面からの更新は送らない
  */
 export function useRealtimeSync(): void {
   const queryClient = useQueryClient();
@@ -108,7 +109,9 @@ export function useRealtimeSync(): void {
         if (needsUserCheck && shownUser) {
           const currentUser = await fetchMe();
           if (disposed) return;
-          if (currentUser.id !== shownUser.id) {
+          const userChanged = currentUser.id !== shownUser.id;
+          apiClient.setUserChanged(userChanged);
+          if (userChanged) {
             // 開いている編集画面などの状態も前の利用者のものなので、キャッシュの破棄では足りない
             window.location.reload();
             return;

@@ -34,7 +34,8 @@ export const login = (username: string, password: string): Promise<void> =>
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
     })
-    .then(() => undefined);
+    // ログインし直した画面は、ログイン中の利用者のものになる
+    .then(() => apiClient.setUserChanged(false));
 
 /**
  * 新規ユーザーを登録する。
@@ -48,7 +49,7 @@ export const register = (username: string, password: string): Promise<void> =>
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ username, password }),
     })
-    .then(() => undefined);
+    .then(() => apiClient.setUserChanged(false));
 
 /**
  * ログアウトする。サーバーが Cookie をクリアできなかった場合は reject する。

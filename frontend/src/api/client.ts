@@ -19,6 +19,16 @@ export class ApiError extends Error {
   }
 }
 
+/** 画面の利用者とログイン中の利用者が違うため、更新を送らなかったときに投げるエラー。 */
+export class UserChangedError extends Error {
+  constructor() {
+    super(
+      "別のタブでログインユーザーが切り替わったため、保存できません。入力内容を控えてから、ページを再読み込みしてください。",
+    );
+    this.name = "UserChangedError";
+  }
+}
+
 /**
  * バックエンド API クライアント。
  * - 認証は HttpOnly Cookie で行う(トークンを JS で保持しない)
@@ -26,6 +36,14 @@ export class ApiError extends Error {
  */
 class ApiClient {
   private onUnauthorized: (() => void) | null = null;
+  private userChanged = false;
+
+  /** 画面の利用者とログイン中の利用者が違うかを設定する。違う間は更新系のリクエストを送らない。
+   * @param changed - 利用者が違うなら `true`
+   */
+  setUserChanged(changed: boolean): void {
+    this.userChanged = changed;
+  }
 
   /** 401 受信時に呼び出すコールバックを登録する。
    * @param callback - 401 受信時に実行するコールバック
@@ -54,6 +72,8 @@ class ApiClient {
   ): Promise<{ data: T; headers: Headers }> {
     const method = (options?.method ?? "GET").toUpperCase();
     const isWrite = method !== "GET" && method !== "HEAD";
+    // Cookie は切り替わった後の利用者のものなので、送るとその利用者の操作になる
+    if (isWrite && this.userChanged) throw new UserChangedError();
     // 更新の進行中は、ほかのブラウザの変更による取り直しを待たせる (localWrites.ts)
     const endWrite = isWrite ? beginLocalWrite() : undefined;
     try {

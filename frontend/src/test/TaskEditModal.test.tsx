@@ -168,6 +168,63 @@ describe("TaskEditModal", () => {
     },
   );
 
+  /** beforeunload を発火し、ブラウザの離脱確認が出るかを返す。 */
+  const warnsBeforeLeave = () =>
+    !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+
+  it("未編集ならタブを閉じるときに警告しないこと", async () => {
+    await renderModal();
+    expect(warnsBeforeLeave()).toBe(false);
+  });
+
+  it("未保存の編集がある間だけ、タブを閉じるときに警告すること", async () => {
+    const user = userEvent.setup();
+    await renderModal();
+    const input = screen.getByLabelText("タスク内容");
+    await user.type(input, "追記");
+    expect(warnsBeforeLeave()).toBe(true);
+
+    await user.clear(input);
+    await user.type(input, baseTask.content);
+    expect(warnsBeforeLeave()).toBe(false);
+  });
+
+  it("確定していない入力があれば、タブを閉じるときに警告すること", async () => {
+    const user = userEvent.setup();
+    await renderModal();
+    await user.click(screen.getByText("コメントを追加"));
+    await user.type(
+      screen.getByPlaceholderText("コメントを入力..."),
+      "入力途中",
+    );
+    expect(warnsBeforeLeave()).toBe(true);
+  });
+
+  it("サブタスク名の編集中は、タブを閉じるときに警告すること", async () => {
+    const user = userEvent.setup();
+    await renderModal(taskWithSubtasks);
+    await user.click(screen.getByText(taskWithSubtasks.subtasks[0].content));
+    expect(warnsBeforeLeave()).toBe(false);
+
+    await user.keyboard("追記");
+    expect(warnsBeforeLeave()).toBe(true);
+  });
+
+  it("モーダルが閉じたあとは警告しないこと", async () => {
+    const user = userEvent.setup();
+    const { unmount } = render(
+      <TaskEditModal
+        task={baseTask}
+        onClose={onClose}
+        onTaskUpdated={onTaskUpdated}
+      />,
+      { wrapper: createQueryWrapper() },
+    );
+    await user.type(screen.getByLabelText("タスク内容"), "追記");
+    unmount();
+    expect(warnsBeforeLeave()).toBe(false);
+  });
+
   it("入力欄を開いただけなら確認なしで閉じること", async () => {
     const user = userEvent.setup();
     await renderModal();
