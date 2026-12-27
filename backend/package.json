@@ -1,6 +1,6 @@
 {
   "name": "kando-backend",
-  "version": "3.0.0",
+  "version": "3.0.1",
   "description": "Kando API",
   "license": "MIT",
   "main": "dist/server.js",
