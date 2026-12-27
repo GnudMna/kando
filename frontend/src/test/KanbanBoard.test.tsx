@@ -1,11 +1,19 @@
 // KanbanBoard コンポーネントのユニットテスト
 import { describe, it, expect, vi, beforeEach } from "vitest";
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import {
+  render,
+  screen,
+  fireEvent,
+  waitFor,
+  act,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { KanbanBoard } from "../components/kanban/KanbanBoard";
 import { useBoard } from "../hooks/useBoard";
 import { fetchBoard, fetchBoardSearch } from "../api/board";
 import { useAppNavigation } from "../context/useAppNavigation";
+import { createQueryClient } from "../api/queryClient";
+import { queryKeys } from "../api/queryKeys";
 import {
   createMockUseBoardReturn,
   createQueryWrapper,
@@ -164,6 +172,75 @@ describe("KanbanBoard", () => {
     });
     expect(screen.getByLabelText("ボード統計")).toHaveTextContent("件ヒット");
     expect(screen.queryByText(/一部のみ表示/)).not.toBeInTheDocument();
+  });
+
+  it("検索に失敗した場合は該当なしではなく再試行ボタンを表示すること", async () => {
+    vi.mocked(fetchBoardSearch).mockRejectedValueOnce(new Error("失敗"));
+    const user = userEvent.setup();
+    render(<KanbanBoard />, { wrapper: createQueryWrapper() });
+
+    await user.type(
+      screen.getByPlaceholderText("タスク名・サブタスク・コメントで検索"),
+      "テ",
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "検索に失敗しました",
+    );
+    expect(
+      screen.queryByText("該当するタスクがありません"),
+    ).not.toBeInTheDocument();
+    expect(screen.getByLabelText("ボード統計")).not.toHaveTextContent(
+      "件ヒット",
+    );
+
+    await user.click(screen.getByRole("button", { name: "再試行" }));
+
+    expect(await screen.findByTestId("list-view")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("再取得に失敗しても前回の検索結果を表示し続けること", async () => {
+    const queryClient = createQueryClient();
+    const user = userEvent.setup();
+    render(<KanbanBoard />, { wrapper: createQueryWrapper(queryClient) });
+    await user.type(
+      screen.getByPlaceholderText("タスク名・サブタスク・コメントで検索"),
+      "テ",
+    );
+    await waitFor(() => {
+      expect(screen.getByLabelText("ボード統計")).toHaveTextContent("件ヒット");
+    });
+
+    vi.mocked(fetchBoardSearch).mockRejectedValue(new Error("失敗"));
+    await act(() =>
+      queryClient.invalidateQueries({ queryKey: queryKeys.board.searchAll() }),
+    );
+
+    await waitFor(() => {
+      expect(
+        queryClient.getQueryState(queryKeys.board.search("テ"))?.status,
+      ).toBe("error");
+    });
+    expect(screen.getByTestId("list-view")).toBeInTheDocument();
+    expect(screen.getByLabelText("ボード統計")).toHaveTextContent("件ヒット");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("検索の失敗表示で検索をクリアすると通常の表示に戻ること", async () => {
+    vi.mocked(fetchBoardSearch).mockRejectedValue(new Error("失敗"));
+    const user = userEvent.setup();
+    render(<KanbanBoard />, { wrapper: createQueryWrapper() });
+    const search =
+      screen.getByPlaceholderText("タスク名・サブタスク・コメントで検索");
+    await user.type(search, "テ");
+    await screen.findByRole("alert");
+
+    await user.click(screen.getByRole("button", { name: "検索をクリア" }));
+
+    expect(search).toHaveValue("");
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(screen.getByText("テストタスク")).toBeInTheDocument();
   });
 
   it("検索結果が件数上限で打ち切られたときは、その旨を表示すること", async () => {

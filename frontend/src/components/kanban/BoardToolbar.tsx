@@ -25,7 +25,8 @@ interface BoardToolbarProps {
   dueSoonDays: number;
   onDueSoonDaysChange: (value: number) => void;
   boardStats: { rows: number; columns: number; tasks: number };
-  matchedTaskCount: number;
+  /** 検索に失敗して件数が分からないときは `null` */
+  matchedTaskCount: number | null;
   /** 一致が多く、サーバーが件数上限で打ち切ったとき `true` */
   isSearchTruncated: boolean;
   isDeferredSearchActive: boolean;
@@ -180,7 +181,7 @@ export function BoardToolbar({
           <span className="stat-item">
             <strong>{boardStats.tasks}</strong> タスク
           </span>
-          {isDeferredSearchActive && (
+          {isDeferredSearchActive && matchedTaskCount !== null && (
             <span className="stat-item stat-item-accent">
               <strong>{matchedTaskCount}</strong> 件ヒット
             </span>

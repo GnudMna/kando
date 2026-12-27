@@ -5,6 +5,7 @@ import { useKanbanBoardState } from "../../hooks/useKanbanBoardState";
 import { BoardToolbar } from "./BoardToolbar";
 import { BoardEmptyState } from "./BoardEmptyState";
 import { BoardLoadError } from "./BoardLoadError";
+import { BoardSearchError } from "./BoardSearchError";
 import { KanbanRowsView } from "./KanbanRowsView";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { useCurrentUser } from "../../context/useCurrentUser";
@@ -57,6 +58,8 @@ export function KanbanBoard() {
     isDeferredSearchActive,
     isSearchLoading,
     isSearchTruncated,
+    isSearchError,
+    retrySearch,
     activeViewMode,
     setViewMode,
     activeRows,
@@ -128,6 +131,10 @@ export function KanbanBoard() {
       )
     : undefined;
 
+  // 失敗して表示できる結果が無い状態。「該当なし」とは区別する
+  const searchFailed =
+    isDeferredSearchActive && isSearchError && activeRows.length === 0;
+
   return (
     <div className="kanban-wrapper" ref={boardWrapperRef}>
       {!loadFailed && (
@@ -145,7 +152,7 @@ export function KanbanBoard() {
           dueSoonDays={dueSoonDays}
           onDueSoonDaysChange={setDueSoonDays}
           boardStats={boardStats}
-          matchedTaskCount={matchedTaskCount}
+          matchedTaskCount={searchFailed ? null : matchedTaskCount}
           isSearchTruncated={isSearchTruncated}
           isDeferredSearchActive={isDeferredSearchActive}
           activeViewMode={activeViewMode}
@@ -170,6 +177,11 @@ export function KanbanBoard() {
           />
         ) : activeRows.length === 0 && isSearchLoading ? (
           <div className="kanban-wrapper kanban-loading">検索中…</div>
+        ) : searchFailed ? (
+          <BoardSearchError
+            onRetry={retrySearch}
+            onClearSearch={() => setSearchQuery("")}
+          />
         ) : activeRows.length === 0 ? (
           <BoardEmptyState
             variant="no-search-results"

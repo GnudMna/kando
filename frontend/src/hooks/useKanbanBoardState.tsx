@@ -108,8 +108,13 @@ export function useKanbanBoardState(board: BoardApi) {
 
   const isSearchActive = searchQuery.trim().length > 0;
   const isDeferredSearchActive = deferredSearchQuery.trim().length > 0;
-  const { searchRows, isSearchTruncated, isSearchLoading } =
-    useBoardSearch(deferredSearchQuery);
+  const {
+    searchRows,
+    isSearchTruncated,
+    isSearchLoading,
+    isSearchError,
+    retrySearch,
+  } = useBoardSearch(deferredSearchQuery);
   const highlightSourceRows = isDeferredSearchActive ? searchRows : rows;
 
   const taskDueHighlights = useMemo(() => {
@@ -449,6 +454,8 @@ export function useKanbanBoardState(board: BoardApi) {
     isDeferredSearchActive,
     isSearchLoading,
     isSearchTruncated,
+    isSearchError,
+    retrySearch,
     activeRows,
     activeViewMode,
     matchedTaskCount,
