@@ -9,10 +9,40 @@ import {
 } from "../../api/columns";
 import { queryKeys } from "../../api/queryKeys";
 import { POSITION_GAP } from "../../utils/constants";
-import { applyColumnPositions, updateSearchRows } from "./boardCache";
-import { computeMoveColumnUpdate } from "./boardOptimisticUpdates";
+import {
+  applyColumnPositions,
+  markBoardRowStale,
+  updateSearchRows,
+} from "./boardCache";
+import {
+  computeMoveColumnUpdate,
+  revertColumnMove,
+  type ColumnOrigin,
+} from "./boardOptimisticUpdates";
 import type { BoardActionContext } from "./types";
 import { useBoardMutationContext } from "./useBoardMutationContext";
+
+/**
+ * カラムの現在の position・直前のカラム ID を返す。
+ * @param rows - 行配列
+ * @param colId - 対象カラム ID
+ * @returns 見つからない場合は `undefined`
+ */
+function findColumnOrigin(
+  rows: Row[],
+  colId: number,
+): ColumnOrigin | undefined {
+  for (const row of rows) {
+    const index = row.columns.findIndex((c) => c.id === colId);
+    if (index >= 0) {
+      return {
+        position: row.columns[index].position,
+        prevColumnId: index > 0 ? row.columns[index - 1].id : null,
+      };
+    }
+  }
+  return undefined;
+}
 
 /**
  * カラムの CRUD と並び替え操作を提供する。
@@ -91,13 +121,15 @@ export function useColumnActions({
       newPosition,
     }: {
       colId: number;
+      rowId: number;
       newPosition: number;
       optimisticRows: Row[];
     }) => moveColumnApi(colId, newPosition),
-    onMutate: ({ optimisticRows }) => {
-      const prevRows = getBoardRows();
+    onMutate: ({ colId, optimisticRows }) => {
+      // 失敗時はボード全体ではなく、移動したカラムだけを戻すため移動前の位置を控える
+      const origin = findColumnOrigin(getBoardRows(), colId);
       setRows(optimisticRows);
-      return { prevRows };
+      return { origin };
     },
     onSuccess: ({ id, position, rebalanced = [] }) => {
       // サーバーは衝突時に並び全体を振り直すため、確定した position を反映する
@@ -105,10 +137,13 @@ export function useColumnActions({
         applyColumnPositions(rows, [{ id, position }, ...rebalanced]),
       );
     },
-    onError: (err, _variables, context) => {
-      if (context?.prevRows) {
-        setRows(context.prevRows);
+    onError: (err, { colId, rowId }, context) => {
+      const origin = context?.origin;
+      if (origin) {
+        setRows((rows) => revertColumnMove(rows, colId, origin));
       }
+      // 通信中にほかのカラムも動かすと手元の情報では順序を決められないため、サーバーから取り直す
+      markBoardRowStale(queryClient, rowId);
       onMutationError("カラムの移動に失敗しました")(err);
     },
   });
@@ -175,6 +210,7 @@ export function useColumnActions({
       try {
         await moveColumnMutation.mutateAsync({
           colId,
+          rowId,
           newPosition: result.newPosition,
           optimisticRows: result.newRows,
         });

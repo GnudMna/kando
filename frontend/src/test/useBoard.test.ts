@@ -892,6 +892,64 @@ describe("useBoard", () => {
     expect(result.current.operationError).toBe("カラムの移動に失敗しました");
   });
 
+  it("moveColumn の失敗時に、通信中に追加したカラムを残すこと", async () => {
+    let failMove!: (err: Error) => void;
+    vi.mocked(moveColumn).mockReturnValue(
+      new Promise((_resolve, reject) => {
+        failMove = reject;
+      }),
+    );
+    vi.mocked(createColumn).mockResolvedValue({
+      id: 99,
+      row_id: 1,
+      title: "追加",
+      position: 3000,
+      tasks: [],
+    });
+    const { result } = await renderBoardHook();
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+
+    let moving!: Promise<void>;
+    act(() => {
+      moving = result.current.moveColumn(1, 1, 0, 11);
+    });
+    await act(async () => {
+      await result.current.addColumn(1, "追加");
+    });
+    await act(async () => {
+      failMove(new Error("fail"));
+      await moving;
+    });
+
+    await waitForBoard(result, () => {
+      expect(result.current.rows[0].columns.map((c) => c.id)).toEqual([
+        10, 11, 99,
+      ]);
+    });
+  });
+
+  it("moveColumn の失敗後に、行をサーバーの順序へ取り直すこと", async () => {
+    vi.mocked(moveColumn).mockRejectedValue(new Error("fail"));
+    const { result } = await renderBoardHook();
+    await waitFor(() => expect(result.current.isLoading).toBe(false));
+    act(() => result.current.loadVisibleRows([1]));
+    const server = structuredClone(sampleBoardRows[0]);
+    server.columns.reverse();
+    vi.mocked(fetchBoard).mockResolvedValue([server]);
+
+    await act(async () => {
+      await result.current.moveColumn(1, 1, 0, 11);
+    });
+
+    await waitForBoard(result, () => {
+      expect(result.current.rows[0].columns.map((c) => c.id)).toEqual([11, 10]);
+    });
+    expect(fetchBoard).toHaveBeenLastCalledWith({
+      row_ids: [1],
+      detail: "summary",
+    });
+  });
+
   it("moveTask が API 失敗時に状態をロールバックすること", async () => {
     vi.mocked(moveTask).mockRejectedValue(new Error("fail"));
     const { result } = await renderBoardHook();

@@ -140,6 +140,46 @@ export function computeMoveTaskUpdate({
   };
 }
 
+/**
+ * 移動に失敗した要素を、移動前の位置へ差し込む。`items` は直接書き換える。
+ * 並び替えで他の要素の position が振り直されている場合があるため、
+ * 挿入位置は移動前に直前だった要素を基準にし、position は前後と矛盾しない値にする。
+ * @param items - 戻す要素を除いた表示順の配列
+ * @param item - 戻す要素
+ * @param originPosition - 移動前の position
+ * @param prevId - 移動前に直前だった要素の ID(先頭なら `null`)
+ */
+function insertAtOrigin<T extends { id: number; position: number }>(
+  items: T[],
+  item: T,
+  originPosition: number,
+  prevId: number | null,
+): void {
+  const anchorIndex =
+    prevId === null ? -1 : items.findIndex((i) => i.id === prevId);
+  let index: number;
+  if (prevId === null) {
+    index = 0;
+  } else if (anchorIndex >= 0) {
+    index = anchorIndex + 1;
+  } else {
+    const byPosition = items.findIndex((i) => i.position > originPosition);
+    index = byPosition === -1 ? items.length : byPosition;
+  }
+  const before = items[index - 1];
+  const after = items[index];
+  const consistent =
+    (!before || before.position < originPosition) &&
+    (!after || originPosition < after.position);
+  let position = originPosition;
+  if (!consistent) {
+    if (before && after) position = (before.position + after.position) / 2;
+    else if (before) position = before.position + POSITION_GAP;
+    else if (after) position = after.position / 2;
+  }
+  items.splice(index, 0, { ...item, position });
+}
+
 /** タスク移動前の位置。`prevTaskId` は同じカラムで直前にあったタスクの ID(先頭なら `null`)。 */
 export type TaskOrigin = {
   columnId: number;
@@ -150,8 +190,6 @@ export type TaskOrigin = {
 /**
  * タスク移動の失敗時に、移動したタスクだけを移動前のカラムへ戻す。
  * 移動の通信中に成功した別の操作の結果は保持する。
- * 並び替えで他タスクの position が振り直されている場合があるため、
- * 挿入位置は移動前に直前だったタスクを基準にし、position は前後と矛盾しない値にする。
  * @param rows - 現在の行配列
  * @param taskId - 移動したタスク ID
  * @param origin - 移動前のカラム ID・position・直前のタスク ID
@@ -181,35 +219,12 @@ export function revertTaskMove(
       if (col.id !== origin.columnId) {
         return tasks.length === col.tasks.length ? col : { ...col, tasks };
       }
-      const anchorIndex =
-        origin.prevTaskId === null
-          ? -1
-          : tasks.findIndex((t) => t.id === origin.prevTaskId);
-      let index: number;
-      if (origin.prevTaskId === null) {
-        index = 0;
-      } else if (anchorIndex >= 0) {
-        index = anchorIndex + 1;
-      } else {
-        const byPosition = tasks.findIndex((t) => t.position > origin.position);
-        index = byPosition === -1 ? tasks.length : byPosition;
-      }
-      const before = tasks[index - 1];
-      const after = tasks[index];
-      const consistent =
-        (!before || before.position < origin.position) &&
-        (!after || origin.position < after.position);
-      let position = origin.position;
-      if (!consistent) {
-        if (before && after) position = (before.position + after.position) / 2;
-        else if (before) position = before.position + POSITION_GAP;
-        else if (after) position = after.position / 2;
-      }
-      tasks.splice(index, 0, {
-        ...moved,
-        column_id: origin.columnId,
-        position,
-      });
+      insertAtOrigin(
+        tasks,
+        { ...moved, column_id: origin.columnId },
+        origin.position,
+        origin.prevTaskId,
+      );
       return { ...col, tasks };
     }),
   }));
@@ -282,6 +297,40 @@ export function computeMoveColumnUpdate({
   newRows[rowIdx] = { ...row, columns: cols };
 
   return { newRows, newPosition };
+}
+
+/** カラム移動前の位置。`prevColumnId` は同じ行で直前にあったカラムの ID(先頭なら `null`)。 */
+export type ColumnOrigin = {
+  position: number;
+  prevColumnId: number | null;
+};
+
+/**
+ * カラム移動の失敗時に、移動したカラムだけを移動前の位置へ戻す。
+ * 移動の通信中に成功した別の操作の結果は保持する。
+ * @param rows - 現在の行配列
+ * @param colId - 移動したカラム ID
+ * @param origin - 移動前の position・直前のカラム ID
+ * @returns 戻した行配列。カラムが見つからない場合は `rows` をそのまま返す
+ */
+export function revertColumnMove(
+  rows: Row[],
+  colId: number,
+  origin: ColumnOrigin,
+): Row[] {
+  const rowIndex = rows.findIndex((r) => r.columns.some((c) => c.id === colId));
+  if (rowIndex < 0) return rows;
+  const row = rows[rowIndex]!;
+  const columns = row.columns.filter((c) => c.id !== colId);
+  insertAtOrigin(
+    columns,
+    row.columns.find((c) => c.id === colId)!,
+    origin.position,
+    origin.prevColumnId,
+  );
+  const newRows = [...rows];
+  newRows[rowIndex] = { ...row, columns };
+  return newRows;
 }
 
 /** 行を 1 つ動かす向き。 */
