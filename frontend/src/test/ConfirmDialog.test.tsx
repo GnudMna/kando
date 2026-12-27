@@ -56,4 +56,21 @@ describe("ConfirmDialog", () => {
     fireEvent.click(screen.getByTestId("confirm-dialog-overlay"));
     expect(onCancel).toHaveBeenCalledTimes(1);
   });
+
+  it("ダイアログ内で押して枠外で離しても onCancel が呼ばれないこと", () => {
+    const onCancel = vi.fn();
+    render(
+      <ConfirmDialog
+        message="削除しますか？"
+        onConfirm={() => {}}
+        onCancel={onCancel}
+      />,
+    );
+    const overlay = screen.getByTestId("confirm-dialog-overlay");
+    fireEvent.mouseDown(screen.getByText("削除しますか？"));
+    fireEvent.mouseUp(overlay);
+    // ブラウザは押下と解放の要素が違うと、共通の親であるオーバーレイで click を発火する
+    fireEvent.click(overlay);
+    expect(onCancel).not.toHaveBeenCalled();
+  });
 });

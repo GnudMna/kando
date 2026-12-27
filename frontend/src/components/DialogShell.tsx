@@ -1,6 +1,7 @@
 import { useEffect, useId, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { useOverlayDismiss } from "../hooks/useOverlayDismiss";
 import { isImeComposing } from "../utils/keyboard";
 
 /** `DialogShell` コンポーネントの props。 */
@@ -31,6 +32,7 @@ export function DialogShell({
   className,
 }: DialogShellProps) {
   const titleId = useId();
+  const overlayHandlers = useOverlayDismiss(onClose);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -45,7 +47,7 @@ export function DialogShell({
   }, [onClose]);
 
   return createPortal(
-    <div className="modal-overlay settings-dialog-overlay" onClick={onClose}>
+    <div className="modal-overlay settings-dialog-overlay" {...overlayHandlers}>
       <div
         className={`modal-content settings-dialog${className ? ` ${className}` : ""}`}
         onClick={(e) => e.stopPropagation()}
