@@ -40,7 +40,7 @@ Docker Compose との違い: frontend / backend / db の 3 サービス構成で
 ## 前提
 
 - Node.js 26+（`package.json` の `engines.node` と `.node-version` で固定。満たさない場合は pnpm が `engineStrict` でエラーにする）
-- pnpm 11+（`packageManager`: pnpm@11.13.1。Node.js 26 は Corepack を同梱しないため `npm install -g pnpm@11.13.1` などで導入）
+- pnpm 12+（`packageManager`: pnpm@12.31.0。Node.js 26 は Corepack を同梱しないため `npm install -g pnpm@12.31.0` などで導入）
 - PostgreSQL（Dev Container / Compose 利用時はホストへのインストール不要）
 
 ## 環境変数

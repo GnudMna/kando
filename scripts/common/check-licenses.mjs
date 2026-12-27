@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * 本番依存のライセンスが Blue Oak Council の bronze 以上かを検証する。
- * `pnpm licenses list --prod` の結果を使い、SPDX 式 (OR / AND) も評価する。
+ * `pnpm -r licenses list --prod` の結果を使い、SPDX 式 (OR / AND) も評価する。
  * 基準を満たさない依存があれば一覧を出して終了コード 1 で終わる。
  */
 import { execSync } from "node:child_process";
@@ -36,7 +36,7 @@ function check(license) {
   }
 }
 
-const output = execSync("pnpm licenses list --prod --json", {
+const output = execSync("pnpm -r licenses list --prod --json", {
   encoding: "utf8",
   maxBuffer: 64 * 1024 * 1024,
 });

@@ -5,7 +5,7 @@
 
 # ---- ビルドステージ ----
 FROM node:26-alpine AS backend-build
-RUN npm install -g pnpm@11.13.1
+RUN npm install -g pnpm@12.31.0
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY backend/package.json ./backend/
@@ -17,7 +17,7 @@ RUN pnpm --filter @kando/types run build && pnpm --filter ./backend run build
 # ---- 本番依存ステージ ----
 # pnpm とそのキャッシュ・ストアをランタイムに持ち込まないため、本番依存のインストールはここで済ませる
 FROM node:26-alpine AS backend-deps
-RUN npm install -g pnpm@11.13.1
+RUN npm install -g pnpm@12.31.0
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY backend/package.json ./backend/
