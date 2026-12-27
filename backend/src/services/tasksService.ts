@@ -539,6 +539,7 @@ function buildCopyContent(content: string): string {
 
 /**
  * タスクを同一カラムの末尾にコピーする(サブタスク・チェックリスト・コメントも複製)。
+ * コメントは投稿者と投稿日時をコピー元から引き継ぐ。
  * @param id - コピー元タスク ID
  * @param userId - 操作ユーザーの ID
  * @returns 複製したタスク(全子要素を含む)
@@ -604,14 +605,16 @@ export async function copyTask(id: number, userId: number): Promise<Task> {
 
     if (srcTask.comments.length > 0) {
       await client.query(
-        `INSERT INTO task_comments (task_id, content, position, user_id)
-         SELECT $1, content, position, user_id
-         FROM unnest($2::text[], $3::float8[], $4::int[]) AS t(content, position, user_id)`,
+        `INSERT INTO task_comments (task_id, content, position, user_id, created_at)
+         SELECT $1, content, position, user_id, created_at
+         FROM unnest($2::text[], $3::float8[], $4::int[], $5::timestamptz[])
+           AS t(content, position, user_id, created_at)`,
         [
           newTask.id,
           srcTask.comments.map((cm) => cm.content),
           srcTask.comments.map((_, i) => calcPosition(i)),
           srcTask.comments.map((cm) => cm.user_id),
+          srcTask.comments.map((cm) => cm.created_at),
         ],
       );
     }

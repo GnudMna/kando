@@ -1,6 +1,8 @@
 import { useEffect, useId, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import { X } from "lucide-react";
+import { useOverlayDismiss } from "../hooks/useOverlayDismiss";
+import { isImeComposing } from "../utils/keyboard";
 
 /** `DialogShell` コンポーネントの props。 */
 interface DialogShellProps {
@@ -30,10 +32,11 @@ export function DialogShell({
   className,
 }: DialogShellProps) {
   const titleId = useId();
+  const overlayHandlers = useOverlayDismiss(onClose);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing) return;
+      if (e.key !== "Escape" || isImeComposing(e)) return;
       // 上に重ねた確認ダイアログが開いているときは、そちらだけを閉じる
       if (document.querySelector(".confirm-dialog")) return;
       e.preventDefault();
@@ -44,7 +47,7 @@ export function DialogShell({
   }, [onClose]);
 
   return createPortal(
-    <div className="modal-overlay settings-dialog-overlay" onClick={onClose}>
+    <div className="modal-overlay settings-dialog-overlay" {...overlayHandlers}>
       <div
         className={`modal-content settings-dialog${className ? ` ${className}` : ""}`}
         onClick={(e) => e.stopPropagation()}

@@ -17,6 +17,7 @@ Kando のフロントエンド（React + TypeScript + Vite）です。
 - 新規タスクは下書きとしてモーダルを開き、「保存して閉じる」で子要素ごと `POST /api/tasks` 1 回で作成する。途中で失敗しても一部だけ保存されたタスクは残らない
 - 既存タスクの保存は `PUT /api/tasks/:id/snapshot`。サマリー状態のタスクは詳細の読み込みが終わるまで保存させない (読み込み前に送るとチェックリストなどが消えるため)
 - 409 を受けたら「最新を読み込んで再適用」で最新のタスクを取り直し、編集内容を載せ直す
+- 未保存の変更があるときは、閉じる・別のタスクへ切り替える前に破棄を確認し、タブを閉じる・再読み込みでは `beforeunload` で離脱確認を出す。「追加」や「保存」を押していない入力欄の文字も未保存に数える
 - 関連メモの追加・解除はモーダル内の選択状態だけを更新し、保存時にサーバー上の状態との差分を反映する。紐付けの失敗はタスクが保存済みのため通知のみ
 
 ## メモ帳
@@ -25,6 +26,13 @@ Kando のフロントエンド（React + TypeScript + Vite）です。
 - 保存リクエストは直列化する。保存中にメモを切り替えても保存済みの状態は崩れない
 - 自動保存に失敗するとメモ名と理由を表示し、未保存のまま残して再送できる
 - 未保存の入力は `pagehide` で `keepalive` 付きで送信する。`beforeunload` は警告専用で、保存失敗の通知中、またはボディが `keepalive` の上限 (64KB。余裕を見て 60KB で判定) を超えて送れないときは、ブラウザの離脱確認を出す
+- ログアウトの前に、保存待ちの入力を送って完了を待つ (`src/api/pendingSaves.ts`)。セッションが消えたあとの保存は 401 になるため。保存できなければ破棄してよいか確認する
+
+## 入力とダイアログ
+
+- Enter での確定と Escape での取り消しは、`src/utils/keyboard.ts` の `isSubmitEnter` / `isCancelEscape` で判定する。`e.key` だけを見ると、日本語入力の変換を確定・取り消すキーでも動いてしまう
+- 枠外のクリックで閉じるダイアログは `useOverlayDismiss` を使う (`DialogShell` と `ConfirmDialog` は対応済み)。`onClick` だけで判定すると、文字を選択しながら枠外でボタンを離したときに閉じてしまう
+- 行・ステータスの追加フォームは `useInlineAdd` を使う。応答待ちの間の再送信を無視し、失敗したときは入力を残す
 
 ## サーバーとのキャッシュ同期
 
@@ -82,6 +90,7 @@ Vite は `frontend/.env` (`.env.local` も可) を読みます。渡し方は [�
 | `kando-theme`         | テーマ（`light` / `dark`）。未保存なら OS 設定に追従                                                                                  |
 | `kando-due-soon-days` | 期限間近と判定する日数（`0`〜`30`）                                                                                                   |
 | `kando-gantt-period`  | ガントチャートの表示期間（JSON。`all` / `month` / `quarter` / `half`、または `custom` と開始日・終了日）。壊れた値は `all` として扱う |
+| `kando-list-sort`     | リスト表示の並び順（JSON。`key` は `title` / `status` / `due`、`direction` は `asc` / `desc`）。壊れた値は `status` の昇順として扱う  |
 
 ## pnpm scripts
 
@@ -114,6 +123,7 @@ frontend/
     │   ├── client.ts       # 共有 fetch クライアント（Cookie 認証）
     │   ├── clientId.ts     # タブごとの ID（`X-Client-Id`。自分の変更通知を無視する）
     │   ├── localWrites.ts  # このタブで進行中の更新系リクエストの追跡
+    │   ├── pendingSaves.ts # 自動保存の未送信・未完了分の追跡（ログアウト前に保存し終える）
     │   ├── index.ts        # 公開 API のバレルエクスポート
     │   ├── queryClient.ts  # アプリ共有の QueryClient
     │   ├── queryKeys.ts    # TanStack Query のキー
@@ -142,13 +152,16 @@ frontend/
     │   ├── useRealtimeSync.ts  # 変更通知 (SSE) の受信とキャッシュの取り直し
     │   ├── useTaskReload.ts    # 編集モーダルを開いたまま最新のタスクを取り直す
     │   ├── useDraggable.ts     # 編集モーダル・メモ帳のドラッグ移動
+    │   ├── useInlineAdd.ts     # 行・ステータスの追加フォームの入力値と送信状態
+    │   ├── useOverlayDismiss.ts  # 枠外のクリックでダイアログを閉じる
     │   ├── useKanbanTouchSensor.ts  # タッチ操作でのドラッグ
     │   └── useGanttDateChange.ts, useGanttScrollSync.ts  # ガントのドラッグでの日付変更・横スクロールの同期
     ├── context/      # Context 定義と、それを読む hook（操作エラー・画面遷移・ログイン中のユーザー・行の権限・行の並べ替え）
     ├── providers/    # Provider コンポーネント（OperationError / AppNavigation / Query）
+    ├── styles/       # 機能ごとの CSS（`src/index.css` から読み込む。読み込み順が優先順位）
     ├── test/         # ユニットテスト
     ├── types/        # 型定義
-    └── utils/        # 日付/検索/operationError/所有者の判定 等の純粋関数
+    └── utils/        # 日付/検索/リストの並べ替え/キー入力の判定/operationError/所有者の判定 等の純粋関数
 ```
 
 ## 関連ドキュメント

@@ -26,6 +26,8 @@ export function useBoard() {
   return {
     rows: fetch.rows,
     isLoading: fetch.isLoading,
+    loadFailed: fetch.loadFailed,
+    reload: fetch.reload,
     unloadedRowIds: fetch.unloadedRowIds,
     unloadedCounts: fetch.unloadedCounts,
     loadVisibleRows: fetch.loadVisibleRows,

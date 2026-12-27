@@ -15,9 +15,14 @@ import type { DueHighlightResult } from "../utils/dueDate";
 vi.mock("../api");
 
 describe("ListView", () => {
-  const onRowHeaderRender = vi.fn((row: { title: string }) => (
-    <h2>{row.title}</h2>
-  ));
+  const onRowHeaderRender = vi.fn(
+    (row: { title: string }, extraActions?: React.ReactNode) => (
+      <div>
+        <h2>{row.title}</h2>
+        {extraActions}
+      </div>
+    ),
+  );
   const onTaskClick = vi.fn();
   const onDeleteTask = vi.fn();
   const onCopyTask = vi.fn();
@@ -27,6 +32,7 @@ describe("ListView", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
     // 詳細未読み込みのタスクは表示時に IntersectionObserver で遅延取得を始める
     vi.stubGlobal(
       "IntersectionObserver",
@@ -75,12 +81,49 @@ describe("ListView", () => {
     );
   };
 
-  it("タスクをカラムごとのセクションに表示する", () => {
-    renderListView();
+  /** 画面に並んでいる順のタスク名。 */
+  const taskTitles = () =>
+    screen
+      .getAllByRole("button", { name: /^タスク「.+」を(未完了|完了)にする$/ })
+      .map((button) => /「(.+)」/.exec(button.getAttribute("aria-label")!)![1]);
+
+  it("全ステータスのタスクを 1 つの表にまとめ、列名は行ごとに 1 回だけ出す", () => {
+    const rows = rowsWith(baseTask).slice(0, 1);
+    rows[0].columns[1].tasks = [
+      { ...baseTask, id: 2, column_id: 11, content: "別のタスク" },
+    ];
+    renderListView({ rows });
+
     expect(screen.getByText("行1")).toBeInTheDocument();
-    const section = screen.getByRole("region", { name: "カラム1" });
-    expect(section).toHaveTextContent("テストタスク");
-    expect(screen.getByRole("region", { name: "カラム2" })).toBeInTheDocument();
+    expect(taskTitles()).toEqual(["テストタスク", "別のタスク"]);
+    expect(
+      screen.getAllByTitle("ステータス").map((e) => e.textContent),
+    ).toEqual(["カラム1", "カラム2"]);
+    expect(
+      screen.getAllByRole("button", { name: /^期限で並べ替え/ }),
+    ).toHaveLength(1);
+  });
+
+  it("列名を押すと並べ替え、並び順を次の表示に引き継ぐ", () => {
+    const rows = rowsWith(
+      { ...baseTask, id: 1, content: "期限なし" },
+      { ...baseTask, id: 2, content: "遅い", due_date: "2026-06-10" },
+      { ...baseTask, id: 3, content: "早い", due_date: "2026-06-01" },
+    ).slice(0, 1);
+    const { unmount } = renderListView({ rows });
+    expect(taskTitles()).toEqual(["期限なし", "遅い", "早い"]);
+
+    fireEvent.click(screen.getByRole("button", { name: "期限で並べ替え" }));
+    expect(taskTitles()).toEqual(["早い", "遅い", "期限なし"]);
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "期限で並べ替え (現在: 昇順)" }),
+    );
+    expect(taskTitles()).toEqual(["遅い", "早い", "期限なし"]);
+
+    unmount();
+    renderListView({ rows });
+    expect(taskTitles()).toEqual(["遅い", "早い", "期限なし"]);
   });
 
   it("タスク名クリックで onTaskClick を呼ぶ", () => {
@@ -109,12 +152,34 @@ describe("ListView", () => {
     expect(onTaskClick).not.toHaveBeenCalled();
   });
 
-  it("セクションの追加ボタンでそのカラムに onAddTask を呼ぶ", () => {
-    renderListView();
+  it("追加ボタンで先頭のステータスに onAddTask を呼ぶ", () => {
+    renderListView({ rows: rowsWith(baseTask).slice(0, 1) });
     fireEvent.click(
-      screen.getByRole("button", { name: "「カラム2」にタスクを追加" }),
+      screen.getByRole("button", { name: "「カラム1」にタスクを追加" }),
     );
-    expect(onAddTask).toHaveBeenCalledWith(11, 1);
+    expect(onAddTask).toHaveBeenCalledWith(10, 1);
+  });
+
+  it("検索中と閲覧のみの行では追加ボタンを出さない", () => {
+    const rows = rowsWith(baseTask).slice(0, 1);
+    const { unmount } = renderListView({ rows, canAddTask: false });
+    expect(
+      screen.queryByRole("button", { name: /タスクを追加/ }),
+    ).not.toBeInTheDocument();
+    unmount();
+
+    renderListView({ rows: [{ ...rows[0], permission: "view" }] });
+    expect(
+      screen.queryByRole("button", { name: /タスクを追加/ }),
+    ).not.toBeInTheDocument();
+  });
+
+  it("タスクがない行は列名を出さずに空状態を表示する", () => {
+    renderListView({ rows: rowsWith().slice(0, 1) });
+    expect(screen.getByText("タスクがありません")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: /で並べ替え/ }),
+    ).not.toBeInTheDocument();
   });
 
   it("カラムがない行は空状態を表示する", () => {
@@ -168,6 +233,8 @@ describe("ListView", () => {
       }),
     );
 
+    // サブタスク配下の件数は、サブタスクの行の進捗の列に出す
+    expect(screen.getByText(/チェック 0\/1/)).toBeInTheDocument();
     expect(screen.getByText("サブタスク1")).toBeInTheDocument();
     expect(screen.getByText("サブチェック")).toBeInTheDocument();
     expect(screen.getByText("チェック項目A")).toBeInTheDocument();

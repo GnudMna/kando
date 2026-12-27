@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, renderHook } from "@testing-library/react";
 import { fetchRowSummaries } from "../api/board";
-import { apiClient } from "../api/client";
+import { apiClient, UserChangedError } from "../api/client";
 import { CLIENT_ID } from "../api/clientId";
 import { createQueryClient } from "../api/queryClient";
 import { queryKeys } from "../api/queryKeys";
+import { fetchMe } from "../api/users";
 import type { BoardCache } from "../hooks/useBoard/boardCache";
 import {
   RECONNECT_INITIAL_DELAY_MS,
@@ -15,8 +16,10 @@ import {
 import { createQueryWrapper } from "./testUtils";
 
 vi.mock("../api/board");
+vi.mock("../api/users");
 
 const mockedFetchRowSummaries = vi.mocked(fetchRowSummaries);
+const mockedFetchMe = vi.mocked(fetchMe);
 
 /** テスト用の EventSource。生成されたインスタンスを記録し、イベントを手で発火する。 */
 class FakeEventSource {
@@ -77,9 +80,22 @@ describe("useRealtimeSync", () => {
   });
 
   afterEach(() => {
+    apiClient.setUserChanged(false);
     vi.useRealTimers();
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
+
+  /**
+   * タブの表示状態を切り替えて `visibilitychange` を発火する。
+   * @param state - 切り替え後の表示状態
+   */
+  const setVisibility = (state: DocumentVisibilityState) => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
+    act(() => {
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+  };
 
   /**
    * ボードを読み込み済みの状態でフックを描画する。
@@ -259,6 +275,104 @@ describe("useRealtimeSync", () => {
 
     expect(FakeEventSource.instances).toHaveLength(2);
     requestSpy.mockRestore();
+  });
+
+  it("非表示になったら切断し、表示されたら接続し直して取り直す", async () => {
+    const { source } = setup();
+    act(() => source.emit("open"));
+
+    setVisibility("hidden");
+    expect(source.readyState).toBe(FakeEventSource.CLOSED);
+    expect(FakeEventSource.instances).toHaveLength(1);
+
+    setVisibility("visible");
+    expect(FakeEventSource.instances).toHaveLength(2);
+    act(() => FakeEventSource.instances[1].emit("open"));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    expect(mockedFetchRowSummaries).toHaveBeenCalledTimes(1);
+  });
+
+  it("非表示で開いたタブは表示されるまで接続せず、接続できたら取り直す", async () => {
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    setup();
+    expect(FakeEventSource.instances).toHaveLength(0);
+
+    setVisibility("visible");
+    expect(FakeEventSource.instances).toHaveLength(1);
+    act(() => FakeEventSource.instances[0].emit("open"));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    expect(mockedFetchRowSummaries).toHaveBeenCalledTimes(1);
+  });
+
+  it("再接続を待つ間に非表示になったら、表示されるまで接続しない", async () => {
+    vi.spyOn(apiClient, "request").mockResolvedValue({ ok: true });
+    const { source } = setup();
+    act(() => {
+      source.close();
+      source.emit("error");
+    });
+
+    setVisibility("hidden");
+    await act(() => vi.advanceTimersByTimeAsync(RECONNECT_INITIAL_DELAY_MS));
+    expect(FakeEventSource.instances).toHaveLength(1);
+
+    setVisibility("visible");
+    expect(FakeEventSource.instances).toHaveLength(2);
+  });
+
+  it.each([
+    { name: "別の利用者に変わっていれば読み込み直す", id: 2, reloads: 1 },
+    { name: "同じ利用者ならそのまま取り直す", id: 1, reloads: 0 },
+  ])("表示に戻ったとき、$name", async ({ id, reloads }) => {
+    const reload = vi.fn();
+    vi.stubGlobal("location", { reload });
+    const me = { id: 1, username: "alice", is_admin: false };
+    mockedFetchMe.mockResolvedValue({ ...me, id });
+    const { queryClient, source } = setup();
+    queryClient.setQueryData(queryKeys.me, me);
+    act(() => source.emit("open"));
+
+    setVisibility("hidden");
+    setVisibility("visible");
+    act(() => FakeEventSource.instances[1].emit("open"));
+    await act(() => vi.advanceTimersByTimeAsync(0));
+
+    expect(reload).toHaveBeenCalledTimes(reloads);
+    // 別の利用者のデータは反映しない
+    expect(mockedFetchRowSummaries).toHaveBeenCalledTimes(1 - reloads);
+  });
+
+  it("読み込み直しを取り消した画面からは、同じ利用者に戻るまで更新を送らない", async () => {
+    vi.stubGlobal("location", { reload: vi.fn() });
+    const fetchSpy = vi.fn(async () => new Response(null, { status: 204 }));
+    vi.stubGlobal("fetch", fetchSpy);
+    const me = { id: 1, username: "alice", is_admin: false };
+    mockedFetchMe.mockResolvedValue({ ...me, id: 2 });
+    const { queryClient, source } = setup();
+    queryClient.setQueryData(queryKeys.me, me);
+    act(() => source.emit("open"));
+    const reopen = async () => {
+      setVisibility("hidden");
+      setVisibility("visible");
+      act(() =>
+        FakeEventSource.instances[FakeEventSource.instances.length - 1].emit(
+          "open",
+        ),
+      );
+      await act(() => vi.advanceTimersByTimeAsync(REFRESH_MIN_INTERVAL_MS));
+    };
+    const save = () => apiClient.request("/api/tasks/1", { method: "PUT" });
+
+    await reopen();
+    await expect(save()).rejects.toThrow(UserChangedError);
+    expect(fetchSpy).not.toHaveBeenCalled();
+
+    mockedFetchMe.mockResolvedValue(me);
+    await reopen();
+    await expect(save()).resolves.toBeUndefined();
+    expect(fetchSpy).toHaveBeenCalledTimes(1);
   });
 
   it("アンマウントで接続を閉じる", () => {

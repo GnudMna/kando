@@ -1,5 +1,6 @@
 import { useCanEditRow } from "../../context/rowPermissionContext";
-import { useState, memo, useEffect } from "react";
+import { useState, memo, useEffect, useRef } from "react";
+import { MAX_COLUMN_TITLE_LENGTH } from "@kando/types/validation";
 import { Droppable, Draggable } from "@hello-pangea/dnd";
 import type { DraggableProvided } from "@hello-pangea/dnd";
 import { createPortal } from "react-dom";
@@ -9,6 +10,7 @@ import type { Column, Task } from "../../types";
 import { getDueHighlight } from "../../utils/dueDate";
 import type { DueHighlightResult } from "../../utils/dueDate";
 import { taskDragPortalTarget } from "./constants";
+import { isCancelEscape, isSubmitEnter } from "../../utils/keyboard";
 
 /** カラム内で初回に描画するタスク数(超過分は「さらに表示」)。 */
 const INITIAL_VISIBLE_TASKS = 30;
@@ -18,7 +20,7 @@ interface BoardColumnProps {
   column: Column;
   rowId: number;
   colProvided: DraggableProvided;
-  onRenameColumn: (colId: number, title: string) => Promise<void>;
+  onRenameColumn: (colId: number, title: string) => Promise<boolean>;
   onRemoveColumn: (colId: number) => Promise<void>;
   onAddTask: (colId: number, rowId: number) => void;
   onDeleteTask: (colId: number, taskId: number) => Promise<void>;
@@ -52,8 +54,10 @@ export const BoardColumn = memo(function BoardColumn({
   dueSoonDays,
   confirmAction,
 }: BoardColumnProps) {
-  const [isEditing, setIsEditing] = useState(false);
-  const [editTitle, setEditTitle] = useState(column.title);
+  // 編集中の入力。編集していないときは null
+  const [editing, setEditing] = useState<{ title: string } | null>(null);
+  // 保存の応答待ちの入力。同じ内容の再送信 (Enter の直後の blur) を止める
+  const savingRef = useRef<{ title: string } | null>(null);
   const [visibleTaskCount, setVisibleTaskCount] = useState(
     INITIAL_VISIBLE_TASKS,
   );
@@ -73,14 +77,21 @@ export const BoardColumn = memo(function BoardColumn({
   } = colProvided;
 
   const handleSave = async () => {
-    const title = editTitle.trim();
-    if (title) await onRenameColumn(column.id, title);
-    setIsEditing(false);
+    if (!editing || savingRef.current === editing) return;
+    const title = editing.title.trim();
+    if (title) {
+      savingRef.current = editing;
+      const renamed = await onRenameColumn(column.id, title);
+      if (savingRef.current === editing) savingRef.current = null;
+      // 失敗したら入力した内容を残し、再試行できるようにする
+      if (!renamed) return;
+    }
+    // 応答待ちの間に始めた別の編集は閉じない
+    setEditing((current) => (current === editing ? null : current));
   };
 
   const handleStartEditing = () => {
-    setEditTitle(column.title);
-    setIsEditing(true);
+    setEditing({ title: column.title });
   };
 
   return (
@@ -98,16 +109,17 @@ export const BoardColumn = memo(function BoardColumn({
         >
           <GripVertical size={14} />
         </div>
-        {isEditing ? (
+        {editing ? (
           <input
             autoFocus
             className="column-title-input"
-            value={editTitle}
-            onChange={(e) => setEditTitle(e.target.value)}
+            value={editing.title}
+            maxLength={MAX_COLUMN_TITLE_LENGTH}
+            onChange={(e) => setEditing({ title: e.target.value })}
             onBlur={() => void handleSave()}
             onKeyDown={(e) => {
-              if (e.key === "Enter") void handleSave();
-              if (e.key === "Escape") setIsEditing(false);
+              if (isSubmitEnter(e)) void handleSave();
+              if (isCancelEscape(e)) setEditing(null);
             }}
           />
         ) : !canEdit ? (

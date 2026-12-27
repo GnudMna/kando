@@ -5,6 +5,7 @@ import { API_URL, apiClient } from "../api/client";
 import { CLIENT_ID } from "../api/clientId";
 import { watchLocalWrites } from "../api/localWrites";
 import { queryKeys } from "../api/queryKeys";
+import { fetchMe, type CurrentUser } from "../api/users";
 import type { BoardCache } from "./useBoard/boardCache";
 import { applyRowSummaries } from "./useBoard/boardRefresh";
 
@@ -51,7 +52,11 @@ function parseChangeEvent(
  * - 自分のタブの変更 (`origin` が自分の ID) は、楽観的更新で反映済みのため無視する
  * - このタブで更新が進行中の間は再取得を待ち、楽観的更新を古いデータで上書きしない
  * - 取り直しは {@link REFRESH_MIN_INTERVAL_MS} に 1 回までにする
- * - 再接続したときは、切断中の変更を取りこぼしていないよう全体を取り直す
+ * - 非表示のタブは切断し、表示されたら接続し直す。HTTP/1.1 ではブラウザが 1 ホストあたり 6 接続までのため、
+ *   タブごとに接続を持ち続けると、ほかのタブの API まで応答しなくなる
+ * - 接続し直したときは、切断中の変更を取りこぼしていないよう全体を取り直す。切断中に別のタブで利用者が
+ *   切り替わっていた場合は、前の利用者の画面に別の利用者のデータを混ぜないよう、ページを読み込み直す。
+ *   離脱確認で読み込み直しが取り消されても、前の利用者の画面からの更新は送らない
  */
 export function useRealtimeSync(): void {
   const queryClient = useQueryClient();
@@ -65,7 +70,10 @@ export function useRealtimeSync(): void {
     let refreshTimer: ReturnType<typeof setTimeout> | undefined;
     let reconnectTimer: ReturnType<typeof setTimeout> | undefined;
     let reconnectDelay = RECONNECT_INITIAL_DELAY_MS;
-    let hasConnected = false;
+    // 次に接続できたときに全体を取り直すか。一度接続したか、非表示で接続を見送ったら true
+    let needsResync = false;
+    // 取り直す前に、ログイン中の利用者が変わっていないかを確かめるか
+    let needsUserCheck = false;
     let source: EventSource | null = null;
     let lastRefreshAt = Number.NEGATIVE_INFINITY;
 
@@ -97,6 +105,19 @@ export function useRealtimeSync(): void {
       pending.clear();
       const generation = writes.generation();
       try {
+        const shownUser = queryClient.getQueryData<CurrentUser>(queryKeys.me);
+        if (needsUserCheck && shownUser) {
+          const currentUser = await fetchMe();
+          if (disposed) return;
+          const userChanged = currentUser.id !== shownUser.id;
+          apiClient.setUserChanged(userChanged);
+          if (userChanged) {
+            // 開いている編集画面などの状態も前の利用者のものなので、キャッシュの破棄では足りない
+            window.location.reload();
+            return;
+          }
+        }
+        needsUserCheck = false;
         if (scopes.has("board")) {
           const current = queryClient.getQueryData<BoardCache>(
             queryKeys.board.list(),
@@ -143,13 +164,14 @@ export function useRealtimeSync(): void {
       source = es;
       es.addEventListener("open", () => {
         reconnectDelay = RECONNECT_INITIAL_DELAY_MS;
-        if (hasConnected) {
+        if (needsResync) {
           // 切断中の変更を取りこぼしている可能性があるため全体を取り直す
           pending.add("board");
           pending.add("memos");
+          needsUserCheck = true;
           scheduleRefresh(0);
         }
-        hasConnected = true;
+        needsResync = true;
       });
       es.addEventListener("change", (event) => {
         const change = parseChangeEvent((event as MessageEvent<string>).data);
@@ -168,14 +190,31 @@ export function useRealtimeSync(): void {
       });
     };
 
-    connect();
+    const disconnect = () => {
+      source?.close();
+      source = null;
+      if (reconnectTimer !== undefined) clearTimeout(reconnectTimer);
+      // 切断中や接続を見送った間の変更は通知されない
+      needsResync = true;
+    };
+
+    const syncWithVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        disconnect();
+      } else if (source === null) {
+        connect();
+      }
+    };
+
+    document.addEventListener("visibilitychange", syncWithVisibility);
+    syncWithVisibility();
 
     return () => {
       disposed = true;
-      source?.close();
+      document.removeEventListener("visibilitychange", syncWithVisibility);
+      disconnect();
       writes.dispose();
       if (refreshTimer !== undefined) clearTimeout(refreshTimer);
-      if (reconnectTimer !== undefined) clearTimeout(reconnectTimer);
     };
   }, [queryClient]);
 }

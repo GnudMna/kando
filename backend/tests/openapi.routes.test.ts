@@ -37,12 +37,23 @@ describe("OpenAPI routes", () => {
     expect(res.text).toContain("/api/openapi.json");
   });
 
-  it("GET /api/docs sets a CSP that allows unpkg only with a nonce for inline script", async () => {
+  it.each([
+    ["swagger-ui.css", /css/],
+    ["swagger-ui-bundle.js", /javascript/],
+  ])("GET /api/docs/%s is served by the API", async (file, contentType) => {
+    const res = await request(app).get(`/api/docs/${file}`);
+
+    expect(res.status).toBe(200);
+    expect(res.headers["content-type"]).toMatch(contentType);
+  });
+
+  it("GET /api/docs sets a CSP without external origins and a nonce for inline script", async () => {
     const res = await request(app).get("/api/docs");
     const csp = res.headers["content-security-policy"];
     const nonce = /'nonce-([^']+)'/.exec(csp)?.[1];
 
-    expect(csp).toContain("https://unpkg.com");
+    expect(csp).not.toMatch(/https?:/);
+    expect(res.text).not.toMatch(/https?:/);
     expect(csp).not.toMatch(/script-src[^;]*'unsafe-inline'/);
     expect(nonce).toBeDefined();
     expect(res.text).toContain(`<script nonce="${nonce}">`);

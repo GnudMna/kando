@@ -4,6 +4,8 @@ import { useBoard } from "../../hooks/useBoard";
 import { useKanbanBoardState } from "../../hooks/useKanbanBoardState";
 import { BoardToolbar } from "./BoardToolbar";
 import { BoardEmptyState } from "./BoardEmptyState";
+import { BoardLoadError } from "./BoardLoadError";
+import { BoardSearchError } from "./BoardSearchError";
 import { KanbanRowsView } from "./KanbanRowsView";
 import { ConfirmDialog } from "../ConfirmDialog";
 import { useCurrentUser } from "../../context/useCurrentUser";
@@ -28,6 +30,8 @@ export function KanbanBoard() {
   const board = useBoard();
   const {
     isLoading,
+    loadFailed,
+    reload,
     rows,
     unloadedRowIds,
     loadVisibleRows,
@@ -39,6 +43,7 @@ export function KanbanBoard() {
   const {
     isAddingRow,
     newRowTitle,
+    isSubmittingRow,
     setNewRowTitle,
     submitAddRow,
     cancelAddRow,
@@ -53,14 +58,17 @@ export function KanbanBoard() {
     isDeferredSearchActive,
     isSearchLoading,
     isSearchTruncated,
+    isSearchError,
+    retrySearch,
     activeViewMode,
     setViewMode,
     activeRows,
-    editingRow,
-    setEditingRow,
+    editingRowTitles,
+    setEditingRowTitle,
     handleSaveRowTitle,
     addingColumnRowId,
     newColumnTitle,
+    isSubmittingColumn,
     setNewColumnTitle,
     submitAddColumn,
     cancelAddColumn,
@@ -79,6 +87,9 @@ export function KanbanBoard() {
     taskDueHighlights,
     editingTask,
     handleCloseTaskModal,
+    isSwitchingTask,
+    handleSwitchTask,
+    handleCancelSwitchTask,
     handleCreateTask,
     confirmState,
     setConfirmState,
@@ -120,34 +131,44 @@ export function KanbanBoard() {
       )
     : undefined;
 
+  // 失敗して表示できる結果が無い状態。「該当なし」とは区別する
+  const searchFailed =
+    isDeferredSearchActive && isSearchError && activeRows.length === 0;
+
   return (
     <div className="kanban-wrapper" ref={boardWrapperRef}>
-      <BoardToolbar
-        isAddingRow={isAddingRow}
-        newRowTitle={newRowTitle}
-        onNewRowTitleChange={setNewRowTitle}
-        onSubmitAddRow={() => void submitAddRow()}
-        onCancelAddRow={cancelAddRow}
-        onStartAddRow={startAddRow}
-        searchQuery={searchQuery}
-        onSearchQueryChange={setSearchQuery}
-        isSearchActive={isSearchActive}
-        dueSoonDays={dueSoonDays}
-        onDueSoonDaysChange={setDueSoonDays}
-        boardStats={boardStats}
-        matchedTaskCount={matchedTaskCount}
-        isSearchTruncated={isSearchTruncated}
-        isDeferredSearchActive={isDeferredSearchActive}
-        activeViewMode={activeViewMode}
-        onViewModeChange={setViewMode}
-      />
+      {!loadFailed && (
+        <BoardToolbar
+          isAddingRow={isAddingRow}
+          newRowTitle={newRowTitle}
+          isSubmittingRow={isSubmittingRow}
+          onNewRowTitleChange={setNewRowTitle}
+          onSubmitAddRow={() => void submitAddRow()}
+          onCancelAddRow={cancelAddRow}
+          onStartAddRow={startAddRow}
+          searchQuery={searchQuery}
+          onSearchQueryChange={setSearchQuery}
+          isSearchActive={isSearchActive}
+          dueSoonDays={dueSoonDays}
+          onDueSoonDaysChange={setDueSoonDays}
+          boardStats={boardStats}
+          matchedTaskCount={searchFailed ? null : matchedTaskCount}
+          isSearchTruncated={isSearchTruncated}
+          isDeferredSearchActive={isDeferredSearchActive}
+          activeViewMode={activeViewMode}
+          onViewModeChange={setViewMode}
+        />
+      )}
 
       <RowOrderContext.Provider value={rowOrder}>
-        {rows.length === 0 ? (
+        {loadFailed ? (
+          <BoardLoadError onRetry={reload} />
+        ) : rows.length === 0 ? (
           <BoardEmptyState
             variant="no-rows"
             isAddingRow={isAddingRow}
             newRowTitle={newRowTitle}
+            isSubmittingRow={isSubmittingRow}
             onNewRowTitleChange={setNewRowTitle}
             onSubmitAddRow={() => void submitAddRow()}
             onCancelAddRow={cancelAddRow}
@@ -156,11 +177,17 @@ export function KanbanBoard() {
           />
         ) : activeRows.length === 0 && isSearchLoading ? (
           <div className="kanban-wrapper kanban-loading">検索中…</div>
+        ) : searchFailed ? (
+          <BoardSearchError
+            onRetry={retrySearch}
+            onClearSearch={() => setSearchQuery("")}
+          />
         ) : activeRows.length === 0 ? (
           <BoardEmptyState
             variant="no-search-results"
             isAddingRow={isAddingRow}
             newRowTitle={newRowTitle}
+            isSubmittingRow={isSubmittingRow}
             onNewRowTitleChange={setNewRowTitle}
             onSubmitAddRow={() => void submitAddRow()}
             onCancelAddRow={cancelAddRow}
@@ -173,11 +200,12 @@ export function KanbanBoard() {
             {...rowLoadingProps}
             dragSurfaceRef={boardWrapperRef}
             onDragEnd={handleDragEnd}
-            editingRow={editingRow}
-            onEditingRowChange={setEditingRow}
+            editingRowTitles={editingRowTitles}
+            onEditingRowTitleChange={setEditingRowTitle}
             onSaveRowTitle={handleSaveRowTitle}
             addingColumnRowId={addingColumnRowId}
             newColumnTitle={newColumnTitle}
+            isSubmittingColumn={isSubmittingColumn}
             onNewColumnTitleChange={setNewColumnTitle}
             onSubmitAddColumn={() => void submitAddColumn()}
             onCancelAddColumn={cancelAddColumn}
@@ -217,6 +245,7 @@ export function KanbanBoard() {
               onDeleteTask={handleDeleteTask}
               onCopyTask={handleCopyTask}
               onAddTask={handleAddTask}
+              canAddTask={!isSearchActive && !isDeferredSearchActive}
               onTaskUpdated={updateTask}
               onTaskPatched={patchTask}
             />
@@ -227,8 +256,13 @@ export function KanbanBoard() {
       {editingTask && (
         <Suspense fallback={null}>
           <TaskEditModal
+            // タスクを切り替えたら、前のタスクの編集内容を引き継がないよう作り直す
+            key={editingTask.sessionId}
             task={editingTask.task}
-            onClose={handleCloseTaskModal}
+            onClose={() => handleCloseTaskModal(editingTask.sessionId)}
+            isSwitchRequested={isSwitchingTask}
+            onSwitch={handleSwitchTask}
+            onCancelSwitch={handleCancelSwitchTask}
             onTaskUpdated={updateTask}
             onCreate={editingTask.isNew ? handleCreateTask : undefined}
             dueSoonDays={dueSoonDays}

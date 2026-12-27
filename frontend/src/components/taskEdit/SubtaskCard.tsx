@@ -18,6 +18,7 @@ import {
   isDueDateAfterParent,
   isStartAfterDue,
 } from "../../utils/dueDate";
+import { isCancelEscape, isSubmitEnter } from "../../utils/keyboard";
 
 interface SubtaskCardProps {
   subtask: LocalSubtask;
@@ -201,8 +202,8 @@ export function SubtaskCard({
               value={editingSubtaskContent}
               onChange={(e) => onEditingSubtaskContentChange(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === "Enter") onSaveEdit(subtask.id);
-                if (e.key === "Escape") {
+                if (isSubmitEnter(e)) onSaveEdit(subtask.id);
+                if (isCancelEscape(e)) {
                   e.preventDefault();
                   onCancelEdit();
                 }

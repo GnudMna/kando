@@ -1,0 +1,123 @@
+/* =========================================================================
+   アプリシェル
+   ========================================================================= */
+.App,
+.app-shell {
+  min-height: 100vh;
+  padding-bottom: 2.5rem;
+}
+
+.app-header {
+  position: sticky;
+  top: 0;
+  z-index: 30;
+  height: var(--header-height);
+  padding: 0 var(--page-gutter);
+  background: color-mix(in srgb, var(--bg) 85%, transparent);
+  backdrop-filter: saturate(180%) blur(12px);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.app-header-inner {
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.app-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.app-logo {
+  width: 1.5rem;
+  height: 1.5rem;
+  flex: 0 0 auto;
+  border-radius: 6px;
+}
+
+.app-title {
+  font-size: 1rem;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1;
+  color: var(--text);
+}
+
+.app-header-right {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.header-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.4rem;
+  height: 2rem;
+  padding: 0 0.7rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  cursor: pointer;
+  white-space: nowrap;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.header-btn:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.header-btn.is-active {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+
+.header-icon-btn {
+  width: 2rem;
+  padding: 0;
+}
+
+.app-main {
+  padding: 1.25rem var(--page-gutter) 0;
+}
+
+.app-error-banner-wrap {
+  padding: 0.75rem var(--page-gutter) 0;
+}
+
+.app-error-banner-wrap .board-error {
+  margin-bottom: 0;
+}
+
+.error-boundary {
+  max-width: 28rem;
+  margin: 3rem auto;
+  padding: 1.5rem;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+}
+
+.error-boundary h2 {
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.error-boundary p {
+  color: var(--text-secondary);
+}

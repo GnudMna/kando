@@ -16,7 +16,6 @@ import { isE2eTestMode } from "../../utils/e2e";
 import { BoardColumn } from "./BoardColumn";
 import { BoardRowHeader } from "./BoardRowHeader";
 import { RowPlaceholder } from "./RowPlaceholder";
-import type { InlineEditState } from "./types";
 
 /** かんばんの行の高さの見積もり (px) */
 const KANBAN_ROW_ESTIMATE = 360;
@@ -33,18 +32,19 @@ interface KanbanRowsViewProps {
   scrollToRowId?: number | null;
   dragSurfaceRef: RefObject<HTMLDivElement | null>;
   onDragEnd: (result: DropResult) => Promise<void>;
-  editingRow: InlineEditState | null;
-  onEditingRowChange: (state: InlineEditState | null) => void;
-  onSaveRowTitle: () => Promise<void>;
+  editingRowTitles: ReadonlyMap<number, string>;
+  onEditingRowTitleChange: (rowId: number, title: string | null) => void;
+  onSaveRowTitle: (rowId: number) => Promise<void>;
   addingColumnRowId: number | null;
   newColumnTitle: string;
+  isSubmittingColumn: boolean;
   onNewColumnTitleChange: (value: string) => void;
   onSubmitAddColumn: () => void;
   onCancelAddColumn: () => void;
   onStartAddColumn: (rowId: number) => void;
   onRemoveRow: (rowId: number) => Promise<void>;
   confirmAction: (message: string, onConfirm: () => void) => void;
-  onRenameColumn: (colId: number, title: string) => Promise<void>;
+  onRenameColumn: (colId: number, title: string) => Promise<boolean>;
   onRemoveColumn: (colId: number) => Promise<void>;
   onAddTask: (colId: number, rowId: number) => void;
   onDeleteTask: (colId: number, taskId: number) => Promise<void>;
@@ -64,18 +64,19 @@ const kanbanDragSensors: Sensor[] = [
 
 type KanbanRowBlockProps = {
   row: Row;
-  editingRow: InlineEditState | null;
-  onEditingRowChange: (state: InlineEditState | null) => void;
-  onSaveRowTitle: () => Promise<void>;
+  editingRowTitles: ReadonlyMap<number, string>;
+  onEditingRowTitleChange: (rowId: number, title: string | null) => void;
+  onSaveRowTitle: (rowId: number) => Promise<void>;
   addingColumnRowId: number | null;
   newColumnTitle: string;
+  isSubmittingColumn: boolean;
   onNewColumnTitleChange: (value: string) => void;
   onSubmitAddColumn: () => void;
   onCancelAddColumn: () => void;
   onStartAddColumn: (rowId: number) => void;
   onRemoveRow: (rowId: number) => Promise<void>;
   confirmAction: (message: string, onConfirm: () => void) => void;
-  onRenameColumn: (colId: number, title: string) => Promise<void>;
+  onRenameColumn: (colId: number, title: string) => Promise<boolean>;
   onRemoveColumn: (colId: number) => Promise<void>;
   onAddTask: (colId: number, rowId: number) => void;
   onDeleteTask: (colId: number, taskId: number) => Promise<void>;
@@ -92,11 +93,12 @@ type KanbanRowBlockProps = {
  */
 function KanbanRowBlock({
   row,
-  editingRow,
-  onEditingRowChange,
+  editingRowTitles,
+  onEditingRowTitleChange,
   onSaveRowTitle,
   addingColumnRowId,
   newColumnTitle,
+  isSubmittingColumn,
   onNewColumnTitleChange,
   onSubmitAddColumn,
   onCancelAddColumn,
@@ -119,11 +121,12 @@ function KanbanRowBlock({
       <div className="board-row">
         <BoardRowHeader
           row={row}
-          editingRow={editingRow}
-          onEditingRowChange={onEditingRowChange}
+          editingRowTitles={editingRowTitles}
+          onEditingRowTitleChange={onEditingRowTitleChange}
           onSaveRowTitle={onSaveRowTitle}
           addingColumnRowId={addingColumnRowId}
           newColumnTitle={newColumnTitle}
+          isSubmittingColumn={isSubmittingColumn}
           onNewColumnTitleChange={onNewColumnTitleChange}
           onSubmitAddColumn={onSubmitAddColumn}
           onCancelAddColumn={onCancelAddColumn}
@@ -190,11 +193,12 @@ export function KanbanRowsView({
   scrollToRowId = null,
   dragSurfaceRef,
   onDragEnd,
-  editingRow,
-  onEditingRowChange,
+  editingRowTitles,
+  onEditingRowTitleChange,
   onSaveRowTitle,
   addingColumnRowId,
   newColumnTitle,
+  isSubmittingColumn,
   onNewColumnTitleChange,
   onSubmitAddColumn,
   onCancelAddColumn,
@@ -213,11 +217,12 @@ export function KanbanRowsView({
   dueSoonDays,
 }: KanbanRowsViewProps) {
   const rowBlockProps: Omit<KanbanRowBlockProps, "row"> = {
-    editingRow,
-    onEditingRowChange,
+    editingRowTitles,
+    onEditingRowTitleChange,
     onSaveRowTitle,
     addingColumnRowId,
     newColumnTitle,
+    isSubmittingColumn,
     onNewColumnTitleChange,
     onSubmitAddColumn,
     onCancelAddColumn,

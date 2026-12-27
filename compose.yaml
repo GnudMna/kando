@@ -26,6 +26,8 @@ services:
       context: .
       dockerfile: backend/Dockerfile
     container_name: kando-backend
+    # アプリの終了処理の上限 (SHUTDOWN_TIMEOUT_MS、既定 30 秒) より長くする。既定の 10 秒では途中で強制終了される
+    stop_grace_period: 35s
     expose:
       - "3001"
     environment:
@@ -40,6 +42,8 @@ services:
       COOKIE_SECURE: ${COOKIE_SECURE:-false}
       # 信頼するプロキシの段数。frontend(nginx)の前段に TLS 用プロキシを置いたら 2 にする
       TRUST_PROXY: ${TRUST_PROXY:-1}
+      # 延ばす場合は stop_grace_period もこれより長くする
+      SHUTDOWN_TIMEOUT_MS: ${SHUTDOWN_TIMEOUT_MS:-30000}
     depends_on:
       db:
         condition: service_healthy

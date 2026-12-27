@@ -1,0 +1,339 @@
+/* =========================================================================
+   リスト表示
+   ========================================================================= */
+/* 見出し・タスク・内訳は同じ表の行として列をそろえる。列幅は変数で共有し、狭い画面では responsive.css が上書きする */
+.list-view-body {
+  --list-icon-width: 1.6rem;
+  --list-status-width: 7.5rem;
+  --list-meta-width: 15.5rem;
+  --list-due-width: 14.5rem;
+  --list-actions-width: 3.5rem;
+  --list-gap: 0.35rem;
+  --list-padding-x: 0.6rem;
+
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+}
+
+.list-head,
+.list-view-row,
+.list-child-row {
+  display: grid;
+  grid-template-columns:
+    var(--list-icon-width) var(--list-icon-width) minmax(0, 1fr)
+    var(--list-status-width) var(--list-meta-width) var(--list-due-width)
+    var(--list-actions-width);
+  align-items: center;
+  column-gap: var(--list-gap);
+  padding-inline: var(--list-padding-x);
+}
+
+.list-head {
+  min-height: 2rem;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+}
+
+.list-head-btn {
+  display: inline-flex;
+  grid-row: 1;
+  align-items: center;
+  justify-self: start;
+  gap: 0.2rem;
+  padding: 0.15rem 0.35rem;
+  margin-left: -0.35rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: inherit;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.list-head-btn:hover {
+  background: var(--surface-active);
+  color: var(--text);
+}
+
+.list-head-btn.is-active {
+  color: var(--text);
+  font-weight: 600;
+}
+
+.list-head-title {
+  grid-column: 3;
+}
+
+.list-head-status {
+  grid-column: 4;
+}
+
+.list-head-label {
+  grid-row: 1;
+  grid-column: 5;
+}
+
+.list-head-due {
+  grid-column: 6;
+}
+
+.list-task {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.list-view-row {
+  position: relative;
+  min-height: 2.75rem;
+  padding-block: 0.45rem;
+  cursor: pointer;
+  transition: background-color 0.12s ease;
+}
+
+.list-view-row:hover {
+  background: var(--surface-hover);
+}
+
+.list-view-row.task-overdue::before,
+.list-view-row.task-soon::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: var(--overdue);
+}
+
+.list-view-row.task-soon::before {
+  background: var(--warning);
+}
+
+.list-view-row.task-completed .list-view-col-due,
+.list-view-row.task-completed .list-view-col-meta,
+.list-view-row.task-completed .list-view-col-status {
+  opacity: 0.6;
+}
+
+.list-view-col {
+  display: flex;
+  align-items: center;
+}
+
+.list-view-col-expand,
+.list-view-col-complete {
+  justify-content: center;
+}
+
+.list-view-col-expand {
+  grid-column: 1;
+}
+
+.list-view-col-complete {
+  grid-column: 2;
+}
+
+.list-view-col-task {
+  grid-column: 3;
+  min-width: 0;
+}
+
+/* 広い画面では中の要素をそのまま表の列に置き、狭い画面ではタスク名の下にまとめる */
+.list-view-details {
+  display: contents;
+}
+
+.list-view-col-status {
+  grid-column: 4;
+  min-width: 0;
+  color: var(--text-secondary);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+
+/* 項目が欠けても、サブタスク・チェック・コメントの位置を行の間でそろえる */
+.list-view-col-meta {
+  display: grid;
+  grid-column: 5;
+  grid-template-columns: 6.75rem 6rem auto;
+  justify-content: start;
+  gap: 0.35rem;
+}
+
+.list-meta-subtasks {
+  grid-column: 1;
+}
+
+.list-meta-checklists {
+  grid-column: 2;
+}
+
+.list-meta-comments {
+  grid-column: 3;
+}
+
+.list-view-col-due {
+  grid-column: 6;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+}
+
+.list-view-col-due .subtask-due-date {
+  flex-wrap: wrap;
+  white-space: normal;
+}
+
+.list-view-col-actions {
+  grid-column: 7;
+  gap: 0.15rem;
+  justify-content: flex-end;
+  opacity: 0;
+  transition: opacity 0.12s ease;
+}
+
+.list-view-row:hover .list-view-col-actions,
+.list-view-col-actions:focus-within {
+  opacity: 1;
+}
+
+.list-icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.5rem;
+  min-height: 1.5rem;
+  padding: 0.15rem;
+  border: none;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition:
+    color 0.12s ease,
+    background-color 0.12s ease;
+}
+
+.list-icon-btn:hover {
+  color: var(--text);
+  background: var(--surface-active);
+}
+
+.list-icon-btn[aria-label*="削除"]:hover {
+  color: var(--danger);
+  background: var(--danger-soft);
+}
+
+.list-task-title {
+  padding: 0;
+  border: none;
+  border-radius: 3px;
+  background: transparent;
+  color: var(--text);
+  font-size: 0.875rem;
+  font-weight: 500;
+  line-height: 1.45;
+  text-align: left;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+}
+
+.list-task-title:hover {
+  color: var(--accent-text);
+}
+
+.list-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  color: var(--text-secondary);
+  font-size: 0.75rem;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.list-meta-item.list-meta-done {
+  color: var(--accent-text);
+}
+
+.list-due-date {
+  color: var(--text-secondary);
+  white-space: nowrap;
+}
+
+.list-child-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+/* 内訳は字下げでタスクの続きの行と分かるようにし、罫線は字下げした位置から引く */
+.list-child-row {
+  position: relative;
+  min-height: 2.125rem;
+  padding-block: 0.3rem;
+}
+
+.list-child-row::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: calc(
+    var(--list-padding-x) + (var(--list-icon-width) + var(--list-gap)) * 2
+  );
+  border-top: 1px solid var(--border-subtle);
+}
+
+.list-child-item {
+  display: flex;
+  grid-column: 3;
+  align-items: flex-start;
+  min-width: 0;
+  gap: 0.5rem;
+  color: var(--text);
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+}
+
+.list-child-row-nested > .list-child-item {
+  padding-left: 1.5rem;
+}
+
+.list-child-item > svg {
+  flex-shrink: 0;
+  margin-top: 0.125rem;
+}
+
+.list-child-subtask {
+  font-weight: 500;
+}
+
+.list-child-icon {
+  color: var(--text-secondary);
+}
+
+.list-child-text {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.list-child-text-completed {
+  color: var(--text-secondary);
+  font-weight: 400;
+  text-decoration: line-through;
+}
+
+.list-child-loading {
+  padding: 0.3rem var(--list-padding-x) 0.6rem
+    calc(var(--list-padding-x) + (var(--list-icon-width) + var(--list-gap)) * 2);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.list-view-empty {
+  padding: 0.9rem 0.75rem;
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+}

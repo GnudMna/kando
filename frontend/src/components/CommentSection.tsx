@@ -1,12 +1,14 @@
 import type { RowPermission } from "@kando/types";
 import { MAX_COMMENT_CONTENT_LENGTH } from "@kando/types/validation";
-import { useState, useRef, useMemo, type ReactNode } from "react";
+import { useState, useRef, useMemo, useEffect, type ReactNode } from "react";
 import { Trash2, Plus, GripVertical } from "lucide-react";
 import type { LocalTaskComment, TempId } from "../types";
 import { POSITION_GAP } from "../utils/constants";
 import { isTemp, tempId } from "../utils/localId";
+import type { CommentDraft } from "../utils/taskDrafts";
 import { useCurrentUser } from "../context/useCurrentUser";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { isCancelEscape } from "../utils/keyboard";
 
 const URL_REGEX = /https?:\/\/[^\s<>'"]+/g;
 
@@ -97,6 +99,8 @@ interface CommentSectionProps {
   onDeleteComment?: (id: number) => Promise<void>;
   /** 行の所有者は、他人のコメントも削除できる */
   isRowOwner?: boolean;
+  /** 追加欄・編集欄の入力内容が変わるたびに呼ぶ */
+  onDraftChange?: (draft: CommentDraft) => void;
 }
 
 /**
@@ -109,6 +113,7 @@ interface CommentSectionProps {
  * @param taskId - 親タスク ID(新規コメント作成時に使用)
  * @param onCommentsChange - コメント配列を更新するコールバック
  * @param isRowOwner - ログインユーザーが行の所有者か
+ * @param onDraftChange - 未確定の入力内容を親へ知らせるコールバック
  * @returns コメントセクションの JSX 要素
  */
 export function CommentSection({
@@ -120,6 +125,7 @@ export function CommentSection({
   onUpdateComment,
   onDeleteComment,
   isRowOwner = false,
+  onDraftChange,
 }: CommentSectionProps) {
   const canEdit = permission === "edit";
   const currentUser = useCurrentUser();
@@ -152,6 +158,22 @@ export function CommentSection({
   const [editingCommentContent, setEditingCommentContent] = useState("");
   const [newCommentContent, setNewCommentContent] = useState("");
   const [addingComment, setAddingComment] = useState(false);
+
+  useEffect(() => {
+    onDraftChange?.({
+      newContent: addingComment ? newCommentContent : "",
+      editing:
+        editingCommentId === null
+          ? null
+          : { id: editingCommentId, content: editingCommentContent },
+    });
+  }, [
+    onDraftChange,
+    addingComment,
+    newCommentContent,
+    editingCommentId,
+    editingCommentContent,
+  ]);
 
   /**
    * 入力テキストから新規コメントを作成してリストに追加する。
@@ -193,11 +215,27 @@ export function CommentSection({
   };
 
   /**
-   * コメントのインライン編集を開始する。
+   * コメントのインライン編集を開始する。別のコメントを編集中なら、その内容を先に確定する。
+   * `comment` 権限では確定がすぐ投稿になるため、変更がある間は切り替えない。
    * @param commentId - 編集対象コメント ID
    * @param content - 編集初期内容
    */
   const beginCommentEdit = (commentId: number | TempId, content: string) => {
+    if (editingCommentId !== null) {
+      if (canEdit) {
+        saveCommentEdit(editingCommentId);
+      } else {
+        const current = comments.find((c) => c.id === editingCommentId);
+        const edited = editingCommentContent.trim();
+        if (current && edited && edited !== current.content) {
+          setActionError(
+            "編集中のコメントを、保存するかキャンセルしてください。",
+          );
+          return;
+        }
+        setActionError(null);
+      }
+    }
     setEditingCommentId(commentId);
     setEditingCommentContent(content);
   };
@@ -236,6 +274,7 @@ export function CommentSection({
    * インライン編集をキャンセルして編集状態をリセットする。
    */
   const cancelCommentEdit = () => {
+    setActionError(null);
     setEditingCommentId(null);
     setEditingCommentContent("");
   };
@@ -423,7 +462,7 @@ export function CommentSection({
                       if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
                         saveCommentEdit(comment.id);
                       }
-                      if (e.key === "Escape") {
+                      if (isCancelEscape(e)) {
                         e.preventDefault();
                         cancelCommentEdit();
                       }
@@ -516,7 +555,7 @@ export function CommentSection({
               if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
                 addComment();
               }
-              if (e.key === "Escape") {
+              if (isCancelEscape(e)) {
                 e.preventDefault();
                 setAddingComment(false);
                 setNewCommentContent("");

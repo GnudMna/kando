@@ -15,6 +15,7 @@ function renderToolbar(
   const props: ComponentProps<typeof BoardToolbar> = {
     isAddingRow: false,
     newRowTitle: "",
+    isSubmittingRow: false,
     onNewRowTitleChange: vi.fn(),
     onSubmitAddRow: vi.fn(),
     onCancelAddRow: vi.fn(),

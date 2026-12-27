@@ -29,7 +29,7 @@
 - `scripts/windows/*.bat` (DB バックアップ・復元) と `scripts/common/*.bat` は ASCII のみで書く (日本語を入れない)。cmd は UTF-8 の bat を `chcp 65001` でも誤読し、コメントや echo の一部をコマンドとして実行する。改行は CRLF (`.gitattributes` で保証)
 - 環境変数を追加・変更するときは `.env.example` と `backend/README.md` の表をそろえる。Compose で渡す変数なら `docs/user/getting-started.md` の表も更新する
 - API のエンドポイントや挙動を変えたら `docs/dev/api.md` を更新する。画面の操作が変わったら利用者向けの `docs/user/usage.md` も更新する
-- 利用者に影響する変更は `CHANGELOG.md` の `[Unreleased]` に同じコミットで追記する (書き方は [docs/dev/contributing.md の CHANGELOG](docs/dev/contributing.md#changelog))
+- 利用者に影響する変更は `CHANGELOG.md` の `Unreleased` に同じコミットで追記する (書き方は [docs/dev/contributing.md の CHANGELOG](docs/dev/contributing.md#changelog))
 - `.env` は読まない・変更しない (`.claude/settings.json` で拒否している)。値の確認が要るときは `.env.example` を見る
 
 ## Git

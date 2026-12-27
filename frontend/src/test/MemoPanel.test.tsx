@@ -26,6 +26,7 @@ import { ApiError } from "../api/client";
 import { createQueryWrapper } from "./testUtils";
 import { createQueryClient } from "../api/queryClient";
 import { queryKeys } from "../api/queryKeys";
+import { flushPendingSaves, resetPendingSaves } from "../api/pendingSaves";
 
 vi.mock("../api/memos");
 vi.mock("../hooks/useDraggable", () => ({
@@ -76,6 +77,7 @@ describe("MemoPanel", () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    resetPendingSaves();
     // 一覧は本文を含まない。本文は fetchMemo で個別取得する
     vi.mocked(fetchMemos).mockResolvedValue(
       sampleMemos.map(({ content: _content, ...summary }) => summary),
@@ -383,6 +385,231 @@ describe("MemoPanel", () => {
     });
   });
 
+  it("ログアウト前の保存で、自動保存を待っている入力を送る", async () => {
+    vi.mocked(updateMemo).mockResolvedValue(sampleMemos[0]);
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "ログアウト直前の入力" },
+    });
+    await act(() => flushPendingSaves());
+
+    expect(updateMemo).toHaveBeenCalledTimes(1);
+    expect(updateMemo).toHaveBeenCalledWith(1, {
+      title: "メモA",
+      content: "ログアウト直前の入力",
+      revision: 1,
+    });
+  });
+
+  it("パネルを閉じたあとも、順番待ちの保存の完了を待てる", async () => {
+    let finishFirst: () => void = () => undefined;
+    vi.mocked(updateMemo)
+      .mockImplementationOnce(
+        () =>
+          new Promise<Memo>((resolve) => {
+            finishFirst = () => resolve({ ...sampleMemos[0], revision: 2 });
+          }),
+      )
+      .mockResolvedValue({ ...sampleMemos[0], revision: 3 });
+
+    const { unmount } = renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    const textarea = screen.getByLabelText("メモ内容");
+    fireEvent.change(textarea, { target: { value: "1回目" } });
+    await act(async () => void flushPendingSaves());
+    fireEvent.change(textarea, { target: { value: "2回目" } });
+    unmount();
+
+    let flushed = false;
+    const flushing = flushPendingSaves().then(() => {
+      flushed = true;
+    });
+    await act(async () => {});
+    expect(flushed).toBe(false);
+
+    await act(async () => {
+      finishFirst();
+      await flushing;
+    });
+    expect(updateMemo).toHaveBeenCalledTimes(2);
+    expect(updateMemo).toHaveBeenLastCalledWith(1, {
+      title: "メモA",
+      content: "2回目",
+      revision: 2,
+    });
+  });
+
+  it("ログアウト前の保存に失敗したことを返し、入力は残す", async () => {
+    vi.mocked(updateMemo).mockRejectedValue(new ApiError("失敗", 500));
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "保存できない入力" },
+    });
+    let saved: boolean | undefined;
+    await act(async () => {
+      saved = await flushPendingSaves();
+    });
+
+    expect(saved).toBe(false);
+    expect(screen.getByDisplayValue("保存できない入力")).toBeInTheDocument();
+  });
+
+  it("閉じた後に確定した保存の失敗も、ログアウト前の確認の対象にする", async () => {
+    vi.mocked(updateMemo).mockRejectedValue(new ApiError("失敗", 500));
+
+    const { unmount } = renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "保存できない入力" },
+    });
+    await act(async () => unmount());
+
+    expect(updateMemo).toHaveBeenCalledTimes(1);
+    await expect(flushPendingSaves()).resolves.toBe(false);
+  });
+
+  it("保存に失敗したメモを削除したら、ログアウト前の確認の対象から外す", async () => {
+    vi.mocked(updateMemo).mockRejectedValue(new ApiError("失敗", 500));
+    vi.mocked(deleteMemo).mockResolvedValue(undefined);
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "保存できない入力" },
+    });
+    await act(async () => void (await flushPendingSaves()));
+    fireEvent.click(screen.getByRole("button", { name: "「メモA」を削除" }));
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
+    await waitFor(() =>
+      expect(screen.queryByText("メモA")).not.toBeInTheDocument(),
+    );
+
+    await expect(flushPendingSaves()).resolves.toBe(true);
+  });
+
+  it("保存に失敗した入力を保存済みの内容へ戻したら、確認の対象から外す", async () => {
+    vi.mocked(updateMemo).mockRejectedValue(new ApiError("失敗", 500));
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    const textarea = screen.getByLabelText("メモ内容");
+    fireEvent.change(textarea, { target: { value: "保存できない入力" } });
+    await act(async () => void (await flushPendingSaves()));
+    fireEvent.change(textarea, { target: { value: "内容A" } });
+
+    await act(async () => {
+      await expect(flushPendingSaves()).resolves.toBe(true);
+    });
+  });
+
+  it("保存中に保存済みの内容へ戻した入力は、失敗しても確認の対象にしない", async () => {
+    let failSave: () => void = () => undefined;
+    vi.mocked(updateMemo).mockImplementation(
+      () =>
+        new Promise<Memo>((_resolve, reject) => {
+          failSave = () => reject(new ApiError("失敗", 500));
+        }),
+    );
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    const textarea = screen.getByLabelText("メモ内容");
+    fireEvent.change(textarea, { target: { value: "保存できない入力" } });
+    await act(async () => void flushPendingSaves());
+    fireEvent.change(textarea, { target: { value: "内容A" } });
+
+    await act(async () => {
+      const flushing = flushPendingSaves();
+      failSave();
+      await expect(flushing).resolves.toBe(true);
+    });
+  });
+
+  it("失敗した入力を破棄して開き直しても、確認の対象に残す", async () => {
+    vi.mocked(updateMemo).mockRejectedValue(new ApiError("失敗", 500));
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "保存できない入力" },
+    });
+    await act(async () => void (await flushPendingSaves()));
+    fireEvent.click(screen.getByText("メモB"));
+    await waitFor(() => screen.getByDisplayValue("内容B"));
+    fireEvent.click(screen.getByText("メモA"));
+    await waitFor(() => screen.getByDisplayValue("内容A"));
+
+    await act(async () => {
+      await expect(flushPendingSaves()).resolves.toBe(false);
+    });
+  });
+
+  it("破棄した入力の失敗は、同じメモを開き直して戻しても確認の対象に残す", async () => {
+    vi.mocked(updateMemo).mockRejectedValue(new ApiError("失敗", 500));
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "破棄される入力" },
+    });
+    await act(async () => void (await flushPendingSaves()));
+    fireEvent.click(screen.getByText("メモB"));
+    await waitFor(() => screen.getByDisplayValue("内容B"));
+    fireEvent.click(screen.getByText("メモA"));
+    await waitFor(() => screen.getByDisplayValue("内容A"));
+
+    const textarea = screen.getByLabelText("メモ内容");
+    fireEvent.change(textarea, { target: { value: "2回目の入力" } });
+    await act(async () => void (await flushPendingSaves()));
+    fireEvent.change(textarea, { target: { value: "内容A" } });
+
+    await act(async () => {
+      await expect(flushPendingSaves()).resolves.toBe(false);
+    });
+  });
+
+  it("保存中に削除したメモは、後で失敗しても確認の対象にしない", async () => {
+    let failSave: () => void = () => undefined;
+    vi.mocked(updateMemo).mockImplementation(
+      () =>
+        new Promise<Memo>((_resolve, reject) => {
+          failSave = () => reject(new ApiError("失敗", 404));
+        }),
+    );
+    vi.mocked(deleteMemo).mockResolvedValue(undefined);
+
+    renderMemoPanel();
+    await waitFor(() => screen.getByDisplayValue("メモA"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "削除前の入力" },
+    });
+    await act(async () => void flushPendingSaves());
+    fireEvent.click(screen.getByRole("button", { name: "「メモA」を削除" }));
+    fireEvent.click(screen.getByRole("button", { name: "削除する" }));
+    await waitFor(() =>
+      expect(screen.queryByText("メモA")).not.toBeInTheDocument(),
+    );
+
+    await act(async () => {
+      failSave();
+      await expect(flushPendingSaves()).resolves.toBe(true);
+    });
+  });
+
   it("ページ離脱時に未保存の入力を keepalive で送信する", async () => {
     vi.mocked(updateMemo).mockResolvedValue(sampleMemos[0]);
 
@@ -605,6 +832,84 @@ describe("MemoPanel", () => {
     });
     expect(vi.mocked(updateMemo).mock.calls[1][1]).toMatchObject({
       revision: 3,
+    });
+  });
+
+  it("メモを選んでいない状態で一覧の順序が変わっても、編集中のメモを切り替えない", async () => {
+    const queryClient = createQueryClient();
+    vi.mocked(updateMemo).mockResolvedValue({
+      ...sampleMemos[0],
+      content: "入力中の文章",
+      revision: 2,
+    });
+    render(<MemoPanel onClose={onClose} />, {
+      wrapper: createQueryWrapper(queryClient),
+    });
+    await waitFor(() => screen.getByDisplayValue("内容A"));
+
+    fireEvent.change(screen.getByLabelText("メモ内容"), {
+      target: { value: "入力中の文章" },
+    });
+    // ほかのタブや共有相手の更新で、別のメモが一覧の先頭になる
+    act(() => {
+      queryClient.setQueryData(
+        queryKeys.memos.list(),
+        [sampleMemos[1], sampleMemos[0]].map(
+          ({ content: _content, ...summary }) => summary,
+        ),
+      );
+    });
+    await waitFor(() =>
+      expect(screen.getAllByRole("listitem")[0]).toHaveTextContent("メモB"),
+    );
+
+    expect(screen.getByLabelText("メモ内容")).toHaveValue("入力中の文章");
+    await waitFor(() => expect(updateMemo).toHaveBeenCalledTimes(1), {
+      timeout: 3000,
+    });
+    expect(updateMemo).toHaveBeenCalledWith(1, {
+      title: "メモA",
+      content: "入力中の文章",
+      revision: 1,
+    });
+  });
+
+  describe("最初に表示したメモが一覧から消えた場合", () => {
+    const renderAndRemoveFirst = async (input?: string) => {
+      const queryClient = createQueryClient();
+      render(<MemoPanel onClose={onClose} />, {
+        wrapper: createQueryWrapper(queryClient),
+      });
+      await waitFor(() => screen.getByDisplayValue("内容A"));
+      if (input !== undefined) {
+        fireEvent.change(screen.getByLabelText("メモ内容"), {
+          target: { value: input },
+        });
+      }
+      // 再取得で、ほかの場所で削除されたメモが一覧から外れる
+      const { content: _content, ...rest } = sampleMemos[1];
+      act(() => {
+        queryClient.setQueryData(queryKeys.memos.list(), [rest]);
+      });
+      await waitFor(() => expect(screen.queryByText("メモA")).toBeNull());
+    };
+
+    it("未入力なら新しい先頭を表示する", async () => {
+      await renderAndRemoveFirst();
+
+      await waitFor(() =>
+        expect(screen.getByLabelText("メモ内容")).toHaveValue("内容B"),
+      );
+      expect(updateMemo).not.toHaveBeenCalled();
+    });
+
+    it("入力していれば別のメモへ切り替えない", async () => {
+      await renderAndRemoveFirst("入力中の文章");
+
+      expect(screen.queryByDisplayValue("内容B")).toBeNull();
+      expect(
+        screen.getByText("メモを選択するか、新しいメモを作成してください。"),
+      ).toBeInTheDocument();
     });
   });
 

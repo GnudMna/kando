@@ -18,12 +18,33 @@
 
 ほかのブラウザ・共有相手への変更の反映は、backend の更新系 API が成功したときに Server-Sent Events (`GET /api/events`) で「変わった」ことだけを通知し、フロントエンドが API で取り直す方式です。通知は backend のプロセス内で配るため、backend は 1 台で動かす前提です (詳細は [API リファレンスの変更通知](api.md#変更通知-apievents))。
 
+## データモデル
+
+| テーブル          | 内容                                                                                                | 親を削除したとき                                                  |
+| ----------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------- |
+| `users`           | ユーザー。`is_admin` が管理者                                                                       | -                                                                 |
+| `user_sessions`   | 端末ごとのログイン。`id` が JWT の `jti` に対応する                                                 | `users` と一緒に削除                                              |
+| `rows`            | 行。`user_id` が所有者                                                                              | `users` と一緒に削除 (ユーザー管理での削除は、先に所有者を移す)   |
+| `row_members`     | 行の共有メンバーと権限 (`permission`)。所有者は入れない                                             | `rows`・`users` と一緒に削除                                      |
+| `row_positions`   | 利用者ごとの行の並び順。無ければ `rows.position` を使う                                             | `rows`・`users` と一緒に削除                                      |
+| `columns`         | ステータス。`row_id` で行に属する                                                                   | `rows` と一緒に削除                                               |
+| `tasks`           | タスク。`column_id` でステータスに属する。`revision` で同時更新を検出する                           | `columns` と一緒に削除                                            |
+| `subtasks`        | サブタスク                                                                                          | `tasks` と一緒に削除                                              |
+| `checklist_items` | チェックリストの項目。`task_id` と `subtask_id` のどちらか一方だけを持つ                            | `tasks`・`subtasks` と一緒に削除                                  |
+| `task_comments`   | コメント。`user_id` が投稿者                                                                        | `tasks` と一緒に削除。投稿者を削除すると `user_id` が NULL になる |
+| `memos`           | メモ。`user_id` が作成者。`shared`・`shared_permission` が共有設定、`revision` で同時更新を検出する | `users` と一緒に削除                                              |
+| `task_memo_links` | タスクとメモの多対多の関連付け                                                                      | `tasks`・`memos` と一緒に削除                                     |
+
+- 行にアクセスできるユーザーと権限は、所有者とメンバーをまとめたビュー `row_access` で判定する ([行の共有](api.md#行の共有))
+- 並び順の `position` は 1000 刻みが基本で、間に入れるときは前後の間の値をクライアントが指定する。ほかと値が重なるときは、サーバーが全体を 1000 刻みに振り直す (`backend/src/utils/positionSlot.ts`)
+- 定義の正は `backend/migrations/` ([マイグレーション履歴](../../backend/README.md#マイグレーション履歴))
+
 ## セキュリティヘッダー
 
 | 配信元         | 内容                                                                                                                                                                                         |
 | -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Nginx（SPA）   | `Content-Security-Policy`（スクリプトは `'self'` のみ。外部許可は Google Fonts の CSS / フォントだけ）、`X-Frame-Options`、`X-Content-Type-Options`、`Referrer-Policy`、`Permissions-Policy` |
-| Express（API） | `helmet` の既定ヘッダー。Swagger UI が使う unpkg とインラインスクリプトの許可は `/api/docs` だけに、nonce 付き CSP で限定                                                                    |
+| Express（API） | `helmet` の既定ヘッダー。Swagger UI が使うインラインスクリプトの許可は `/api/docs` だけに、nonce 付き CSP で限定                                                                             |
 
 フロントエンドで外部のスクリプト・スタイル・フォントを追加する場合は、`frontend/nginx.conf` の CSP も更新してください。
 

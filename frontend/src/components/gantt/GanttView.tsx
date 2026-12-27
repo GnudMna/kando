@@ -154,6 +154,7 @@ export function GanttView({
       period={period}
       onPeriodChange={changePeriod}
       currentDates={rangeToDates(range)}
+      truncated={range.truncated}
     />
   );
 

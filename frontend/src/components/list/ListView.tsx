@@ -1,9 +1,17 @@
 import { RowPermissionContext } from "../../context/rowPermissionContext";
-import { Fragment } from "react";
-import { Plus } from "lucide-react";
+import { Fragment, useCallback, useMemo, useState } from "react";
+import { ArrowDown, ArrowUp, Plus } from "lucide-react";
 import type { Column, Row, Task } from "../../types";
 import type { DueHighlightResult } from "../../utils/dueDate";
 import { isE2eTestMode } from "../../utils/e2e";
+import {
+  buildListEntries,
+  DEFAULT_LIST_SORT,
+  parseListSort,
+  toggleListSort,
+  type ListSort,
+  type ListSortKey,
+} from "../../utils/listSort";
 import { useReportAllRows, useVirtualRows } from "../../hooks/useVirtualRows";
 import { RowPlaceholder } from "../kanban/RowPlaceholder";
 import { ListTaskRow } from "./ListTaskRow";
@@ -12,6 +20,28 @@ import { ListTaskRow } from "./ListTaskRow";
 const LIST_ROW_ESTIMATE = 280;
 
 const NO_UNLOADED_ROWS: ReadonlySet<number> = new Set();
+
+/** 並び順を保存する localStorage のキー。 */
+export const LIST_SORT_STORAGE_KEY = "kando-list-sort";
+
+/** 並べ替えられる列の見出し。 */
+const SORTABLE_COLUMNS: { key: ListSortKey; label: string }[] = [
+  { key: "title", label: "タスク" },
+  { key: "status", label: "ステータス" },
+  { key: "due", label: "期限" },
+];
+
+/**
+ * 保存済みの並び順を読み込む。localStorage が使えない環境では既定の並び順にする。
+ * @returns 並び順
+ */
+function loadListSort(): ListSort {
+  try {
+    return parseListSort(window.localStorage.getItem(LIST_SORT_STORAGE_KEY));
+  } catch {
+    return DEFAULT_LIST_SORT;
+  }
+}
 
 /** `ListView` コンポーネントの props。 */
 interface Props {
@@ -25,11 +55,17 @@ interface Props {
   taskDueHighlights: Map<number, DueHighlightResult>;
   /** サブタスク期限の「期限が近い」判定日数 */
   dueSoonDays: number;
-  onRowHeaderRender: (row: Row) => React.ReactNode;
+  /** 行ヘッダーを描画する。`extraActions` は操作ボタンの先頭に加える */
+  onRowHeaderRender: (
+    row: Row,
+    extraActions?: React.ReactNode,
+  ) => React.ReactNode;
   onTaskClick: (task: Task, colId: number) => void;
   onDeleteTask: (colId: number, taskId: number) => void;
   onCopyTask: (colId: number, taskId: number) => void;
   onAddTask: (colId: number, rowId: number) => void;
+  /** 検索中は一致のないステータスが `rows` に含まれず、先頭のステータスを決められないため `false` にする */
+  canAddTask?: boolean;
   onTaskUpdated: (task: Task) => void;
   onTaskPatched: (taskId: number, updater: (prev: Task) => Task) => void;
 }
@@ -38,94 +74,103 @@ interface Props {
 type RowBlockProps = Omit<
   Props,
   "rows" | "unloadedRowIds" | "onVisibleRowsChange" | "scrollToRowId"
-> & { row: Row };
+> & {
+  row: Row;
+  sort: ListSort;
+  onSortChange: (key: ListSortKey) => void;
+};
 
 /**
- * カラム(ステータス)1 つ分のセクション。見出しに件数とタスク追加ボタンを置く。
- * @param props - カラムと行ブロック共通の props
- * @returns セクションの JSX 要素
+ * 列の見出し。列名を押すと、その列で並べ替える。
+ * @param sort - 現在の並び順
+ * @param onSortChange - 並べ替える列の変更コールバック
+ * @returns 見出し行の JSX 要素
  */
-function ListColumnSection({
-  column,
-  row,
-  taskDueHighlights,
-  dueSoonDays,
-  onTaskClick,
-  onDeleteTask,
-  onCopyTask,
-  onAddTask,
-  onTaskUpdated,
-  onTaskPatched,
-}: Omit<RowBlockProps, "onRowHeaderRender"> & { column: Column }) {
-  const doneCount = column.tasks.filter((t) => t.completed).length;
-
+function ListHead({
+  sort,
+  onSortChange,
+}: Pick<RowBlockProps, "sort" | "onSortChange">) {
   return (
-    <section className="list-section" aria-label={column.title}>
-      <div className="list-section-header">
-        <h3 className="list-section-title">{column.title}</h3>
-        <span
-          className="list-section-count"
-          title={`${column.tasks.length} 件中 ${doneCount} 件完了`}
-        >
-          {column.tasks.length}
-        </span>
-        {row.permission === "edit" && (
+    <div className="list-head">
+      {SORTABLE_COLUMNS.map(({ key, label }) => {
+        const active = sort.key === key;
+        const order = sort.direction === "asc" ? "昇順" : "降順";
+        const Arrow = sort.direction === "asc" ? ArrowUp : ArrowDown;
+        return (
           <button
+            key={key}
             type="button"
-            className="list-icon-btn list-section-add"
-            onClick={() => onAddTask(column.id, row.id)}
-            aria-label={`「${column.title}」にタスクを追加`}
-            title="タスクを追加"
+            className={`list-head-btn list-head-${key}${active ? " is-active" : ""}`}
+            onClick={() => onSortChange(key)}
+            aria-label={`${label}で並べ替え${active ? ` (現在: ${order})` : ""}`}
           >
-            <Plus size={15} />
+            {label}
+            {active && <Arrow size={12} />}
           </button>
-        )}
-      </div>
-
-      {column.tasks.length > 0 && (
-        <div className="list-section-body">
-          {column.tasks.map((task) => (
-            <ListTaskRow
-              key={task.id}
-              task={task}
-              columnId={column.id}
-              dueHighlight={taskDueHighlights.get(task.id)}
-              dueSoonDays={dueSoonDays}
-              onTaskClick={onTaskClick}
-              onDeleteTask={onDeleteTask}
-              onCopyTask={onCopyTask}
-              onTaskUpdated={onTaskUpdated}
-              onTaskPatched={onTaskPatched}
-            />
-          ))}
-        </div>
-      )}
-    </section>
+        );
+      })}
+      <span className="list-head-label">進捗・コメント</span>
+    </div>
   );
 }
 
 /**
- * 1行分のリストビューブロックを描画する。タスクはカラム(ステータス)ごとにまとめる。
+ * 1行分のリストビューブロックを描画する。全ステータスのタスクを 1 つの表にまとめる。
  * @param props - `RowBlockProps`
  * @returns 行ブロックの JSX 要素
  */
-function ListRowBlock({ row, onRowHeaderRender, ...rest }: RowBlockProps) {
+function ListRowBlock({
+  row,
+  sort,
+  onSortChange,
+  onRowHeaderRender,
+  onAddTask,
+  canAddTask = true,
+  taskDueHighlights,
+  ...rest
+}: RowBlockProps) {
+  const entries = useMemo(
+    () => buildListEntries(row.columns, sort),
+    [row.columns, sort],
+  );
+  const firstColumn: Column | undefined = row.columns[0];
+
   return (
     <RowPermissionContext.Provider value={row.permission}>
       <div className="board-row">
-        {onRowHeaderRender(row)}
+        {onRowHeaderRender(
+          row,
+          canAddTask && firstColumn && row.permission === "edit" && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-compact"
+              onClick={() => onAddTask(firstColumn.id, row.id)}
+              aria-label={`「${firstColumn.title}」にタスクを追加`}
+              title={`「${firstColumn.title}」に追加します`}
+            >
+              <Plus size={14} /> タスクを追加
+            </button>
+          ),
+        )}
         <div className="list-view-body">
-          {row.columns.length === 0 ? (
-            <div className="list-view-empty">カラムがありません</div>
+          {entries.length === 0 ? (
+            <div className="list-view-empty">
+              {firstColumn ? "タスクがありません" : "カラムがありません"}
+            </div>
           ) : (
-            row.columns.map((column) => (
-              <ListColumnSection
-                key={column.id}
-                column={column}
-                row={row}
-                {...rest}
-              />
-            ))
+            <>
+              <ListHead sort={sort} onSortChange={onSortChange} />
+              {entries.map(({ task, columnId, status }) => (
+                <ListTaskRow
+                  key={task.id}
+                  task={task}
+                  columnId={columnId}
+                  status={status}
+                  dueHighlight={taskDueHighlights.get(task.id)}
+                  {...rest}
+                />
+              ))}
+            </>
           )}
         </div>
       </div>
@@ -142,7 +187,8 @@ function ListRowBlock({ row, onRowHeaderRender, ...rest }: RowBlockProps) {
  * @param onTaskClick - タスククリックコールバック
  * @param onDeleteTask - タスク削除コールバック(確認後に呼ばれる)
  * @param onCopyTask - タスクコピーコールバック
- * @param onAddTask - タスク追加コールバック
+ * @param onAddTask - タスク追加コールバック。先頭のステータスに追加する
+ * @param canAddTask - タスクの追加ボタンを出すか
  * @param onTaskUpdated - タスク全体の置き換えコールバック
  * @param onTaskPatched - 最新のタスクへ差分更新を適用するコールバック
  * @returns リストビューの JSX 要素
@@ -154,11 +200,28 @@ export function ListView({
   scrollToRowId = null,
   ...rest
 }: Props) {
+  const [sort, setSort] = useState<ListSort>(loadListSort);
+  const changeSort = useCallback(
+    (key: ListSortKey) => {
+      const next = toggleListSort(sort, key);
+      setSort(next);
+      try {
+        window.localStorage.setItem(
+          LIST_SORT_STORAGE_KEY,
+          JSON.stringify(next),
+        );
+      } catch {
+        // 保存できなくても並べ替えはできるため無視する
+      }
+    },
+    [sort],
+  );
+
   const renderRow = (row: Row) =>
     unloadedRowIds.has(row.id) ? (
       <RowPlaceholder row={row} minHeight={LIST_ROW_ESTIMATE} />
     ) : (
-      <ListRowBlock row={row} {...rest} />
+      <ListRowBlock row={row} sort={sort} onSortChange={changeSort} {...rest} />
     );
 
   if (isE2eTestMode) {

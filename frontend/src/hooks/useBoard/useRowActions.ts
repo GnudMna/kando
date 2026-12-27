@@ -7,14 +7,17 @@ import {
   updateRow,
 } from "../../api/rows";
 import { queryKeys } from "../../api/queryKeys";
+import type { Row } from "../../types";
 import { POSITION_GAP } from "../../utils/constants";
 import {
   addLocalBoardRow,
   applyRowPositions,
   removeBoardRow,
+  updateSearchRows,
 } from "./boardCache";
 import {
-  computeMoveRowPosition,
+  computeMoveRow,
+  type RowMove,
   type RowMoveDirection,
 } from "./boardOptimisticUpdates";
 import type { BoardActionContext } from "./types";
@@ -45,11 +48,12 @@ export function useRowActions({ rowsRef }: BoardActionContext) {
     mutationFn: ({ rowId, title }: { rowId: number; title: string }) =>
       updateRow(rowId, title),
     onSuccess: (updated) => {
-      setBoardRows((rows) =>
+      const rename = (rows: Row[]) =>
         rows.map((r) =>
           r.id === updated.id ? { ...r, title: updated.title } : r,
-        ),
-      );
+        );
+      setBoardRows(rename);
+      updateSearchRows(queryClient, rename);
     },
     onError: onMutationError("行名の変更に失敗しました"),
   });
@@ -65,16 +69,17 @@ export function useRowActions({ rowsRef }: BoardActionContext) {
   });
 
   const moveRowMutation = useMutation({
-    mutationFn: ({ rowId, position }: { rowId: number; position: number }) =>
-      moveRowApi(rowId, position),
-    onMutate: ({ rowId, position }) => {
+    mutationFn: ({
+      rowId,
+      position,
+      afterRowId,
+    }: RowMove & { rowId: number }) => moveRowApi(rowId, position, afterRowId),
+    onMutate: ({ updates }) => {
       const prevPositions = rowsRef.current.map((r) => ({
         id: r.id,
         position: r.position,
       }));
-      setBoardRows((rows) =>
-        applyRowPositions(rows, [{ id: rowId, position }]),
-      );
+      setBoardRows((rows) => applyRowPositions(rows, updates));
       return { prevPositions };
     },
     onSuccess: ({ id, position, rebalanced = [] }) => {
@@ -99,8 +104,10 @@ export function useRowActions({ rowsRef }: BoardActionContext) {
           : POSITION_GAP;
       try {
         await addRowMutation.mutateAsync({ title, position });
+        return true;
       } catch {
         /* mutation onError が UI エラーを処理する */
+        return false;
       }
     },
     [addRowMutation, rowsRef],
@@ -110,8 +117,10 @@ export function useRowActions({ rowsRef }: BoardActionContext) {
     async (rowId: number, title: string) => {
       try {
         await renameRowMutation.mutateAsync({ rowId, title });
+        return true;
       } catch {
         /* mutation onError が UI エラーを処理する */
+        return false;
       }
     },
     [renameRowMutation],
@@ -130,14 +139,10 @@ export function useRowActions({ rowsRef }: BoardActionContext) {
 
   const moveRow = useCallback(
     async (rowId: number, direction: RowMoveDirection) => {
-      const position = computeMoveRowPosition(
-        rowsRef.current,
-        rowId,
-        direction,
-      );
-      if (position === null) return;
+      const move = computeMoveRow(rowsRef.current, rowId, direction);
+      if (move === null) return;
       try {
-        await moveRowMutation.mutateAsync({ rowId, position });
+        await moveRowMutation.mutateAsync({ rowId, ...move });
       } catch {
         /* mutation onError が UI エラーを処理する */
       }

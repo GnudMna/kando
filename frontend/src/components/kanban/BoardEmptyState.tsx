@@ -1,3 +1,4 @@
+import { MAX_ROW_TITLE_LENGTH } from "@kando/types/validation";
 import { Plus, X } from "lucide-react";
 import { InlineNameForm } from "./InlineNameForm";
 
@@ -5,6 +6,7 @@ interface BoardEmptyStatesProps {
   variant: "no-rows" | "no-search-results";
   isAddingRow: boolean;
   newRowTitle: string;
+  isSubmittingRow: boolean;
   onNewRowTitleChange: (value: string) => void;
   onSubmitAddRow: () => void;
   onCancelAddRow: () => void;
@@ -28,6 +30,7 @@ export function BoardEmptyState({
   variant,
   isAddingRow,
   newRowTitle,
+  isSubmittingRow,
   onNewRowTitleChange,
   onSubmitAddRow,
   onCancelAddRow,
@@ -44,8 +47,10 @@ export function BoardEmptyState({
         {isAddingRow ? (
           <InlineNameForm
             label="行のタイトル"
+            maxLength={MAX_ROW_TITLE_LENGTH}
             placeholder="行のタイトルを入力"
             value={newRowTitle}
+            isSubmitting={isSubmittingRow}
             onChange={onNewRowTitleChange}
             onSubmit={onSubmitAddRow}
             onCancel={onCancelAddRow}

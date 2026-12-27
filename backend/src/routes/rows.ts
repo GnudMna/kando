@@ -89,8 +89,8 @@ router.put(
       res.status(400).json({ error: "Invalid ID" });
       return;
     }
-    const { position } = req.body as MoveRowBody;
-    const moved = await moveRow(id, position, req.userId!);
+    const { position, after_row_id } = req.body as MoveRowBody;
+    const moved = await moveRow(id, position, req.userId!, after_row_id);
     res.json(withRebalanced(moved.row, moved.rebalanced));
   }),
 );

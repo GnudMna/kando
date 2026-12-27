@@ -31,9 +31,7 @@ export function assignPosition(
   movingId: number | null,
   requested: number,
 ): { position: number; rebalance: PositionSlot[] } {
-  const sorted = slots
-    .filter((slot) => slot.id !== movingId)
-    .sort((a, b) => a.position - b.position || a.id - b.id);
+  const sorted = sortOthers(slots, movingId);
 
   const requestedIsFree =
     Number.isFinite(requested) &&
@@ -44,7 +42,68 @@ export function assignPosition(
   }
 
   const found = sorted.findIndex((slot) => slot.position > requested);
-  const insertAt = found === -1 ? sorted.length : found;
+  return renumber(sorted, found === -1 ? sorted.length : found);
+}
+
+/**
+ * 指定したアイテムの直後に置く。希望位置が前後の間に収まるときはその値を使い、
+ * 収まらないとき (前後が同じ値を含む) は並び全体を 1000 刻みに振り直す。
+ * 直後を指定できないとき (対象が並びに無い) は {@link assignPosition} と同じ。
+ * @param slots - ロック済みの既存アイテム
+ * @param movingId - 移動対象の ID
+ * @param afterId - 直前に来るアイテムの ID。先頭に置く場合は `null`
+ * @param requested - クライアントが希望する position
+ * @returns 採用する position と、他アイテムの振り直し
+ */
+export function assignPositionAfter(
+  slots: PositionSlot[],
+  movingId: number,
+  afterId: number | null,
+  requested: number,
+): { position: number; rebalance: PositionSlot[] } {
+  const sorted = sortOthers(slots, movingId);
+  const afterIndex = sorted.findIndex((slot) => slot.id === afterId);
+  if (afterId !== null && afterIndex === -1) {
+    return assignPosition(slots, movingId, requested);
+  }
+
+  const insertAt = afterIndex + 1;
+  const lower = sorted[insertAt - 1]?.position ?? 0;
+  const upper = sorted[insertAt]?.position ?? Number.POSITIVE_INFINITY;
+  const fits =
+    requested > lower &&
+    requested < upper &&
+    !sorted.some((slot) => tooClose(slot.position, requested));
+  return fits
+    ? { position: requested, rebalance: [] }
+    : renumber(sorted, insertAt);
+}
+
+/**
+ * 移動対象を除いて、表示順に並べる。
+ * @param slots - 既存アイテム
+ * @param movingId - 移動対象の ID。新規追加では `null`
+ * @returns 表示順のアイテム
+ */
+function sortOthers(
+  slots: PositionSlot[],
+  movingId: number | null,
+): PositionSlot[] {
+  return slots
+    .filter((slot) => slot.id !== movingId)
+    .sort((a, b) => a.position - b.position || a.id - b.id);
+}
+
+/**
+ * 移動対象の場所を空けて、並び全体を 1000 刻みに振り直す。
+ * @param sorted - 移動対象を除いた表示順のアイテム
+ * @param insertAt - 移動対象を入れる添字
+ * @returns 移動対象の position と、他アイテムの振り直し
+ */
+function renumber(
+  sorted: PositionSlot[],
+  insertAt: number,
+): { position: number; rebalance: PositionSlot[] } {
   const sequence: Array<PositionSlot | null> = [...sorted];
   sequence.splice(insertAt, 0, null);
 

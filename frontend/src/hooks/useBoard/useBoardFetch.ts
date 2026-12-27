@@ -1,5 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef } from "react";
 import type { SetStateAction } from "react";
 import type { Row } from "../../types";
 import { fetchBoard, fetchRowSummaries } from "../../api/board";
@@ -41,23 +41,18 @@ export type UnloadedCounts = { columns: number; tasks: number };
 /**
  * ボードデータの取得を React Query で管理する。
  * 全行の目次を持ち、行の中身は画面に表示される範囲 (`loadVisibleRows`) だけ取得する。
- * @returns 行データ、読み込み状態、表示範囲の通知関数
+ * @returns 行データ、読み込み状態、再読み込み関数、表示範囲の通知関数
  */
 export function useBoardFetch() {
   const queryClient = useQueryClient();
-  const {
-    error,
-    reportError,
-    clearError: clearContextError,
-  } = useOperationError();
-  const [dismissedFailureCount, setDismissedFailureCount] = useState(0);
+  const { error, reportError, clearError } = useOperationError();
   const rowsRef = useRef<Row[]>([]);
   const boardIndexesRef = useRef<BoardIndexes>({
     rowIndexById: new Map<number, number>(),
     columnLocationByDroppableId: new Map<string, ColumnLocation>(),
   });
 
-  const { data, isLoading, isError, failureCount } = useQuery({
+  const { data, isPending, isLoadingError, refetch } = useQuery({
     queryKey: queryKeys.board.list(),
     queryFn: fetchInitialBoard,
   });
@@ -65,10 +60,7 @@ export function useBoardFetch() {
   const rows = useMemo(() => data?.rows ?? [], [data?.rows]);
   const pending = data?.pending;
   const counts = data?.counts;
-  const fetchErrorMessage =
-    isError && failureCount > dismissedFailureCount
-      ? "ボードの読み込みに失敗しました"
-      : null;
+  const reload = useCallback(() => void refetch(), [refetch]);
 
   /** 中身をまだ取得していない行の ID (読み込み中の枠で表示する) */
   const unloadedRowIds = useMemo(() => {
@@ -93,13 +85,6 @@ export function useBoardFetch() {
     rowsRef.current = rows;
     boardIndexesRef.current = buildBoardIndexes(rows);
   }, [rows]);
-
-  const clearError = useCallback(() => {
-    clearContextError();
-    if (isError) {
-      setDismissedFailureCount(failureCount);
-    }
-  }, [clearContextError, isError, failureCount]);
 
   const setRows = useCallback(
     (action: SetStateAction<Row[]>) => {
@@ -189,11 +174,15 @@ export function useBoardFetch() {
   return {
     rows,
     setRows,
-    isLoading,
+    // オフラインで取得が一時停止している間も、失敗ではなく読み込み中として扱う
+    isLoading: isPending,
+    // 一度も取得できずに失敗した状態。取得済みのあとの取り直しの失敗は、表示中の内容を残すため含めない
+    loadFailed: isLoadingError,
+    reload,
     unloadedRowIds,
     unloadedCounts,
     loadVisibleRows,
-    operationError: error ?? fetchErrorMessage,
+    operationError: error,
     clearError,
     reportError,
     rowsRef,

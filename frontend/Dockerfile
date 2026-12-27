@@ -6,7 +6,7 @@
 # ---- ステージ1: ビルド ----
 # マニフェストとロックファイルを先にコピーして、ソース変更時に pnpm install のキャッシュを再利用する
 FROM node:26-alpine AS build
-RUN npm install -g pnpm@11.13.1
+RUN npm install -g pnpm@12.31.0
 
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./

@@ -1,3 +1,4 @@
+import { MAX_ROW_TITLE_LENGTH } from "@kando/types/validation";
 import { useId } from "react";
 import {
   ChartGantt,
@@ -14,6 +15,7 @@ import { MAX_DUE_SOON_DAYS, normalizeDueSoonDays } from "../../utils/dueDate";
 interface BoardToolbarProps {
   isAddingRow: boolean;
   newRowTitle: string;
+  isSubmittingRow: boolean;
   onNewRowTitleChange: (value: string) => void;
   onSubmitAddRow: () => void;
   onCancelAddRow: () => void;
@@ -24,7 +26,8 @@ interface BoardToolbarProps {
   dueSoonDays: number;
   onDueSoonDaysChange: (value: number) => void;
   boardStats: { rows: number; columns: number; tasks: number };
-  matchedTaskCount: number;
+  /** 検索に失敗して件数が分からないときは `null` */
+  matchedTaskCount: number | null;
   /** 一致が多く、サーバーが件数上限で打ち切ったとき `true` */
   isSearchTruncated: boolean;
   isDeferredSearchActive: boolean;
@@ -40,6 +43,7 @@ interface BoardToolbarProps {
 export function BoardToolbar({
   isAddingRow,
   newRowTitle,
+  isSubmittingRow,
   onNewRowTitleChange,
   onSubmitAddRow,
   onCancelAddRow,
@@ -147,8 +151,10 @@ export function BoardToolbar({
           {isAddingRow ? (
             <InlineNameForm
               label="行のタイトル"
+              maxLength={MAX_ROW_TITLE_LENGTH}
               placeholder="行のタイトルを入力"
               value={newRowTitle}
+              isSubmitting={isSubmittingRow}
               onChange={onNewRowTitleChange}
               onSubmit={onSubmitAddRow}
               onCancel={onCancelAddRow}
@@ -177,7 +183,7 @@ export function BoardToolbar({
           <span className="stat-item">
             <strong>{boardStats.tasks}</strong> タスク
           </span>
-          {isDeferredSearchActive && (
+          {isDeferredSearchActive && matchedTaskCount !== null && (
             <span className="stat-item stat-item-accent">
               <strong>{matchedTaskCount}</strong> 件ヒット
             </span>

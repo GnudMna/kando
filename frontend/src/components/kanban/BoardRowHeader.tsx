@@ -1,20 +1,27 @@
-import { useContext, useState } from "react";
+import { useContext, useState, type ReactNode } from "react";
+import {
+  MAX_COLUMN_TITLE_LENGTH,
+  MAX_ROW_TITLE_LENGTH,
+} from "@kando/types/validation";
 import { ArrowDown, ArrowUp, Plus, Trash2, Users } from "lucide-react";
 import { RowOrderContext } from "../../context/rowOrderContext";
 import type { Row } from "../../types";
-import type { InlineEditState } from "./types";
 import { InlineNameForm } from "./InlineNameForm";
 import { RowMembersDialog } from "./RowMembersDialog";
 import { useCurrentUser } from "../../context/useCurrentUser";
 import { isOwnedBy } from "../../utils/ownership";
+import { isCancelEscape, isSubmitEnter } from "../../utils/keyboard";
 
 interface BoardRowHeaderProps {
   row: Row;
-  editingRow: InlineEditState | null;
-  onEditingRowChange: (state: InlineEditState | null) => void;
-  onSaveRowTitle: () => Promise<void>;
+  /** 操作ボタンの先頭に加える、表示モード固有の操作 */
+  extraActions?: ReactNode;
+  editingRowTitles: ReadonlyMap<number, string>;
+  onEditingRowTitleChange: (rowId: number, title: string | null) => void;
+  onSaveRowTitle: (rowId: number) => Promise<void>;
   addingColumnRowId: number | null;
   newColumnTitle: string;
+  isSubmittingColumn: boolean;
   onNewColumnTitleChange: (value: string) => void;
   onSubmitAddColumn: () => void;
   onCancelAddColumn: () => void;
@@ -31,11 +38,13 @@ interface BoardRowHeaderProps {
  */
 export function BoardRowHeader({
   row,
-  editingRow,
-  onEditingRowChange,
+  extraActions,
+  editingRowTitles,
+  onEditingRowTitleChange,
   onSaveRowTitle,
   addingColumnRowId,
   newColumnTitle,
+  isSubmittingColumn,
   onNewColumnTitleChange,
   onSubmitAddColumn,
   onCancelAddColumn,
@@ -49,6 +58,7 @@ export function BoardRowHeader({
   const isShared = row.member_count > 0 || !isOwner;
   const canEdit = row.permission === "edit";
   const order = useContext(RowOrderContext);
+  const editingTitle = editingRowTitles.get(row.id);
 
   return (
     <div className="board-row-header">
@@ -67,18 +77,17 @@ export function BoardRowHeader({
             </span>
           )}
         </div>
-      ) : editingRow?.id === row.id ? (
+      ) : editingTitle !== undefined ? (
         <input
           autoFocus
           className="board-row-title-input"
-          value={editingRow.title}
-          onChange={(e) =>
-            onEditingRowChange({ ...editingRow, title: e.target.value })
-          }
-          onBlur={() => void onSaveRowTitle()}
+          value={editingTitle}
+          maxLength={MAX_ROW_TITLE_LENGTH}
+          onChange={(e) => onEditingRowTitleChange(row.id, e.target.value)}
+          onBlur={() => void onSaveRowTitle(row.id)}
           onKeyDown={(e) => {
-            if (e.key === "Enter") void onSaveRowTitle();
-            if (e.key === "Escape") onEditingRowChange(null);
+            if (isSubmitEnter(e)) void onSaveRowTitle(row.id);
+            if (isCancelEscape(e)) onEditingRowTitleChange(row.id, null);
           }}
         />
       ) : (
@@ -86,17 +95,20 @@ export function BoardRowHeader({
           type="button"
           className="board-row-title board-title-button"
           title="クリックして編集"
-          onClick={() => onEditingRowChange({ id: row.id, title: row.title })}
+          onClick={() => onEditingRowTitleChange(row.id, row.title)}
         >
           {row.title}
         </button>
       )}
       <div className="board-row-header-actions">
+        {extraActions}
         {addingColumnRowId === row.id ? (
           <InlineNameForm
             label="ステータス名"
+            maxLength={MAX_COLUMN_TITLE_LENGTH}
             placeholder="ステータス名を入力"
             value={newColumnTitle}
+            isSubmitting={isSubmittingColumn}
             onChange={onNewColumnTitleChange}
             onSubmit={onSubmitAddColumn}
             onCancel={onCancelAddColumn}

@@ -141,4 +141,42 @@ describe("reapplyTaskEdits", () => {
 
     expect(revived).toBe(0);
   });
+
+  it("並べ替えただけのサブタスクは、他者が削除したら復活させない", () => {
+    const base = asLocal(taskWithSubtasks);
+    const first = { ...base.subtasks[0], position: 1000 };
+    const second = { ...first, id: 999, position: 2000, checklists: [] };
+    base.subtasks = [first, second];
+    // moveSubtask と同じく、並べ替えた後の順で position を振り直す
+    const mine = {
+      ...base,
+      subtasks: [
+        { ...second, position: 1000 },
+        { ...first, position: 2000 },
+      ],
+    };
+    const latest = { ...base, revision: 2, subtasks: [second] };
+
+    const { task, revived } = reapplyTaskEdits(base, mine, latest);
+
+    expect(revived).toBe(0);
+    expect(task.subtasks.map((s) => s.id)).toEqual([999]);
+  });
+
+  it("サブタスク内のチェックリストを並べ替えただけなら、他者が削除したサブタスクは復活させない", () => {
+    const base = asLocal(taskWithSubtasks);
+    const sub = base.subtasks[0];
+    const item = sub.checklists[0];
+    sub.checklists = [item, { ...item, id: 999 }];
+    const mine = {
+      ...base,
+      subtasks: [{ ...sub, checklists: [...sub.checklists].reverse() }],
+    };
+    const latest = { ...base, revision: 2, subtasks: [] };
+
+    const { task, revived } = reapplyTaskEdits(base, mine, latest);
+
+    expect(revived).toBe(0);
+    expect(task.subtasks).toEqual([]);
+  });
 });

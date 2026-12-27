@@ -11,7 +11,7 @@ set SCRIPT_DIR=%~dp0
 call "%SCRIPT_DIR%..\common\cd-project-root.bat"
 
 set DB_RUNNING=
-for /f %%I in ('docker compose ps --status running --services db ^| findstr /r "^db$"') do set DB_RUNNING=%%I
+for /f %%I in ('docker compose ps --status running --services db') do set DB_RUNNING=%%I
 if not "%DB_RUNNING%"=="db" (
     echo The db service is not running. Start it with: docker compose up -d db
     call "%SCRIPT_DIR%..\common\pause-if-interactive.bat"

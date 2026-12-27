@@ -154,3 +154,41 @@ describe("CommentSection のコメント権限での失敗", () => {
     expect(await screen.findByRole("alert")).toHaveTextContent("通信に失敗");
   });
 });
+
+describe("CommentSection の編集先の切り替え", () => {
+  it("別のコメントを編集し始めると、編集中の内容を反映する", () => {
+    const { onCommentsChange } = renderSection();
+    fireEvent.change(startEditing("コメント1"), {
+      target: { value: "変更" },
+    });
+
+    startEditing("コメント2");
+
+    expect(onCommentsChange).toHaveBeenCalledWith([
+      { ...comments[0], content: "変更" },
+      comments[1],
+    ]);
+  });
+
+  it("コメント権限では投稿せず、編集中の入力を残して知らせる", () => {
+    const onUpdateComment = vi.fn();
+    renderSection({ permission: "comment", onUpdateComment });
+    const input = startEditing("コメント1");
+    fireEvent.change(input, { target: { value: "変更" } });
+
+    fireEvent.click(screen.getByText("コメント2"));
+
+    expect(input).toHaveValue("変更");
+    expect(screen.getByRole("alert")).toHaveTextContent("保存するかキャンセル");
+    expect(onUpdateComment).not.toHaveBeenCalled();
+    click("キャンセル");
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("コメント権限でも、変更が無ければ切り替える", () => {
+    renderSection({ permission: "comment" });
+    startEditing("コメント1");
+
+    expect(startEditing("コメント2")).toBeInTheDocument();
+  });
+});

@@ -7,6 +7,7 @@ REM Usage       : call "%SCRIPT_DIR%..\common\pause-if-interactive.bat"
 REM ========================================================================
 
 if defined CI exit /b 0
+if defined KANDO_NO_PAUSE exit /b 0
 if defined npm_lifecycle_event exit /b 0
 REM Strip quotes first so that & or ^ in the path cannot break the line
 set "CMDLINE=%cmdcmdline:"=%"

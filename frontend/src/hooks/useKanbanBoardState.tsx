@@ -5,11 +5,13 @@ import {
   useEffect,
   useRef,
   useDeferredValue,
+  type ReactNode,
 } from "react";
 import type { DropResult } from "@hello-pangea/dnd";
 import type { Row, Task, ViewMode } from "../types";
 import { fetchTask, type TaskSnapshotPayload } from "../api/tasks";
 import { useMemoMutations } from "./useMemos";
+import { useInlineAdd } from "./useInlineAdd";
 import { countTasks } from "../utils/taskSearch";
 import { taskNeedsDetailLoad } from "../utils/taskSummary";
 import { useBoardSearch } from "./useBoard/useBoardSearch";
@@ -17,7 +19,7 @@ import type { useBoard } from "./useBoard";
 import type {
   ConfirmState,
   EditingTask,
-  InlineEditState,
+  OpenEditingTask,
 } from "../components/kanban/types";
 import { BoardRowHeader } from "../components/kanban/BoardRowHeader";
 import {
@@ -67,14 +69,37 @@ export function useKanbanBoardState(board: BoardApi) {
     if (stored === null) return DEFAULT_DUE_SOON_DAYS;
     return normalizeDueSoonDays(Number(stored));
   });
-  const [editingTask, setEditingTask] = useState<EditingTask | null>(null);
-  const [editingRow, setEditingRow] = useState<InlineEditState | null>(null);
+  // 編集画面で開いているタスク(current)と、切り替えを待っているタスク(pending)
+  const [editor, setEditor] = useState<{
+    current: OpenEditingTask | null;
+    pending: OpenEditingTask | null;
+  }>({ current: null, pending: null });
+  const editingTask = editor.current;
+  const sessionIdRef = useRef(0);
+  // 編集中の行名 (行 ID → 入力値)。保存に失敗した入力が、別の行の編集で消えないよう行ごとに持つ
+  const [editingRowTitles, setEditingRowTitles] = useState<
+    ReadonlyMap<number, string>
+  >(new Map());
+  // 保存の応答待ちの入力値。同じ内容の再送信 (Enter の直後の blur) を止める
+  const savingRowTitlesRef = useRef(new Map<number, string>());
   const [isAddingRow, setIsAddingRow] = useState(false);
-  const [newRowTitle, setNewRowTitle] = useState("");
+  const {
+    title: newRowTitle,
+    setTitle: setNewRowTitle,
+    isSubmitting: isSubmittingRow,
+    reset: resetNewRow,
+    submit: submitNewRow,
+  } = useInlineAdd();
   const [addingColumnRowId, setAddingColumnRowId] = useState<number | null>(
     null,
   );
-  const [newColumnTitle, setNewColumnTitle] = useState("");
+  const {
+    title: newColumnTitle,
+    setTitle: setNewColumnTitle,
+    isSubmitting: isSubmittingColumn,
+    reset: resetNewColumn,
+    submit: submitNewColumn,
+  } = useInlineAdd();
   const [confirmState, setConfirmState] = useState<ConfirmState | null>(null);
   const rowsRef = useRef(rows);
   const { registerOpenTaskHandler } = useAppNavigation();
@@ -87,8 +112,13 @@ export function useKanbanBoardState(board: BoardApi) {
 
   const isSearchActive = searchQuery.trim().length > 0;
   const isDeferredSearchActive = deferredSearchQuery.trim().length > 0;
-  const { searchRows, isSearchTruncated, isSearchLoading } =
-    useBoardSearch(deferredSearchQuery);
+  const {
+    searchRows,
+    isSearchTruncated,
+    isSearchLoading,
+    isSearchError,
+    retrySearch,
+  } = useBoardSearch(deferredSearchQuery);
   const highlightSourceRows = isDeferredSearchActive ? searchRows : rows;
 
   const taskDueHighlights = useMemo(() => {
@@ -167,69 +197,119 @@ export function useKanbanBoardState(board: BoardApi) {
 
   const startAddRow = useCallback(() => {
     setAddingColumnRowId(null);
-    setNewColumnTitle("");
+    resetNewColumn();
     setIsAddingRow(true);
-    setNewRowTitle("");
-  }, []);
+    resetNewRow();
+  }, [resetNewColumn, resetNewRow]);
 
   const cancelAddRow = useCallback(() => {
     setIsAddingRow(false);
-    setNewRowTitle("");
-  }, []);
+    resetNewRow();
+  }, [resetNewRow]);
 
-  const submitAddRow = useCallback(async () => {
-    const title = newRowTitle.trim();
-    if (!title) return;
-    await addRow(title);
-    cancelAddRow();
-  }, [addRow, cancelAddRow, newRowTitle]);
+  const submitAddRow = useCallback(
+    () => submitNewRow(addRow, cancelAddRow),
+    [addRow, cancelAddRow, submitNewRow],
+  );
 
-  const startAddColumn = useCallback((rowId: number) => {
-    setAddingColumnRowId(rowId);
-    setNewColumnTitle("");
-  }, []);
+  const startAddColumn = useCallback(
+    (rowId: number) => {
+      setAddingColumnRowId(rowId);
+      resetNewColumn();
+    },
+    [resetNewColumn],
+  );
 
   const cancelAddColumn = useCallback(() => {
     setAddingColumnRowId(null);
-    setNewColumnTitle("");
-  }, []);
+    resetNewColumn();
+  }, [resetNewColumn]);
 
   const submitAddColumn = useCallback(async () => {
     if (addingColumnRowId === null) return;
-    const title = newColumnTitle.trim();
-    if (!title) return;
-    await addColumn(addingColumnRowId, title);
-    cancelAddColumn();
-  }, [addColumn, addingColumnRowId, cancelAddColumn, newColumnTitle]);
+    await submitNewColumn(
+      (title) => addColumn(addingColumnRowId, title),
+      cancelAddColumn,
+    );
+  }, [addColumn, addingColumnRowId, cancelAddColumn, submitNewColumn]);
 
-  const handleSaveRowTitle = useCallback(async () => {
-    if (!editingRow) return;
-    const title = editingRow.title.trim();
-    if (title) await renameRow(editingRow.id, title);
-    setEditingRow(null);
-  }, [editingRow, renameRow]);
+  const setEditingRowTitle = useCallback(
+    (rowId: number, title: string | null) => {
+      setEditingRowTitles((current) => {
+        const next = new Map(current);
+        if (title === null) next.delete(rowId);
+        else next.set(rowId, title);
+        return next;
+      });
+    },
+    [],
+  );
 
-  const handleAddTask = useCallback((colId: number, rowId: number) => {
-    // サーバーへは保存時に初めて作成する。破棄しても空のタスクが残らない
-    setEditingTask({
-      task: {
-        id: 0,
-        column_id: colId,
-        content: DRAFT_TASK_CONTENT,
-        start_date: null,
-        due_date: null,
-        position: 0,
-        completed: false,
-        revision: 0,
-        subtasks: [],
-        checklists: [],
-        comments: [],
-      },
-      colId,
-      rowId,
-      isNew: true,
+  const handleSaveRowTitle = useCallback(
+    async (rowId: number) => {
+      const input = editingRowTitles.get(rowId);
+      const saving = savingRowTitlesRef.current;
+      if (input === undefined || saving.get(rowId) === input) return;
+      const title = input.trim();
+      if (title) {
+        saving.set(rowId, input);
+        const renamed = await renameRow(rowId, title);
+        if (saving.get(rowId) === input) saving.delete(rowId);
+        // 失敗したら入力した内容を残し、再試行できるようにする
+        if (!renamed) return;
+      }
+      // 応答待ちの間に入力が変わっていたら閉じない
+      setEditingRowTitles((current) => {
+        if (current.get(rowId) !== input) return current;
+        const next = new Map(current);
+        next.delete(rowId);
+        return next;
+      });
+    },
+    [editingRowTitles, renameRow],
+  );
+
+  /**
+   * タスクを編集画面で開く。別のタスクを開いている場合は切り替え待ちにして、
+   * 未保存の入力を確認できる編集画面の側で切り替える。
+   * @param next - 開くタスク
+   */
+  const openEditor = useCallback((next: EditingTask) => {
+    sessionIdRef.current += 1;
+    const opened = { ...next, sessionId: sessionIdRef.current };
+    setEditor(({ current }) => {
+      if (!current) return { current: opened, pending: null };
+      // 開いているタスクをもう一度開いた場合は、入力中の画面をそのまま使う
+      const isSameTask =
+        !current.isNew && !opened.isNew && current.task.id === opened.task.id;
+      return { current, pending: isSameTask ? null : opened };
     });
   }, []);
+
+  const handleAddTask = useCallback(
+    (colId: number, rowId: number) => {
+      // サーバーへは保存時に初めて作成する。破棄しても空のタスクが残らない
+      openEditor({
+        task: {
+          id: 0,
+          column_id: colId,
+          content: DRAFT_TASK_CONTENT,
+          start_date: null,
+          due_date: null,
+          position: 0,
+          completed: false,
+          revision: 0,
+          subtasks: [],
+          checklists: [],
+          comments: [],
+        },
+        colId,
+        rowId,
+        isNew: true,
+      });
+    },
+    [openEditor],
+  );
 
   const handleCreateTask = useCallback(
     async (payload: TaskSnapshotPayload, memoIds: number[]): Promise<Task> => {
@@ -274,16 +354,16 @@ export function useKanbanBoardState(board: BoardApi) {
         try {
           const full = await fetchTask(task.id);
           updateTask(full);
-          setEditingTask({ task: full, colId, isNew: false });
+          openEditor({ task: full, colId, isNew: false });
           return;
         } catch (err) {
           reportError("タスク詳細の読み込みに失敗しました", err);
           return;
         }
       }
-      setEditingTask({ task, colId, isNew: false });
+      openEditor({ task, colId, isNew: false });
     },
-    [updateTask, reportError],
+    [updateTask, reportError, openEditor],
   );
 
   useEffect(() => {
@@ -301,13 +381,13 @@ export function useKanbanBoardState(board: BoardApi) {
       void (async () => {
         try {
           const full = await fetchTask(taskId);
-          setEditingTask({ task: full, colId: full.column_id, isNew: false });
+          openEditor({ task: full, colId: full.column_id, isNew: false });
         } catch (err) {
           reportError("タスク詳細の読み込みに失敗しました", err);
         }
       })();
     });
-  }, [registerOpenTaskHandler, handleEditTask, reportError]);
+  }, [registerOpenTaskHandler, handleEditTask, reportError, openEditor]);
 
   const boardStats = useMemo(() => {
     // 中身を未取得の行は、行の目次にある件数で数える
@@ -328,20 +408,41 @@ export function useKanbanBoardState(board: BoardApi) {
     };
   }, [rows, unloadedCounts]);
 
-  const handleCloseTaskModal = useCallback(() => {
-    setEditingTask(null);
+  /**
+   * 編集画面を閉じる。切り替え待ちのタスクがあれば続けて開く。
+   * @param sessionId - 閉じる画面の識別子。切り替え前の画面の保存が後から終わっても、
+   *   今の画面は閉じない
+   */
+  const handleCloseTaskModal = useCallback((sessionId: number) => {
+    setEditor((prev) =>
+      prev.current?.sessionId === sessionId
+        ? { current: prev.pending, pending: null }
+        : prev,
+    );
+  }, []);
+
+  const handleSwitchTask = useCallback(() => {
+    setEditor((prev) =>
+      prev.pending ? { current: prev.pending, pending: null } : prev,
+    );
+  }, []);
+
+  const handleCancelSwitchTask = useCallback(() => {
+    setEditor((prev) => ({ ...prev, pending: null }));
   }, []);
 
   const renderRowHeader = useCallback(
-    (row: Row) => (
+    (row: Row, extraActions?: ReactNode) => (
       <BoardRowHeader
         row={row}
-        editingRow={editingRow}
-        onEditingRowChange={setEditingRow}
+        extraActions={extraActions}
+        editingRowTitles={editingRowTitles}
+        onEditingRowTitleChange={setEditingRowTitle}
         onSaveRowTitle={handleSaveRowTitle}
         addingColumnRowId={addingColumnRowId}
         newColumnTitle={newColumnTitle}
         onNewColumnTitleChange={setNewColumnTitle}
+        isSubmittingColumn={isSubmittingColumn}
         onSubmitAddColumn={() => void submitAddColumn()}
         onCancelAddColumn={cancelAddColumn}
         onStartAddColumn={startAddColumn}
@@ -353,10 +454,13 @@ export function useKanbanBoardState(board: BoardApi) {
       addingColumnRowId,
       cancelAddColumn,
       confirmAction,
-      editingRow,
+      editingRowTitles,
       handleSaveRowTitle,
+      isSubmittingColumn,
       newColumnTitle,
       removeRow,
+      setEditingRowTitle,
+      setNewColumnTitle,
       startAddColumn,
       submitAddColumn,
     ],
@@ -370,9 +474,13 @@ export function useKanbanBoardState(board: BoardApi) {
     dueSoonDays,
     setDueSoonDays,
     editingTask,
+    isSwitchingTask: editor.pending !== null,
+    handleSwitchTask,
+    handleCancelSwitchTask,
     isAddingRow,
     newRowTitle,
     setNewRowTitle,
+    isSubmittingRow,
     confirmState,
     setConfirmState,
     taskDueHighlights,
@@ -380,6 +488,8 @@ export function useKanbanBoardState(board: BoardApi) {
     isDeferredSearchActive,
     isSearchLoading,
     isSearchTruncated,
+    isSearchError,
+    retrySearch,
     activeRows,
     activeViewMode,
     matchedTaskCount,
@@ -390,11 +500,12 @@ export function useKanbanBoardState(board: BoardApi) {
     startAddRow,
     cancelAddRow,
     submitAddRow,
-    editingRow,
-    setEditingRow,
+    editingRowTitles,
+    setEditingRowTitle,
     addingColumnRowId,
     newColumnTitle,
     setNewColumnTitle,
+    isSubmittingColumn,
     submitAddColumn,
     cancelAddColumn,
     startAddColumn,

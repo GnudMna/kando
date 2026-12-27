@@ -3,6 +3,12 @@
  * フロントエンドが値として import しても zod を巻き込まないよう、zod に依存させない。
  */
 
+/** 行名の最大文字数 */
+export const MAX_ROW_TITLE_LENGTH = 200;
+
+/** ステータス名の最大文字数 */
+export const MAX_COLUMN_TITLE_LENGTH = 200;
+
 /** メモタイトルの最大文字数 */
 export const MAX_MEMO_TITLE_LENGTH = 255;
 

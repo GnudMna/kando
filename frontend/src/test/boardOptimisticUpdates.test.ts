@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   computeMoveColumnUpdate,
   computeMoveTaskUpdate,
+  revertColumnMove,
   revertTaskMove,
 } from "../hooks/useBoard/boardOptimisticUpdates";
 import type { Row } from "../types";
@@ -238,5 +239,55 @@ describe("computeMoveColumnUpdate", () => {
     expect(result).not.toBeNull();
     expect(result!.newRows[0].columns.map((c) => c.id)).toEqual([11, 10]);
     expect(result!.newPosition).toBe(500);
+  });
+});
+
+describe("revertColumnMove", () => {
+  const [first, second] = sampleRows[0].columns;
+  const withColumns = (columns: Row["columns"]): Row[] => [
+    { ...sampleRows[0], columns },
+  ];
+
+  it("移動したカラムだけを元の位置へ戻し、他の変更は保持すること", () => {
+    // 移動の通信中にカラムの改名と追加が成功した状態
+    const added = { ...second, id: 99, position: 3000 };
+    const rows = withColumns([
+      { ...second, title: "改名後" },
+      { ...first, position: 3000 },
+      added,
+    ]);
+
+    const reverted = revertColumnMove(rows, 10, {
+      position: 1000,
+      prevColumnId: null,
+    });
+
+    expect(reverted[0].columns.map((c) => c.id)).toEqual([10, 11, 99]);
+    expect(reverted[0].columns[0].position).toBe(1000);
+    expect(reverted[0].columns[1].title).toBe("改名後");
+  });
+
+  it("position が振り直されていても、直前だったカラムの後ろへ戻すこと", () => {
+    const rows = withColumns([
+      { ...second, position: 500 },
+      { ...first, position: 5000 },
+      { ...second, id: 99, position: 6000 },
+    ]);
+
+    const reverted = revertColumnMove(rows, 11, {
+      position: 2000,
+      prevColumnId: 10,
+    });
+
+    expect(reverted[0].columns.map((c) => c.id)).toEqual([10, 11, 99]);
+    expect(reverted[0].columns[1].position).toBe(5500);
+  });
+
+  it("移動したカラムが削除されていた場合は何もしないこと", () => {
+    const rows = withColumns([second]);
+
+    expect(
+      revertColumnMove(rows, 10, { position: 1000, prevColumnId: null }),
+    ).toBe(rows);
   });
 });

@@ -239,6 +239,48 @@ describe("useTaskEditForm", () => {
     expect(onClose).toHaveBeenCalledWith("saved");
   });
 
+  it("reloadAndReapply で反映先が削除されていても、入力中の内容を残す", async () => {
+    const task = {
+      ...taskWithSubtasks,
+      comments: [
+        {
+          id: 5,
+          task_id: 1,
+          content: "元の本文",
+          created_at: "2026-01-01T00:00:00.000Z",
+          position: 1000,
+          user_id: null,
+          author_name: null,
+        },
+      ],
+    };
+    vi.spyOn(tasksApi, "fetchTask").mockResolvedValue({
+      ...task,
+      subtasks: [],
+      comments: [],
+    });
+    const { result } = renderForm(task);
+    act(() => {
+      result.current.setAddingChecklist(task.subtasks[0].id);
+      result.current.setNewChecklistContent("入力中の項目");
+      result.current.setCommentDraft({
+        newContent: "",
+        editing: { id: 5, content: "直した本文" },
+      });
+    });
+
+    await act(async () => {
+      await result.current.reloadAndReapply();
+    });
+
+    const { subtasks, comments } = result.current.localTask;
+    expect(subtasks[0].checklists.map((c) => c.content)).toContain(
+      "入力中の項目",
+    );
+    expect(comments.map((c) => c.content)).toEqual(["直した本文"]);
+    expect(result.current.addingChecklist).toBeNull();
+  });
+
   it("reloadAndReapply の読み込み中に入力した内容も再適用後に残る", async () => {
     vi.mocked(api.saveTaskSnapshot).mockRejectedValueOnce(
       new ApiError("競合", 409),

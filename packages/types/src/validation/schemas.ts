@@ -20,7 +20,9 @@ import {
   MAX_CHECKLIST_CONTENT_LENGTH,
   MAX_COMMENT_CONTENT_LENGTH,
   MAX_MEMO_CONTENT_LENGTH,
+  MAX_COLUMN_TITLE_LENGTH,
   MAX_MEMO_TITLE_LENGTH,
+  MAX_ROW_TITLE_LENGTH,
   MAX_SUBTASK_CONTENT_LENGTH,
   MAX_TASK_CONTENT_LENGTH,
 } from "./limits.js";
@@ -74,30 +76,34 @@ export const addRowMemberBodySchema = z.object({
 
 /** 行作成リクエストボディ */
 export const createRowBodySchema = z.object({
-  title: requiredString("title", 200),
+  title: requiredString("title", MAX_ROW_TITLE_LENGTH),
   position: positiveNumberField("position"),
 });
 
 /** 行タイトル更新リクエストボディ */
 export const updateRowTitleBodySchema = z.object({
-  title: requiredString("title", 200),
+  title: requiredString("title", MAX_ROW_TITLE_LENGTH),
 });
 
 /** 行移動リクエストボディ */
 export const moveRowBodySchema = z.object({
   position: positiveNumberField("position"),
+  /** 直前に来る行。先頭は `null`。position が同じ値の行の間に置くために使う */
+  after_row_id: idField("after_row_id", { required: false })
+    .nullable()
+    .optional(),
 });
 
 /** カラム作成リクエストボディ */
 export const createColumnBodySchema = z.object({
-  title: requiredString("title", 200),
+  title: requiredString("title", MAX_COLUMN_TITLE_LENGTH),
   position: positiveNumberField("position"),
   row_id: idField("row_id"),
 });
 
 /** カラムタイトル更新リクエストボディ */
 export const updateColumnTitleBodySchema = z.object({
-  title: requiredString("title", 200),
+  title: requiredString("title", MAX_COLUMN_TITLE_LENGTH),
 });
 
 /** カラム移動リクエストボディ */

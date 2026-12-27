@@ -1,5 +1,7 @@
 import { useEffect, useId } from "react";
 import { createPortal } from "react-dom";
+import { useOverlayDismiss } from "../hooks/useOverlayDismiss";
+import { isImeComposing } from "../utils/keyboard";
 
 /** `ConfirmDialog` コンポーネントの props。 */
 interface Props {
@@ -37,10 +39,11 @@ export function ConfirmDialog({
 }: Props) {
   const titleId = useId();
   const descriptionId = useId();
+  const overlayHandlers = useOverlayDismiss(onCancel);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.isComposing) return;
+      if (e.key !== "Escape" || isImeComposing(e)) return;
       e.preventDefault();
       onCancel();
     };
@@ -52,7 +55,7 @@ export function ConfirmDialog({
   return createPortal(
     <div
       className="modal-overlay confirm-dialog-overlay"
-      onClick={onCancel}
+      {...overlayHandlers}
       data-testid="confirm-dialog-overlay"
     >
       <div

@@ -777,6 +777,16 @@ describe("tasksService", () => {
         "2026-05-20",
         1000,
       ]);
+      const insertComment = client.query.mock.calls.find(([sql]) =>
+        String(sql).includes("INSERT INTO task_comments"),
+      );
+      expect(insertComment?.[1]).toEqual([
+        2,
+        ["コメント"],
+        [1000],
+        [5],
+        ["2026-01-01T00:00:00.000Z"],
+      ]);
       expect(client.query).toHaveBeenCalledWith("COMMIT");
       expect(client.release).toHaveBeenCalledTimes(1);
     });

@@ -8,6 +8,7 @@ import {
   getGanttBar,
   getSubtaskSchedule,
   isGanttOverdue,
+  MAX_GANTT_PERIOD_DAYS,
   parseGanttPeriod,
   rangeToDates,
   resolveGanttRange,
@@ -64,6 +65,67 @@ describe("computeGanttRange", () => {
     expect(range.startMs + (range.days - 1) * DAY_MS).toBe(
       Date.UTC(2027, 2, 1) + 21 * DAY_MS,
     );
+  });
+});
+
+describe("computeGanttRange (上限を超える日付)", () => {
+  const endOf = (range: { startMs: number; days: number }) =>
+    range.startMs + (range.days - 1) * DAY_MS;
+
+  it.each([
+    ["遠い未来", { due_date: "9999-12-31" }],
+    ["遠い過去", { due_date: "1000-01-01" }],
+    ["両側", { start_date: "1000-01-01", due_date: "9999-12-31" }],
+  ])("%sの日付があっても最大日数に収め、今日を含む", (_, dates) => {
+    const range = computeGanttRange(rowsWith({ ...baseTask, ...dates }), today);
+
+    expect(range.truncated).toBe(true);
+    expect(range.days).toBe(MAX_GANTT_PERIOD_DAYS);
+    expect(new Date(range.startMs).getUTCDay()).toBe(1);
+    expect(range.startMs).toBeLessThanOrEqual(today);
+    expect(endOf(range)).toBeGreaterThanOrEqual(today);
+  });
+
+  it("余白を除けば全部の日付が入るなら、絞った扱いにしない", () => {
+    const range = computeGanttRange(
+      rowsWith({
+        ...baseTask,
+        start_date: "2026-12-16",
+        due_date: "2029-11-20",
+      }),
+      today,
+    );
+
+    expect(range.truncated).toBeUndefined();
+    expect(range.days).toBeLessThanOrEqual(MAX_GANTT_PERIOD_DAYS);
+    expect(range.startMs).toBeLessThanOrEqual(today);
+    expect(endOf(range)).toBeGreaterThanOrEqual(Date.UTC(2029, 10, 20));
+  });
+
+  it("先の日付が遠ければ、過去は約 1 年分を残す", () => {
+    const range = computeGanttRange(
+      rowsWith(
+        { ...baseTask, start_date: "2020-01-01" },
+        { ...baseTask, id: 2, due_date: "9999-12-31" },
+      ),
+      today,
+    );
+
+    expect(range.startMs).toBeLessThanOrEqual(today - 365 * DAY_MS);
+    expect(range.startMs).toBeGreaterThan(today - 372 * DAY_MS);
+  });
+
+  it("過去だけが遠ければ、先の日付を残して過去側を切る", () => {
+    const range = computeGanttRange(
+      rowsWith(
+        { ...baseTask, start_date: "2000-01-01" },
+        { ...baseTask, id: 2, due_date: "2027-02-01" },
+      ),
+      today,
+    );
+
+    // 月曜日にそろえる分、末尾の余白は最大 6 日短くなる
+    expect(endOf(range)).toBeGreaterThanOrEqual(Date.UTC(2027, 1, 1));
   });
 });
 

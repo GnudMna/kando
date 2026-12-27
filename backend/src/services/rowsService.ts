@@ -19,7 +19,11 @@ import {
 } from "../repositories/rowsRepository.js";
 import { insertColumn } from "../repositories/columnsRepository.js";
 import { fetchUserByUsername } from "../repositories/usersRepository.js";
-import { assignPosition, type PositionSlot } from "../utils/positionSlot.js";
+import {
+  assignPosition,
+  assignPositionAfter,
+  type PositionSlot,
+} from "../utils/positionSlot.js";
 
 const DEFAULT_COLUMN_TITLES = ["未着手", "進行中", "完了"];
 const DEFAULT_COLUMN_POSITION_GAP = 1000;
@@ -119,6 +123,7 @@ export async function updateRowTitle(
  * @param id - 行 ID
  * @param position - 新しい表示順
  * @param userId - リクエストユーザー ID
+ * @param afterRowId - 直前に来る行 ID。先頭は `null`、省略すると position だけで決める
  * @returns 移動した行の position と、振り直された他の行の position
  * @throws NotFoundError 行が見つからない、またはアクセスできない場合
  */
@@ -126,6 +131,7 @@ export async function moveRow(
   id: number,
   position: number,
   userId: number,
+  afterRowId?: number | null,
 ): Promise<{ row: PositionSlot; rebalanced: PositionSlot[] }> {
   return withTransaction(async (client) => {
     await lockUserRowOrder(client, userId);
@@ -133,7 +139,10 @@ export async function moveRow(
     if (!slots.some((slot) => slot.id === id)) {
       throw new NotFoundError("Row not found");
     }
-    const placed = assignPosition(slots, id, position);
+    const placed =
+      afterRowId === undefined
+        ? assignPosition(slots, id, position)
+        : assignPositionAfter(slots, id, afterRowId, position);
     const row = { id, position: placed.position };
     await upsertRowPositions(client, userId, [row, ...placed.rebalance]);
     return { row, rebalanced: placed.rebalance };

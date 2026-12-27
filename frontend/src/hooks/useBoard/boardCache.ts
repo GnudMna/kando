@@ -45,6 +45,23 @@ export function withoutPending(
 }
 
 /**
+ * 取得済みの行を `stale` にし、サーバーの内容を取り直させる。表示は取り直すまで手元の内容のまま。
+ * 更新が進行中の場合は、すべて終わってから取り直す。
+ * @param queryClient - React Query クライアント
+ * @param rowId - 取り直す行 ID
+ */
+export function markBoardRowStale(
+  queryClient: QueryClient,
+  rowId: number,
+): void {
+  queryClient.setQueryData<BoardCache>(queryKeys.board.list(), (old) =>
+    old
+      ? { ...old, pending: { ...old.pending, [rowId]: "stale" as const } }
+      : old,
+  );
+}
+
+/**
  * ローカルで作成した行をキャッシュ末尾へ追加する。中身は作成時の応答で最新のため取り直さない。
  * @param queryClient - React Query クライアント
  * @param row - 追加する行
@@ -62,7 +79,7 @@ export function addLocalBoardRow(queryClient: QueryClient, row: Row): void {
 }
 
 /**
- * 行をキャッシュから削除する。
+ * 行をボードと検索結果のキャッシュから削除する。
  * @param queryClient - React Query クライアント
  * @param rowId - 削除する行 ID
  */
@@ -75,6 +92,7 @@ export function removeBoardRow(queryClient: QueryClient, rowId: number): void {
       pending: withoutPending(old.pending, [rowId]),
     };
   });
+  updateSearchRows(queryClient, (rows) => rows.filter((r) => r.id !== rowId));
 }
 
 /**

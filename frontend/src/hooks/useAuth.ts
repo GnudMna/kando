@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from "react";
 import * as api from "../api";
 import { setOnUnauthorized } from "../api";
 import { queryClient } from "../api/queryClient";
+import { flushPendingSaves, resetPendingSaves } from "../api/pendingSaves";
 
 /** 認証フローの現在フェーズ。 */
 export type AuthStatus =
@@ -22,8 +23,17 @@ export interface UseAuthReturn {
   login: (username: string, password: string) => Promise<void>;
   /** 新規ユーザー登録(失敗時は `error` にメッセージを設定) */
   register: (username: string, password: string) => Promise<void>;
-  /** ログアウト処理(成功時のみキャッシュを破棄して未ログインへ遷移。失敗時は `error` に設定) */
+  /**
+   * ログアウト処理(成功時のみキャッシュを破棄して未ログインへ遷移。失敗時は `error` に設定)。
+   * 未保存の入力を保存できなかった場合は中断し、`logoutUnsaved` を `true` にする
+   */
   logout: () => Promise<void>;
+  /** 保存できない入力があり、ログアウトするかの確認を待っているか */
+  logoutUnsaved: boolean;
+  /** 未保存の入力を破棄してログアウトする */
+  confirmLogout: () => Promise<void>;
+  /** ログアウトをやめる */
+  cancelLogout: () => void;
   /** 直近の認証エラーメッセージ。なければ `null` */
   error: string | null;
   /** 表示中のエラーメッセージをクリアする */
@@ -60,10 +70,13 @@ async function resolveAuthStatus(): Promise<AuthStatus> {
 export function useAuth(): UseAuthReturn {
   const [status, setStatus] = useState<AuthStatus>("checking");
   const [error, setError] = useState<string | null>(null);
+  const [logoutUnsaved, setLogoutUnsaved] = useState(false);
 
   // 401 受信時に強制ログアウトするコールバックを登録する
   const handleUnauthorized = useCallback(() => {
     queryClient.clear();
+    resetPendingSaves();
+    setLogoutUnsaved(false);
     setStatus("unauthenticated");
   }, []);
 
@@ -124,8 +137,7 @@ export function useAuth(): UseAuthReturn {
     }
   }, []);
 
-  const logout = useCallback(async () => {
-    setError(null);
+  const endSession = useCallback(async () => {
     try {
       await api.logout();
     } catch (err) {
@@ -134,10 +146,40 @@ export function useAuth(): UseAuthReturn {
       return;
     }
     queryClient.clear();
+    resetPendingSaves();
     setStatus("unauthenticated");
   }, []);
 
+  const logout = useCallback(async () => {
+    setError(null);
+    // セッションが消えたあとの保存は 401 になるため、先に保存し終える
+    if (!(await flushPendingSaves())) {
+      setLogoutUnsaved(true);
+      return;
+    }
+    await endSession();
+  }, [endSession]);
+
+  const confirmLogout = useCallback(async () => {
+    setLogoutUnsaved(false);
+    setError(null);
+    await endSession();
+  }, [endSession]);
+
+  const cancelLogout = useCallback(() => setLogoutUnsaved(false), []);
+
   const clearError = useCallback(() => setError(null), []);
 
-  return { status, login, register, logout, error, clearError, retry };
+  return {
+    status,
+    login,
+    register,
+    logout,
+    logoutUnsaved,
+    confirmLogout,
+    cancelLogout,
+    error,
+    clearError,
+    retry,
+  };
 }

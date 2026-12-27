@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Router } from "express";
@@ -11,6 +12,12 @@ const currentDir = dirname(fileURLToPath(import.meta.url));
 /** ソース実行時は `src/routes/`、本番は `dist/routes/` のどちらも 2 つ上が backend ルート。 */
 const backendRoot = join(currentDir, "..", "..");
 const specPath = join(backendRoot, "openapi", "openapi.json");
+/** `swagger-ui-dist` パッケージの配置先。 */
+const swaggerUiRoot = dirname(
+  createRequire(import.meta.url).resolve("swagger-ui-dist/package.json"),
+);
+/** 配信する Swagger UI のファイル。パッケージ内のほかのファイルは公開しない。 */
+const swaggerUiFiles = ["swagger-ui.css", "swagger-ui-bundle.js"];
 
 /** ビルド時に生成した OpenAPI 仕様(初回読み込み後キャッシュ)。 */
 let cachedSpec: Record<string, unknown> | null = null;
@@ -40,20 +47,33 @@ router.get(
 );
 
 /**
+ * GET /api/docs/swagger-ui.css, /api/docs/swagger-ui-bundle.js
+ * Swagger UI の静的ファイルを返す。外部 CDN は使わず、同じオリジンから配信する。
+ */
+for (const file of swaggerUiFiles) {
+  router.get(`/docs/${file}`, (_req, res, next) => {
+    // root を指定しないと、pnpm の `.pnpm` ディレクトリがドットファイル扱いになり 404 になる
+    res.sendFile(file, { root: swaggerUiRoot }, (err) => {
+      if (err) next(err);
+    });
+  });
+}
+
+/**
  * GET /api/docs
  * Swagger UI で API 仕様を閲覧する HTML ページを返す。
  */
 router.get("/docs", (_req, res) => {
   const nonce = randomBytes(16).toString("base64");
-  // Swagger UI の配信元(unpkg)とインライン実行はこのページだけに許可する。インラインスクリプトは nonce で限定
+  // インライン実行はこのページだけに許可し、インラインスクリプトは nonce で限定する
   res.setHeader(
     "Content-Security-Policy",
     [
       "default-src 'self'",
-      `script-src 'self' 'nonce-${nonce}' https://unpkg.com`,
-      "style-src 'self' 'unsafe-inline' https://unpkg.com",
-      "img-src 'self' data: https:",
-      "font-src 'self' https://unpkg.com",
+      `script-src 'self' 'nonce-${nonce}'`,
+      "style-src 'self' 'unsafe-inline'",
+      "img-src 'self' data:",
+      "font-src 'self'",
       "connect-src 'self'",
       "object-src 'none'",
       "base-uri 'self'",
@@ -66,16 +86,18 @@ router.get("/docs", (_req, res) => {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Kando API Docs</title>
-  <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css" />
+  <link rel="stylesheet" href="/api/docs/swagger-ui.css" />
 </head>
 <body>
   <div id="swagger-ui"></div>
-  <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js" crossorigin></script>
+  <script src="/api/docs/swagger-ui-bundle.js"></script>
   <script nonce="${nonce}">
     SwaggerUIBundle({
       url: "/api/openapi.json",
       dom_id: "#swagger-ui",
       deepLinking: true,
+      // 仕様の検証に外部サービス (validator.swagger.io) を使わない
+      validatorUrl: null,
       presets: [SwaggerUIBundle.presets.apis],
       layout: "BaseLayout",
     });

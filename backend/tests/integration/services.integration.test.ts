@@ -17,6 +17,7 @@ import {
   createMemo,
   getMemo,
   linkTaskToMemo,
+  listMemos,
   setMemoShared,
   updateMemo,
   deleteMemo,
@@ -159,6 +160,20 @@ describe("行・カラム・タスク (実 DB)", () => {
     });
     expect(board.rows.map((row) => row.id)).toEqual([second.id]);
     expect(board.rows[0].position).toBe(500);
+  });
+
+  it("moveRow: position が同じ行の間にも 1 回で動かせる", async () => {
+    const owner = await newUser("tieowner");
+    const member = await newUser("tiemember");
+    const own = await createRow("own", 1000, member.id);
+    const shared = await createRow("shared", 1000, owner.id);
+    const last = await createRow("last", 2000, member.id);
+    await addRowMember(shared.id, member.username, owner.id);
+
+    await moveRow(last.id, 1000, member.id, own.id);
+
+    const rows = await getRowSummaries(member.id);
+    expect(rows.map((row) => row.id)).toEqual([own.id, last.id, shared.id]);
   });
 
   it("moveRow: 閲覧できない行は動かせない", async () => {
@@ -463,6 +478,33 @@ describe("メモ (実 DB)", () => {
     expect((await getMemo(memo.id, member.id)).id).toBe(memo.id);
   });
 
+  it("作成者が行から外れると、その行のメンバーへの共有が止まる", async () => {
+    const rowOwner = await newUser("leaveowner");
+    const author = await newUser("leaveauthor");
+    const viewer = await newUser("leaveviewer");
+    const { row, task } = await newBoard(rowOwner.id);
+    await addRowMember(row.id, author.username, rowOwner.id);
+    await setRowMemberPermission(row.id, author.id, "edit", rowOwner.id);
+    await addRowMember(row.id, viewer.username, rowOwner.id);
+    const memo = await createMemo(author.id, "t", "c");
+    await linkTaskToMemo(memo.id, task.id, author.id);
+    await setMemoShared(memo.id, author.id, true, "manage");
+
+    await removeRowMember(row.id, author.id, rowOwner.id);
+
+    for (const userId of [rowOwner.id, viewer.id]) {
+      await expect(getMemo(memo.id, userId)).rejects.toBeInstanceOf(
+        NotFoundError,
+      );
+      expect(await listMemos(userId)).toEqual([]);
+    }
+    expect((await getMemo(memo.id, author.id)).tasks).toEqual([]);
+
+    // 紐付けは残るので、行に戻れば共有も戻る
+    await addRowMember(row.id, author.username, rowOwner.id);
+    expect((await getMemo(memo.id, viewer.id)).id).toBe(memo.id);
+  });
+
   it("共有先のユーザーができる操作はメモの権限で決まる", async () => {
     const owner = await newUser("permowner");
     const member = await newUser("permmember");
@@ -603,7 +645,16 @@ describe("メモ (実 DB)", () => {
       member.username,
     ]);
 
+    // 投稿日時がコピー時刻にならないことを確かめるため、過去の日時にしておく
+    await pool.query(
+      "UPDATE task_comments SET created_at = '2026-01-01T00:00:00.123456Z' WHERE task_id = $1",
+      [task.id],
+    );
+    const source = await getTask(task.id, owner.id);
     const copied = await copyTask(task.id, owner.id);
+    expect(copied.comments.map((c) => c.created_at)).toEqual(
+      source.comments.map((c) => c.created_at),
+    );
     expect(copied.comments.map((c) => c.user_id)).toEqual([
       owner.id,
       member.id,
