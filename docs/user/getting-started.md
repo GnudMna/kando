@@ -55,15 +55,16 @@ backend の API は Docker ネットワーク内だけで待ち受け、ブラ�
 
 ## 設定 (環境変数)
 
-| 変数名              | 既定値                  | 用途                                                                                  |
-| ------------------- | ----------------------- | ------------------------------------------------------------------------------------- |
-| `AUTH_SECRET`       | なし (必須)             | JWT 署名シークレット。32 バイト以上。開発用の既定値では起動しない                     |
-| `POSTGRES_USER`     | `kando_user`            | DB ユーザー                                                                           |
-| `POSTGRES_PASSWORD` | `kando_password`        | DB パスワード                                                                         |
-| `POSTGRES_DB`       | `kanban_db`             | DB 名                                                                                 |
-| `CORS_ORIGIN`       | `http://localhost:8080` | 許可するブラウザのオリジン (CORS)。公開する URL に合わせる (カンマ区切りで複数指定可) |
-| `COOKIE_SECURE`     | `false`                 | 公開ポートが平文 HTTP のため。TLS の前段を置いたら `true`                             |
-| `TRUST_PROXY`       | `1`                     | 信頼するプロキシの段数。TLS の前段を置いたら `2` (レートリミットの IP 判定に使う)     |
+| 変数名                | 既定値                  | 用途                                                                                                           |
+| --------------------- | ----------------------- | -------------------------------------------------------------------------------------------------------------- |
+| `AUTH_SECRET`         | なし (必須)             | JWT 署名シークレット。32 バイト以上。開発用の既定値では起動しない                                              |
+| `POSTGRES_USER`       | `kando_user`            | DB ユーザー                                                                                                    |
+| `POSTGRES_PASSWORD`   | `kando_password`        | DB パスワード                                                                                                  |
+| `POSTGRES_DB`         | `kanban_db`             | DB 名                                                                                                          |
+| `CORS_ORIGIN`         | `http://localhost:8080` | 許可するブラウザのオリジン (CORS)。公開する URL に合わせる (カンマ区切りで複数指定可)                          |
+| `COOKIE_SECURE`       | `false`                 | 公開ポートが平文 HTTP のため。TLS の前段を置いたら `true`                                                      |
+| `TRUST_PROXY`         | `1`                     | 信頼するプロキシの段数。TLS の前段を置いたら `2` (レートリミットの IP 判定に使う)                              |
+| `SHUTDOWN_TIMEOUT_MS` | `30000`                 | 停止時に処理中の接続を待つ上限 (ミリ秒)。35000 以上にする場合は `compose.yaml` の `stop_grace_period` も延ばす |
 
 例:
 

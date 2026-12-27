@@ -66,6 +66,8 @@ Docker イメージ（`backend/Dockerfile`）は root ではなく `node` ユー
 
 SIGTERM / SIGINT を受けると新規接続を止め、既存の接続が終わるのを待って DB 接続を閉じます。`SHUTDOWN_TIMEOUT_MS` を過ぎても終わらない場合は、残った接続を破棄して終了コード 1 で強制終了します。
 
+`compose.yaml` の `backend` は、この処理が終わる前に Docker が SIGKILL しないよう `stop_grace_period` を `35s` にしています。`SHUTDOWN_TIMEOUT_MS` は `.env` などで Compose に渡せます。35 秒以上にする場合は、`compose.yaml` の `stop_grace_period` もそれより長くします。
+
 ### DB 接続の切断
 
 DB の再起動やネットワーク断でプール内のアイドル接続が切れても、プロセスは落ちません。エラーをログに出して接続を破棄し、次のクエリで再接続します。
