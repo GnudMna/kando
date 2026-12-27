@@ -5,26 +5,35 @@ Docker Compose で Kando を起動し、最初のユーザーを登録するま�
 ## 必要なもの
 
 - Docker と Docker Compose (v2 の `docker compose` コマンド)
-- 署名用シークレットの生成に使う `openssl` (別の方法で 32 バイト以上のランダムな値を用意できれば不要)
+- 署名用シークレットの生成に使う `openssl` (Windows の PowerShell で作る場合や、別の方法で 32 バイト以上のランダムな値を用意できる場合は不要)
 
 ## 起動
 
 リポジトリのルートで実行します。
 
-```bash
-AUTH_SECRET=$(openssl rand -hex 32) docker compose up --build -d
-```
+1. `AUTH_SECRET` を生成し、ルートの `.env` に保存する (初回だけ。既存の `.env` は上書きされるので、ある場合は 1 行書き足す)
 
-`AUTH_SECRET` はログイン状態 (JWT) の署名に使うシークレットで、必須です。未設定、開発用の `dev-only-secret-change-in-production` のまま、または 32 バイト未満では backend が起動しません。
+   ```bash
+   # Linux / macOS
+   echo "AUTH_SECRET=$(openssl rand -hex 32)" > .env
+   ```
 
-毎回コマンドラインで渡す代わりに、ルートに `.env` を置くと Compose が自動で読み込みます。[設定](#設定-環境変数) の変数を必要なものだけ書きます。
+   ```powershell
+   # Windows (PowerShell)
+   $b = New-Object byte[] 32
+   [Security.Cryptography.RandomNumberGenerator]::Create().GetBytes($b)
+   "AUTH_SECRET=" + -join ($b | ForEach-Object { $_.ToString("x2") }) | Set-Content -Encoding ascii .env
+   ```
 
-```bash
-echo "AUTH_SECRET=$(openssl rand -hex 32)" > .env
-docker compose up --build -d
-```
+2. 起動する
 
-`.env.example` は開発用のテンプレートです。そのままコピーすると `CORS_ORIGIN` などが開発サーバー向けの値になるため、Compose で使うときは書き換えてください。
+   ```bash
+   docker compose up --build -d
+   ```
+
+`AUTH_SECRET` はログイン状態 (JWT) の署名に使うシークレットで、必須です。未設定では `docker compose up` が失敗し、開発用の `dev-only-secret-change-in-production` のまま、または 32 バイト未満では backend が起動しません。
+
+`.env` は Compose が自動で読み込みます。ほかの設定を変えるときも、[設定](#設定-環境変数) の変数を必要なものだけ書き足します。`.env.example` は開発用のテンプレートです。そのままコピーすると `AUTH_SECRET` や `CORS_ORIGIN` が開発用の値になるため、Compose では使わないでください。
 
 > [!IMPORTANT]
 > `AUTH_SECRET` を変えると、それまでのログインはすべて無効になります。一度決めた値は保管し、再起動のたびに作り直さないでください。
@@ -66,12 +75,16 @@ backend の API は Docker ネットワーク内だけで待ち受け、ブラ�
 | `TRUST_PROXY`         | `1`                     | 信頼するプロキシの段数。TLS の前段を置いたら `2` (レートリミットの IP 判定に使う)                              |
 | `SHUTDOWN_TIMEOUT_MS` | `30000`                 | 停止時に処理中の接続を待つ上限 (ミリ秒)。35000 以上にする場合は `compose.yaml` の `stop_grace_period` も延ばす |
 
-例:
+`.env` の例:
 
-```bash
-POSTGRES_USER=my_user POSTGRES_PASSWORD=my_pass POSTGRES_DB=my_db \
-AUTH_SECRET=$(openssl rand -hex 32) docker compose up --build -d
+```ini
+AUTH_SECRET=<生成した値>
+POSTGRES_USER=my_user
+POSTGRES_PASSWORD=my_pass
+POSTGRES_DB=my_db
 ```
+
+変更は `docker compose up -d` で反映されます。
 
 `POSTGRES_*` は DB を最初に作るときにだけ反映されます。作成後に変えると backend が DB に接続できなくなるので、変える場合は [バックアップ](backup.md) を取ってから DB を作り直してください。
 
@@ -83,12 +96,18 @@ Compose が公開する `8080` 番ポートは平文 HTTP です。社内ネッ�
 - `TRUST_PROXY=2` (前段のプロキシ + frontend の Nginx の 2 段)
 - `CORS_ORIGIN` を公開する URL (例: `https://kando.example.com`) にする
 
+前段のプロキシ側では、次の点も確認してください。
+
+- 大きなタスクを保存できるよう、リクエストボディの上限を 2MB 以上にする (Nginx の既定は 1MB。`client_max_body_size 2m;`)
+- ほかの利用者の変更がすぐに反映されるよう、`/api/events` の応答をバッファリングしない (Nginx なら `proxy_buffering off;`)。この接続には 25 秒ごとに通信があるため、無通信のタイムアウトは 25 秒より長くする
+
 HSTS (`Strict-Transport-Security`) は frontend の Nginx では付けません。平文 HTTP の応答に付けても無効で、TLS を終端する前段のプロキシ側で付けてください。
 
 ## 停止・更新
 
 ```bash
 docker compose stop            # 停止 (コンテナを残す)
+docker compose start           # 停止したコンテナを再開
 docker compose down            # 停止してコンテナを削除 (データは残る)
 ```
 
@@ -101,15 +120,18 @@ git pull
 docker compose up --build -d
 ```
 
+`AUTH_SECRET` を `.env` に保存していない場合は、前回の起動時と同じ値を渡してください。
+
 変更内容と更新時の注意 (再ログインが必要になる変更など) は [CHANGELOG.md](../../CHANGELOG.md) を確認してください。
 
 ## うまく動かないとき
 
-| 症状                                       | 対処                                                                                                                                                            |
-| ------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 画面が接続エラーのまま切り替わらない       | `docker compose ps` で backend が `healthy` か確認し、`docker compose logs backend` で原因を見る。`AUTH_SECRET` が短い・未設定だと起動時に `FATAL` が出て止まる |
-| `8080` 番ポートが使用中で起動しない        | `compose.yaml` の `frontend` の `ports` を `"<空いているポート>:8080"` に変え、`CORS_ORIGIN` もその URL に合わせる                                              |
-| ログインに失敗し続け、正しい値でも入れない | ログイン・登録・パスワード変更は、失敗が続くと 15 分間拒否される (同じユーザー名と IP の組で 10 回、同じ IP 全体で 30 回など)。15 分待ってから再度試す          |
-| ログインしてもすぐログイン画面に戻る       | `COOKIE_SECURE=true` のときは HTTPS で開いた場合だけログインが保たれる。`http://` で開いていないか確認する                                                      |
+| 症状                                                                | 対処                                                                                                                                                                      |
+| ------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `required variable AUTH_SECRET is missing a value` と出て起動しない | ルートの `.env` に `AUTH_SECRET` がない。[起動](#起動) の手順で保存する                                                                                                   |
+| 画面が接続エラーのまま切り替わらない                                | `docker compose ps` で backend が `healthy` か確認し、`docker compose logs backend` で原因を見る。`AUTH_SECRET` が短い・開発用の値のままだと起動時に `FATAL` が出て止まる |
+| `8080` 番ポートが使用中で起動しない                                 | `compose.yaml` の `frontend` の `ports` を `"<空いているポート>:8080"` に変え、`CORS_ORIGIN` もその URL に合わせる                                                        |
+| ログインに失敗し続け、正しい値でも入れない                          | ログイン・登録・パスワード変更は、失敗が続くと 15 分間拒否される (同じユーザー名と IP の組で 10 回、同じ IP 全体で 30 回など)。15 分待ってから再度試す                    |
+| ログインしてもすぐログイン画面に戻る                                | `COOKIE_SECURE=true` のときは HTTPS で開いた場合だけログインが保たれる。`http://` で開いていないか確認する                                                                |
 
 パスワードを忘れた場合は、管理者に「ユーザー管理」から再設定してもらってください。管理者が 1 人しかいない場合、その管理者のパスワードを再設定する手段はないため、管理者を 2 人以上にしておくか、パスワードを安全な場所に控えておいてください。

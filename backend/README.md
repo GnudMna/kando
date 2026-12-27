@@ -23,25 +23,27 @@ HTTP ルートは **routes → services → repositories** の 3 層構成です
 
 - **`asyncHandler`**: 非同期ルートの例外を `errorHandler` へ委譲
 - **`validateBody` / `validateQuery`**: Zod スキーマによる入力検証（スキーマは `@kando/types/validation`）
-- **`authenticate`**: JWT 検証と `req.userId` の設定
+- **`authenticate`**: JWT とセッションの検証、`req.userId`・`req.sessionId` の設定
 
 ## 環境変数
 
-| 変数名                | 必須     | 説明                                                                                               | 既定値                                     |
-| --------------------- | -------- | -------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| `DATABASE_URL`        | はい     | PostgreSQL 接続文字列                                                                              | なし                                       |
-| `AUTH_SECRET`         | 条件付き | JWT 署名シークレット（`NODE_ENV=production` では必須。開発用プレースホルダと 32 バイト未満は拒否） | なし                                       |
-| `COOKIE_SECURE`       | いいえ   | 認証 Cookie の Secure 属性。`true` / `false`。未指定時は production だけ true                      | production で true                         |
-| `TRUST_PROXY`         | いいえ   | 信頼するリバースプロキシの段数（0 以上の整数）。nginx の前段にプロキシを足したら増やす             | `1`                                        |
-| `PORT`                | いいえ   | API 待ち受けポート（1〜65535 の整数。不正な値では起動しない）                                      | `3001`                                     |
-| `NODE_ENV`            | いいえ   | 実行環境 (`production` で挙動変更)                                                                 | `development`                              |
-| `CORS_ORIGIN`         | 条件付き | CORS 許可オリジン（`NODE_ENV=production` では必須、カンマ区切りで複数指定可）                      | `http://localhost:5173`（production 以外） |
-| `SHUTDOWN_TIMEOUT_MS` | いいえ   | Graceful shutdown で接続の終了を待つ上限（ミリ秒、正の整数。不正な値では起動しない）               | `30000`                                    |
-| `E2E_TEST`            | いいえ   | `true` で認証レートリミットを無効化する（E2E 専用。`scripts/common/e2e-server.mjs` が設定）        | なし                                       |
+| 変数名                | 必須     | 説明                                                                                                                                                              | 既定値                                     |
+| --------------------- | -------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| `DATABASE_URL`        | はい     | PostgreSQL 接続文字列                                                                                                                                             | なし                                       |
+| `AUTH_SECRET`         | 条件付き | JWT 署名シークレット（`NODE_ENV=production` では必須。開発用プレースホルダと 32 バイト未満は拒否。それ以外では未設定でも起動するが、登録・ログインが 503 になる） | なし                                       |
+| `COOKIE_SECURE`       | いいえ   | 認証 Cookie の Secure 属性。`true` / `false`。未指定時は production だけ true                                                                                     | production で true                         |
+| `TRUST_PROXY`         | いいえ   | 信頼するリバースプロキシの段数（0 以上の整数）。nginx の前段にプロキシを足したら増やす                                                                            | `1`                                        |
+| `PORT`                | いいえ   | API 待ち受けポート（1〜65535 の整数。不正な値では起動しない）                                                                                                     | `3001`                                     |
+| `NODE_ENV`            | いいえ   | 実行環境 (`production` で挙動変更)                                                                                                                                | `development`                              |
+| `CORS_ORIGIN`         | 条件付き | CORS 許可オリジン（`NODE_ENV=production` では必須、カンマ区切りで複数指定可）                                                                                     | `http://localhost:5173`（production 以外） |
+| `SHUTDOWN_TIMEOUT_MS` | いいえ   | Graceful shutdown で接続の終了を待つ上限（ミリ秒、正の整数。不正な値では起動しない）                                                                              | `30000`                                    |
+| `E2E_TEST`            | いいえ   | `true` で認証レートリミットを無効化する（E2E 専用。`scripts/common/e2e-server.mjs` が設定）                                                                       | なし                                       |
 
 値の例はルートの `.env.example` を参照してください。変数を追加・変更するときは `.env.example` とこの表をそろえます。
 
 ## 起動方法
+
+以下の `pnpm run` は `backend/` で実行します。リポジトリのルートからは `pnpm --filter ./backend run <スクリプト名>` で実行できます。`.env` は自動では読み込まれません ([ローカル開発の環境変数](../docs/dev/setup.md#環境変数))。
 
 ### 開発
 
@@ -128,9 +130,9 @@ SELECT lower(username), count(*) FROM users GROUP BY 1 HAVING count(*) > 1;
 
 ### 新規マイグレーションの追加手順
 
-1. `pnpm run migrate:create add_new_feature` で SQL ファイルを生成
+1. `pnpm run migrate:create add-new-feature` で SQL ファイルを生成 (名前は英小文字の kebab-case。既存のファイルは書き換えない)
 2. `-- Up Migration` / `-- Down Migration` セクションに SQL を記述
-3. `pnpm run migrate:dev` で適用を確認
+3. `pnpm run migrate:dev` で適用を、`pnpm run migrate:down` で巻き戻しを確認
 4. 上の [マイグレーション履歴](#マイグレーション履歴) に 1 行追記する
 
 ## pnpm scripts
@@ -149,8 +151,8 @@ SELECT lower(username), count(*) FROM users GROUP BY 1 HAVING count(*) > 1;
 | `pnpm run lint:fix`         | ESLint 自動修正                                         |
 | `pnpm run format`           | Prettier 整形                                           |
 | `pnpm run typecheck`        | TypeScript 型チェック                                   |
-| `pnpm run test`             | テスト実行                                              |
-| `pnpm run test:router`      | ルーターテスト実行（DB モック）                         |
+| `pnpm run test`             | 単体テストとルーターテストを実行                        |
+| `pnpm run test:router`      | ルーターテストだけを実行（DB モック）                   |
 | `pnpm run test:integration` | 結合テスト実行（実際の PostgreSQL。専用 DB を作り直す） |
 | `pnpm run test:coverage`    | カバレッジ付きテスト実行                                |
 | `pnpm run test:watch`       | Vitest watch                                            |
@@ -188,6 +190,7 @@ backend/
 │   ├── changeEvents.ts   # 変更通知 (SSE) の購読者と配信
 │   ├── db.ts             # DB 接続と接続待機
 │   ├── errors.ts         # HTTP ステータス付きエラー
+│   ├── express.d.ts      # `req.userId` などの型の追加
 │   ├── migrate.ts        # マイグレーション実行エントリーポイント
 │   ├── password.ts       # パスワードのハッシュ化・照合（@node-rs/bcrypt。スレッドプールで実行）
 │   ├── productionEnv.ts  # 本番環境変数の検査、Cookie / プロキシ設定の解決

@@ -8,7 +8,7 @@ DB ユーザー名・DB 名 (`POSTGRES_USER` / `POSTGRES_DB`) は `db` コンテ
 
 ```bash
 # Linux / macOS
-./scripts/linux/db-backup.sh
+bash scripts/linux/db-backup.sh
 ```
 
 ```powershell
@@ -27,7 +27,7 @@ scripts\windows\db-backup.bat
 
 ```bash
 # Linux / macOS
-./scripts/linux/db-restore.sh backups/kanban_db-YYYYMMDD-HHMMSS.sql
+bash scripts/linux/db-restore.sh backups/kanban_db-YYYYMMDD-HHMMSS.sql
 ```
 
 ```powershell

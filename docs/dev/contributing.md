@@ -57,8 +57,10 @@ pnpm run release --version 1.1.0   # または --bump patch|minor|major。--dry-
 ```
 
 - ルートと `backend` / `frontend` / `packages/types` の `package.json` の version を更新し、CHANGELOG の `Unreleased` を `## {version} - {日付}` へ移す
-- 続けてライセンス・脆弱性チェック、品質チェック、ビルド、E2E を実行し、すべて通ったら `Release: v{version}` でコミットする。E2E を省くのは `--skip-e2e`
+- 続けてライセンス・脆弱性チェック、品質チェック、ビルド、E2E を実行し、すべて通ったら `Release: v{version}` でコミットする。途中で失敗すると、更新したファイルを元に戻して止まる。修正してコミットしてから同じコマンドで再実行する。E2E を省くのは `--skip-e2e`
+- 実 DB の結合テスト (`pnpm run test:integration`) は含まれない。先に実行しておく
 - コミット後に `kando-backend:{version}` / `kando-frontend:{version}` の Docker イメージをビルドし、`dist/docker/` へ `.tar.gz` で保存する (`gunzip -c <file> | docker load` で読み込める)。省くのは `--skip-docker`。Dev Container はホストの Docker を使う (`docker-outside-of-docker`) ため、ホストで Docker が起動している必要がある
+- ほかのオプション (`--skip-check`・`--no-commit`・`--allow-dirty`・`--date`) は `scripts/common/release.mjs` の先頭のコメントを参照する
 - push・Pull Request・タグ付けは手動で行う。`release/v{version}` → `main` (Merge Commit)、`main` に Gitea 上でタグ `v{version}`、`main` → `develop` (Merge Commit) の順で、最後に `release/v{version}` を削除する
 
 ### worktree
@@ -83,7 +85,7 @@ git branch -m <prefix>/<kebab-case>
 - コミットメッセージは `<Type>: <日本語の要約>`。Type は上表の `Feat` / `Update` / `Fix` / `Refactor` / `Perf` / `Test` / `Docs` / `Chore` / `Security` (リリースは `Release: v{version}`)
 - 要約は体言止めで、不具合は症状と修正を書く (例: `Fix: 列の並び替えで末尾のタスクが消える問題を修正`)。句点は付けない
 - 1 コミット 1 目的にする。コードを変えたら、対応するテストとドキュメントを同じコミットに含める
-- 利用者に影響する変更は [CHANGELOG.md](../../CHANGELOG.md) の `[Unreleased]` に同じコミットで追記する。書き方は [CHANGELOG の規約](#changelog) に従う
+- 利用者に影響する変更は [CHANGELOG.md](../../CHANGELOG.md) の `Unreleased` に同じコミットで追記する。書き方は [CHANGELOG の規約](#changelog) に従う
 - `--no-verify` でのフックのスキップは、原因が分かっていて Pull Request に理由を書けるときだけにする
 
 ### CHANGELOG
@@ -109,7 +111,7 @@ git branch -m <prefix>/<kebab-case>
 - 文末は「〜した」とせず、「〜を追加」「〜を修正」のように体言止めにする (動詞は「〜する」の形)
 - 利用者から見た症状と、変更後の挙動を書く。原因や内部実装の説明は書かない
 - 識別子・キー名・ファイル名の列挙は避け、必要なものだけ書く (API 利用者向けの Breaking changes では、エンドポイント名やフィールド名を書いてよい)
-- 直前のリリースとの差分として書く。`[Unreleased]` で追加・変更した機能の不具合を直したときは、Fixed に足さず元の項目を書き換える (リリース済みの版の利用者はその不具合に出会わないため)。性能の数値なども、直前のリリースとの比較にする
+- 直前のリリースとの差分として書く。`Unreleased` で追加・変更した機能の不具合を直したときは、Fixed に足さず元の項目を書き換える (リリース済みの版の利用者はその不具合に出会わないため)。性能の数値なども、直前のリリースとの比較にする
 - 更新時に利用者の作業が要る変更 (環境変数の変更・再ログインなど) は Breaking changes に書く
 
 ### Pull Request
@@ -143,5 +145,7 @@ git branch -m <prefix>/<kebab-case>
   - API のエンドポイント・挙動: [api.md](api.md)
   - 環境変数: `.env.example` と [backend/README.md](../../backend/README.md) の表。Compose で渡す変数は [導入ガイド](../user/getting-started.md) の表も
   - DB マイグレーション: [backend/README.md のマイグレーション履歴](../../backend/README.md#マイグレーション履歴)
+  - DB のテーブルや関連: [architecture.md のデータモデル](architecture.md#データモデル)
   - 画面の操作: [使い方](../user/usage.md)
+  - ブラウザ (localStorage) に保存する設定: [使い方](../user/usage.md#ブラウザに保存される設定) と [frontend/README.md](../../frontend/README.md#ローカル保存される設定) の表
   - 開発用スクリプト: [setup.md の開発スクリプト](setup.md#開発スクリプト)

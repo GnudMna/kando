@@ -8,15 +8,15 @@ Kando のバックエンド・フロントエンド共有型パッケージで�
 - リクエストバリデーション用 Zod スキーマ（`@kando/types/validation`）
 - OpenAPI 3.1 仕様の生成元（`@kando/types/openapi`）
 
-バックエンドの `validateBody` と OpenAPI ドキュメントは、いずれもこのパッケージのスキーマを参照します。
+バックエンドの `validateBody` / `validateQuery` と OpenAPI ドキュメントは、いずれもこのパッケージのスキーマを参照します。
 
 ## エクスポート
 
-| サブパス                  | 内容                                      | 主な利用者                                                                                                     |
-| ------------------------- | ----------------------------------------- | -------------------------------------------------------------------------------------------------------------- |
-| `@kando/types`            | ドメイン型 + validation の再エクスポート  | frontend, backend                                                                                              |
-| `@kando/types/validation` | Zod スキーマ（`createTaskBodySchema` 等） | backend（`middleware/validate`、`routes/auth`）, frontend（`LoginScreen`、`AccountDialog`、`UserAdminDialog`） |
-| `@kando/types/openapi`    | OpenAPI ドキュメント生成関数              | backend（`scripts/generate-openapi.ts`）                                                                       |
+| サブパス                  | 内容                                      | 主な利用者                                                                                                                                                       |
+| ------------------------- | ----------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `@kando/types`            | ドメイン型 + validation の再エクスポート  | frontend, backend                                                                                                                                                |
+| `@kando/types/validation` | Zod スキーマ（`createTaskBodySchema` 等） | backend（`middleware/validate`、`routes/auth`）, frontend（スキーマは `LoginScreen`、`AccountDialog`、`UserAdminDialog`。文字数の上限（`limits.ts`）は各入力欄） |
+| `@kando/types/openapi`    | OpenAPI ドキュメント生成関数              | backend（`scripts/generate-openapi.ts`）                                                                                                                         |
 
 ## ディレクトリ構成
 

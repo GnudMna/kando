@@ -37,12 +37,13 @@
 Docker と Docker Compose があれば、リポジトリのルートで次を実行するだけで起動します。
 
 ```bash
-AUTH_SECRET=$(openssl rand -hex 32) docker compose up --build -d
+echo "AUTH_SECRET=$(openssl rand -hex 32)" > .env   # 初回だけ。既存の .env は上書きされる
+docker compose up --build -d
 ```
 
 http://localhost:8080 を開き、初回セットアップ画面でユーザーを登録すると使い始められます。
 
-`AUTH_SECRET` (32 バイト以上) は必須で、変えるとログインが無効になります。`.env` での設定、環境変数の一覧、HTTPS での公開、更新の手順は [導入ガイド](docs/user/getting-started.md) を参照してください。
+`AUTH_SECRET` (32 バイト以上) は必須で、変えるとログインが無効になります。Windows (PowerShell) での作り方、環境変数の一覧、HTTPS での公開、更新の手順は [導入ガイド](docs/user/getting-started.md) を参照してください。
 
 ## 📘 ドキュメント
 
@@ -57,16 +58,16 @@ http://localhost:8080 を開き、初回セットアップ画面でユーザー�
 
 ### 開発者向け
 
-| ドキュメント                                         | 内容                                                   |
-| ---------------------------------------------------- | ------------------------------------------------------ |
-| [docs/dev/setup.md](docs/dev/setup.md)               | ローカル開発・環境変数・開発スクリプト                 |
-| [docs/dev/testing.md](docs/dev/testing.md)           | テストの実行方法                                       |
-| [docs/dev/architecture.md](docs/dev/architecture.md) | アーキテクチャ・セキュリティヘッダー・プロジェクト構成 |
-| [docs/dev/api.md](docs/dev/api.md)                   | API リファレンス (エンドポイント・認証・共通仕様)      |
-| [docs/dev/contributing.md](docs/dev/contributing.md) | Git 運用・CHANGELOG・ドキュメントの置き場所            |
-| [backend/README.md](backend/README.md)               | backend の構成・環境変数・起動・マイグレーション       |
-| [frontend/README.md](frontend/README.md)             | frontend の実装上の決まり・キャッシュ同期・構成        |
-| [packages/types/README.md](packages/types/README.md) | 共有型・Zod スキーマ・OpenAPI 生成                     |
+| ドキュメント                                         | 内容                                                                 |
+| ---------------------------------------------------- | -------------------------------------------------------------------- |
+| [docs/dev/setup.md](docs/dev/setup.md)               | ローカル開発・環境変数・開発スクリプト                               |
+| [docs/dev/testing.md](docs/dev/testing.md)           | テストの実行方法                                                     |
+| [docs/dev/architecture.md](docs/dev/architecture.md) | アーキテクチャ・データモデル・セキュリティヘッダー・プロジェクト構成 |
+| [docs/dev/api.md](docs/dev/api.md)                   | API リファレンス (エンドポイント・認証・共通仕様)                    |
+| [docs/dev/contributing.md](docs/dev/contributing.md) | Git 運用・CHANGELOG・ドキュメントの置き場所                          |
+| [backend/README.md](backend/README.md)               | backend の構成・環境変数・起動・マイグレーション                     |
+| [frontend/README.md](frontend/README.md)             | frontend の実装上の決まり・キャッシュ同期・構成                      |
+| [packages/types/README.md](packages/types/README.md) | 共有型・Zod スキーマ・OpenAPI 生成                                   |
 
 ## 📄 ライセンス
 

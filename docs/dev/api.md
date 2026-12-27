@@ -23,7 +23,7 @@ Docker Compose 起動時:
 
 ## 共通仕様
 
-- 認証が要らないのは `/api/health`・`/api/liveness`・`/api/auth/status`・`/api/auth/register`・`/api/auth/login`・`/api/auth/logout`・`/api/openapi.json`・`/api/docs` だけ。それ以外は JWT 認証が必須 ([認証](#認証))
+- 認証が要らないのは `/api/health`・`/api/liveness`・`/api/auth/status`・`/api/auth/register`・`/api/auth/login`・`/api/auth/logout`・`/api/openapi.json`・`/api/docs` (配下の静的ファイルを含む) だけ。それ以外は JWT 認証が必須 ([認証](#認証))
 - リクエストボディとクエリパラメータは [`@kando/types`](../../packages/types/README.md) の Zod スキーマで検証し、違反は 400 を返す
 - 共有とアクセス権: ボードのデータ (行とその配下のカラム・タスク・サブタスク・チェックリスト・コメント) は、行の所有者と共有メンバーが読める。書き込めるのは所有者と、権限を持つメンバー。行の名前変更・削除とメンバーの管理は所有者だけ ([行の共有](#行の共有))。アクセスできない対象は 404、見えるが権限のない操作は 403 を返す
 - ほかのブラウザへの反映: 更新が成功すると、同じユーザーと、行を共有しているユーザーの接続へ [変更通知](#変更通知-apievents) を送る
@@ -35,10 +35,10 @@ Docker Compose 起動時:
 
 ## ヘルスチェック
 
-| メソッド | パス            | 説明                         |
-| -------- | --------------- | ---------------------------- |
-| `GET`    | `/api/health`   | DB 接続を含むヘルスチェック  |
-| `GET`    | `/api/liveness` | アプリが応答可能かを確認する |
+| メソッド | パス            | 説明                                                     |
+| -------- | --------------- | -------------------------------------------------------- |
+| `GET`    | `/api/health`   | DB 接続を含むヘルスチェック（DB に接続できなければ 503） |
+| `GET`    | `/api/liveness` | アプリが応答可能かを確認する                             |
 
 ## 認証
 
@@ -159,15 +159,15 @@ Docker Compose 起動時:
 
 ## タスク (`/api/tasks`)
 
-| メソッド | パス                      | 説明                                         |
-| -------- | ------------------------- | -------------------------------------------- |
-| `GET`    | `/api/tasks/:id`          | タスク詳細を取得                             |
-| `POST`   | `/api/tasks`              | タスク作成（子要素も同時に作成可）           |
-| `PUT`    | `/api/tasks/:id`          | タスク本文・開始日・期限・完了状態を部分更新 |
-| `PUT`    | `/api/tasks/:id/snapshot` | タスク詳細を一括保存                         |
-| `PUT`    | `/api/tasks/:id/move`     | 所属カラム・並び順更新（同じ行内のみ）       |
-| `POST`   | `/api/tasks/:id/copy`     | タスクを複製（配下データ含む）               |
-| `DELETE` | `/api/tasks/:id`          | タスク削除（配下は CASCADE）                 |
+| メソッド | パス                      | 説明                                                                                                   |
+| -------- | ------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `GET`    | `/api/tasks/:id`          | タスク詳細を取得                                                                                       |
+| `POST`   | `/api/tasks`              | タスク作成（子要素も同時に作成可）                                                                     |
+| `PUT`    | `/api/tasks/:id`          | タスク本文・開始日・期限・完了状態を部分更新                                                           |
+| `PUT`    | `/api/tasks/:id/snapshot` | タスク詳細を一括保存                                                                                   |
+| `PUT`    | `/api/tasks/:id/move`     | 所属カラム・並び順更新（同じ行内のみ）                                                                 |
+| `POST`   | `/api/tasks/:id/copy`     | タスクを同じカラムの末尾に複製（配下データ含む。完了状態はすべて未完了に戻し、関連メモは引き継がない） |
+| `DELETE` | `/api/tasks/:id`          | タスク削除（配下は CASCADE）                                                                           |
 
 補足:
 
@@ -186,7 +186,7 @@ Docker Compose 起動時:
 | `DELETE` | `/api/subtasks/:id` | サブタスク削除（配下チェックリストは CASCADE）         |
 
 - `start_date` / `due_date` は `YYYY-MM-DD` 形式の文字列か `null`（未設定）。`completed` は boolean で、作成時に省略すると `false`。作成したサブタスクは親タスクの末尾に並ぶ
-- サブタスクは `position` の昇順（同値は ID 順）で返す。`PUT` の `position` は正の数で、チェックリストと同じ扱い
+- サブタスクは `position` の昇順（同値は ID 順）で返す。`PUT` の `position` は正の数で、小数も受け付ける
 - `PUT` は `content` / `start_date` / `due_date` / `completed` / `position` のいずれか 1 つ以上が必須で、指定した項目だけを更新する。`start_date: null` / `due_date: null` で解除する
 
 ## チェックリスト (`/api/checklist-items`)
@@ -200,6 +200,7 @@ Docker Compose 起動時:
 補足:
 
 - `task_id` と `subtask_id` は **どちらか一方のみ** 指定可能
+- `PUT` の `position` は正の整数だけを受け付ける（ほかのリソースと違い、小数は 400 になる）
 
 ## コメント (`/api/task-comments`)
 

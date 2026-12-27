@@ -26,6 +26,8 @@
 
 PostgreSQL は転送しない。`app` コンテナからはホスト名 `db`（`db:5432`）で接続する。
 
+`DATABASE_URL` と開発用の `AUTH_SECRET` は `.devcontainer/compose.yaml` が設定するため、ルートの `.env` は作らなくても動く。
+
 ### worktree での利用
 
 - コンテナと DB（名前付きボリューム `pgdata`）は worktree ごとに分かれる。起動前にホストで `.devcontainer/init.mjs` が `.devcontainer/.env`（Git 管理外）に `COMPOSE_PROJECT_NAME` を書き、フォルダ名が日本語でも ASCII の名前になる
@@ -37,11 +39,18 @@ PostgreSQL は転送しない。`app` コンテナからはホスト名 `db`（`
 
 Docker Compose との違い: frontend / backend / db の 3 サービス構成ではなく、**開発用 app コンテナ + db** の 2 サービスです。Nginx による静的配信は含まれません。
 
-## 前提
+## 前提（ネイティブで開発する場合）
 
 - Node.js 26+（`package.json` の `engines.node` と `.node-version` で固定。満たさない場合は pnpm が `engineStrict` でエラーにする）
 - pnpm 12+（`packageManager`: pnpm@12.31.0。Node.js 26 は Corepack を同梱しないため `npm install -g pnpm@12.31.0` などで導入）
-- PostgreSQL（Dev Container / Compose 利用時はホストへのインストール不要）
+- PostgreSQL 18（Dev Container / Compose 利用時はホストへのインストール不要。`compose.yaml` の `db` はホストにポートを公開しないため、ネイティブの backend からは接続できない）
+
+DB とユーザーは、`psql` で管理者として次を実行して作ります（名前とパスワードは `.env.example` の値）。`CREATEDB` は、専用 DB を作り直す結合テストと E2E に必要です。
+
+```sql
+CREATE ROLE kando_user LOGIN CREATEDB PASSWORD 'kando_password';
+CREATE DATABASE kanban_db OWNER kando_user;
+```
 
 ## 環境変数
 
@@ -69,12 +78,20 @@ set -a && source .env && set +a
 最低限必要な変数:
 
 ```bash
+# bash / zsh
 export DATABASE_URL=postgres://kando_user:kando_password@localhost:5432/kanban_db
 export AUTH_SECRET=dev-only-secret-change-in-production  # development のみ可
-export CORS_ORIGIN=http://localhost:5173
 ```
 
-`NODE_ENV=development` では上の開発用 `AUTH_SECRET` で起動できます。`NODE_ENV=production`（Compose を含む）では未設定、この開発用の値のまま、または 32 バイト未満だと起動しません。本番では `openssl rand -hex 32` で生成してください。
+```powershell
+# PowerShell
+$env:DATABASE_URL = "postgres://kando_user:kando_password@localhost:5432/kanban_db"
+$env:AUTH_SECRET = "dev-only-secret-change-in-production"
+```
+
+`CORS_ORIGIN` は、開発時は未設定でも `http://localhost:5173` になります。
+
+`NODE_ENV=development` では上の開発用 `AUTH_SECRET` で起動できます。未設定でも起動はしますが、登録とログインが 503 になります。`NODE_ENV=production`（Compose を含む）では未設定、この開発用の値のまま、または 32 バイト未満だと起動しません。本番では `openssl rand -hex 32` で生成してください。
 
 Docker Compose 利用時はルート `.env` を置くだけで自動読み込みされます（[導入ガイドの環境変数](../user/getting-started.md#設定-環境変数)参照）。
 
@@ -88,7 +105,7 @@ Browser → http://localhost:5173/api/...
        → http://localhost:3001/api/...
 ```
 
-そのため `VITE_API_URL=/api`（既定）のままで動作します。バックエンドを別ホストやポートで動かす場合のみ、`frontend/.env` で上書きしてください。
+そのため `VITE_API_URL=/api`（既定）のままで動作します。プロキシの転送先は `http://localhost:3001` に固定しているため、バックエンドを別ホストやポート（`PORT`）で動かす場合のみ、`VITE_API_URL` をその URL（例: `http://localhost:4000/api`）で上書きしてください。
 
 ## ワンコマンド起動
 
@@ -119,27 +136,27 @@ pnpm --filter ./frontend run dev --host
 
 ## 開発スクリプト
 
-| スクリプト                                                         | 説明                                                                                                                                                                    |
-| ------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `pnpm run setup`                                                   | 依存関係をインストール（`pnpm install`）                                                                                                                                |
-| `pnpm run dev`                                                     | 開発サーバー起動（`migrate:dev` 後に backend/frontend を起動。`scripts/common/dev.mjs`）                                                                                |
-| `pnpm run build`                                                   | frontend と backend をビルド（`@kando/types` も事前にビルド）                                                                                                           |
-| `pnpm run lint`                                                    | ルート直下（`e2e/`・`scripts/`・`playwright.config.mjs`・`.claude/hooks/`）と backend / frontend / `@kando/types` の ESLint を実行                                      |
-| `pnpm run lint:fix`                                                | ルート直下と backend / frontend / `@kando/types` の ESLint 自動修正                                                                                                     |
-| `pnpm run format`                                                  | リポジトリ全体の Prettier 整形（設定は `.prettierrc.json`、除外は `.prettierignore` と `.gitignore`）                                                                   |
-| `pnpm run format:check`                                            | 整形のずれを検出（Prettier `--check`。修正はしない）。`pnpm run test` にも含まれる                                                                                      |
-| `pnpm run format:all`                                              | `lint:fix` と `format` を続けて実行（`scripts/common/format.mjs`）                                                                                                      |
-| `pnpm run typecheck`                                               | backend / frontend / `@kando/types` の型チェック                                                                                                                        |
-| `pnpm run test`                                                    | 品質チェック（`scripts/common/test.mjs`）。整形チェック（`format:check`）、lint、型チェック、単体・ルーターテスト、カバレッジ。E2E は含まない                           |
-| `pnpm run test:scripts`                                            | `scripts/common/*.test.mjs` のテスト（`node --test`）。`pnpm run test` にも含まれる                                                                                     |
-| `pnpm run test:integration`                                        | backend の結合テスト（実際の PostgreSQL。専用 DB を作り直す。[テスト](testing.md#結合テスト実際の-postgresql) 参照）。`pnpm run test` には含まれない                    |
-| `pnpm run test:coverage`                                           | ルートワークスペースのテストカバレッジを生成                                                                                                                            |
-| `pnpm run test:full`                                               | ローカルでの全チェック。`check:compliance` → `test` → `test:integration` → `build` → `test:e2e` を実行                                                                  |
-| `pnpm run test:e2e`                                                | Playwright による E2E テストを実行                                                                                                                                      |
-| `pnpm run test:e2e:install`                                        | Playwright の Chromium をインストール                                                                                                                                   |
-| `pnpm run check:licenses`                                          | 本番依存のライセンスチェック（Blue Oak bronze 以上、`scripts/common/check-licenses.mjs`）                                                                               |
-| `pnpm run check:audit`                                             | 本番依存の脆弱性チェック（`pnpm audit`、moderate 以上で失敗）                                                                                                           |
-| `pnpm run check:compliance`                                        | `check:licenses` と `check:audit` を続けて実行                                                                                                                          |
-| `./scripts/linux/db-backup.sh` / `scripts\windows\db-backup.bat`   | Compose 上の DB を論理バックアップ（`.sql`）。手順は [docs/user/backup.md](../user/backup.md)                                                                           |
-| `./scripts/linux/db-restore.sh` / `scripts\windows\db-restore.bat` | `.sql` から DB 復元（`public` スキーマを再作成。事前に自動バックアップ）                                                                                                |
-| `pnpm run release`                                                 | リリース準備（バージョン・CHANGELOG 更新、品質チェック、コミット、Docker イメージの保存。Dev Container 内で実行。`scripts/common/release.mjs`。手順は contributing.md） |
+| スクリプト                                                            | 説明                                                                                                                                                                                                   |
+| --------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `pnpm run setup`                                                      | 依存関係をインストール（`pnpm install`）                                                                                                                                                               |
+| `pnpm run dev`                                                        | 開発サーバー起動（`migrate:dev` 後に backend/frontend を起動。`scripts/common/dev.mjs`）                                                                                                               |
+| `pnpm run build`                                                      | frontend と backend をビルド（`@kando/types` も事前にビルド）                                                                                                                                          |
+| `pnpm run lint`                                                       | ルート直下（`e2e/`・`scripts/`・`playwright.config.mjs`・`.claude/hooks/`・`.devcontainer/`）と backend / frontend / `@kando/types` の ESLint を実行                                                   |
+| `pnpm run lint:fix`                                                   | ルート直下と backend / frontend / `@kando/types` の ESLint 自動修正                                                                                                                                    |
+| `pnpm run format`                                                     | リポジトリ全体の Prettier 整形（設定は `.prettierrc.json`、除外は `.prettierignore` と `.gitignore`）                                                                                                  |
+| `pnpm run format:check`                                               | 整形のずれを検出（Prettier `--check`。修正はしない）。`pnpm run test` にも含まれる                                                                                                                     |
+| `pnpm run format:all`                                                 | `lint:fix` と `format` を続けて実行（`scripts/common/format.mjs`）                                                                                                                                     |
+| `pnpm run typecheck`                                                  | backend / frontend / `@kando/types` の型チェック                                                                                                                                                       |
+| `pnpm run test`                                                       | 品質チェック（`scripts/common/test.mjs`）。整形チェック（`format:check`）、lint、型チェック、単体・ルーターテスト、カバレッジ。E2E は含まない                                                          |
+| `pnpm run test:scripts`                                               | `scripts/common/*.test.mjs` のテスト（`node --test`）。`pnpm run test` にも含まれる                                                                                                                    |
+| `pnpm run test:integration`                                           | backend の結合テスト（実際の PostgreSQL。専用 DB を作り直す。[テスト](testing.md#結合テスト実際の-postgresql) 参照）。`pnpm run test` には含まれない                                                   |
+| `pnpm run test:coverage`                                              | ルートワークスペースのテストカバレッジを生成                                                                                                                                                           |
+| `pnpm run test:full`                                                  | ローカルでの全チェック。`check:compliance` → `test` → `test:integration` → `build` → `test:e2e` を実行                                                                                                 |
+| `pnpm run test:e2e`                                                   | Playwright による E2E テストを実行                                                                                                                                                                     |
+| `pnpm run test:e2e:install`                                           | Playwright の Chromium をインストール                                                                                                                                                                  |
+| `pnpm run check:licenses`                                             | 本番依存のライセンスチェック（Blue Oak bronze 以上、`scripts/common/check-licenses.mjs`）                                                                                                              |
+| `pnpm run check:audit`                                                | 本番依存の脆弱性チェック（`pnpm audit`、moderate 以上で失敗）                                                                                                                                          |
+| `pnpm run check:compliance`                                           | `check:licenses` と `check:audit` を続けて実行                                                                                                                                                         |
+| `bash scripts/linux/db-backup.sh` / `scripts\windows\db-backup.bat`   | Compose 上の DB を論理バックアップ（`.sql`）。手順は [docs/user/backup.md](../user/backup.md)                                                                                                          |
+| `bash scripts/linux/db-restore.sh` / `scripts\windows\db-restore.bat` | `.sql` から DB 復元（`public` スキーマを再作成。事前に自動バックアップ）                                                                                                                               |
+| `pnpm run release`                                                    | リリース準備（バージョン・CHANGELOG 更新、品質チェック、コミット、Docker イメージの保存。Dev Container 内で実行。`scripts/common/release.mjs`。手順は [開発規約のリリース](contributing.md#リリース)） |
