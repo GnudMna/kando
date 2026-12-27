@@ -15,12 +15,6 @@ export interface OpenEditingTask extends EditingTask {
   sessionId: number;
 }
 
-/** インライン編集中の行・カラムの ID とタイトルを保持する型。 */
-export interface InlineEditState {
-  id: number;
-  title: string;
-}
-
 /** 確認ダイアログの表示内容とコールバックを保持する型。 */
 export interface ConfirmState {
   message: string;

@@ -228,7 +228,7 @@ describe("useBoard", () => {
       },
     ]);
 
-    let renaming!: Promise<void>;
+    let renaming!: Promise<boolean>;
     act(() => {
       renaming = result.current.renameRow(1, "改名");
     });

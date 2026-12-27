@@ -66,8 +66,8 @@ function renderRowHeader(row: Row, me: CurrentUser, queryClient?: QueryClient) {
   return render(
     <BoardRowHeader
       row={row}
-      editingRow={null}
-      onEditingRowChange={vi.fn()}
+      editingRowTitles={new Map()}
+      onEditingRowTitleChange={vi.fn()}
       onSaveRowTitle={vi.fn()}
       addingColumnRowId={null}
       newColumnTitle=""

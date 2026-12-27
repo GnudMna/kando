@@ -45,8 +45,8 @@ function renderView(
         rows={structuredClone(sampleBoardRows)}
         dragSurfaceRef={dragSurfaceRef}
         onDragEnd={onDragEnd}
-        editingRow={null}
-        onEditingRowChange={noop}
+        editingRowTitles={new Map()}
+        onEditingRowTitleChange={noop}
         onSaveRowTitle={noop}
         addingColumnRowId={null}
         newColumnTitle=""

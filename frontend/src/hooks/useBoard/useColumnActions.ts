@@ -171,8 +171,10 @@ export function useColumnActions({
     async (colId: number, title: string) => {
       try {
         await renameColumnMutation.mutateAsync({ colId, title });
+        return true;
       } catch {
         /* mutation onError が UI エラーを処理する */
+        return false;
       }
     },
     [renameColumnMutation],

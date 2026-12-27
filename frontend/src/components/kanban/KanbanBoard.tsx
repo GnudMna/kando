@@ -63,8 +63,8 @@ export function KanbanBoard() {
     activeViewMode,
     setViewMode,
     activeRows,
-    editingRow,
-    setEditingRow,
+    editingRowTitles,
+    setEditingRowTitle,
     handleSaveRowTitle,
     addingColumnRowId,
     newColumnTitle,
@@ -200,8 +200,8 @@ export function KanbanBoard() {
             {...rowLoadingProps}
             dragSurfaceRef={boardWrapperRef}
             onDragEnd={handleDragEnd}
-            editingRow={editingRow}
-            onEditingRowChange={setEditingRow}
+            editingRowTitles={editingRowTitles}
+            onEditingRowTitleChange={setEditingRowTitle}
             onSaveRowTitle={handleSaveRowTitle}
             addingColumnRowId={addingColumnRowId}
             newColumnTitle={newColumnTitle}

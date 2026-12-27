@@ -115,8 +115,8 @@ const rowsProps: ComponentProps<typeof KanbanRowsView> = {
   rows: sampleBoardRows,
   dragSurfaceRef: createRef<HTMLDivElement>(),
   onDragEnd: vi.fn(),
-  editingRow: null,
-  onEditingRowChange: vi.fn(),
+  editingRowTitles: new Map(),
+  onEditingRowTitleChange: vi.fn(),
   onSaveRowTitle: vi.fn(),
   addingColumnRowId: null,
   newColumnTitle: "",
@@ -211,7 +211,7 @@ describe("変換確定の Enter", () => {
   });
 
   it("カラム名を保存しない", () => {
-    const onRenameColumn = vi.fn().mockResolvedValue(undefined);
+    const onRenameColumn = vi.fn().mockResolvedValue(true);
     render(<KanbanRowsView {...rowsProps} onRenameColumn={onRenameColumn} />, {
       wrapper: createQueryWrapper(),
     });
@@ -225,7 +225,7 @@ describe("変換確定の Enter", () => {
     render(
       <KanbanRowsView
         {...rowsProps}
-        editingRow={{ id: sampleBoardRows[0].id, title: "にほんご" }}
+        editingRowTitles={new Map([[sampleBoardRows[0].id, "にほんご"]])}
         onSaveRowTitle={onSaveRowTitle}
       />,
       { wrapper: createQueryWrapper() },
@@ -243,6 +243,7 @@ describe("変換取り消しの Escape", () => {
         label="行名"
         placeholder="行名を入力"
         value="にほんご"
+        maxLength={200}
         isSubmitting={false}
         onChange={vi.fn()}
         onSubmit={vi.fn()}
@@ -336,19 +337,19 @@ describe("変換取り消しの Escape", () => {
   });
 
   it("行名の編集を取り消さない", () => {
-    const onEditingRowChange = vi.fn();
+    const onEditingRowTitleChange = vi.fn();
     render(
       <KanbanRowsView
         {...rowsProps}
-        editingRow={{ id: sampleBoardRows[0].id, title: "にほんご" }}
-        onEditingRowChange={onEditingRowChange}
+        editingRowTitles={new Map([[sampleBoardRows[0].id, "にほんご"]])}
+        onEditingRowTitleChange={onEditingRowTitleChange}
       />,
       { wrapper: createQueryWrapper() },
     );
 
     expectImeSafeEscape(
       screen.getByDisplayValue("にほんご"),
-      onEditingRowChange,
+      onEditingRowTitleChange,
     );
   });
 

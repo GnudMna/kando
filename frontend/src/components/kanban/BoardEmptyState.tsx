@@ -1,3 +1,4 @@
+import { MAX_ROW_TITLE_LENGTH } from "@kando/types/validation";
 import { Plus, X } from "lucide-react";
 import { InlineNameForm } from "./InlineNameForm";
 
@@ -46,6 +47,7 @@ export function BoardEmptyState({
         {isAddingRow ? (
           <InlineNameForm
             label="行のタイトル"
+            maxLength={MAX_ROW_TITLE_LENGTH}
             placeholder="行のタイトルを入力"
             value={newRowTitle}
             isSubmitting={isSubmittingRow}

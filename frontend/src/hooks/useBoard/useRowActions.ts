@@ -117,8 +117,10 @@ export function useRowActions({ rowsRef }: BoardActionContext) {
     async (rowId: number, title: string) => {
       try {
         await renameRowMutation.mutateAsync({ rowId, title });
+        return true;
       } catch {
         /* mutation onError が UI エラーを処理する */
+        return false;
       }
     },
     [renameRowMutation],

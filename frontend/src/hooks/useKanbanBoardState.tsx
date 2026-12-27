@@ -19,7 +19,6 @@ import type { useBoard } from "./useBoard";
 import type {
   ConfirmState,
   EditingTask,
-  InlineEditState,
   OpenEditingTask,
 } from "../components/kanban/types";
 import { BoardRowHeader } from "../components/kanban/BoardRowHeader";
@@ -77,7 +76,12 @@ export function useKanbanBoardState(board: BoardApi) {
   }>({ current: null, pending: null });
   const editingTask = editor.current;
   const sessionIdRef = useRef(0);
-  const [editingRow, setEditingRow] = useState<InlineEditState | null>(null);
+  // 編集中の行名 (行 ID → 入力値)。保存に失敗した入力が、別の行の編集で消えないよう行ごとに持つ
+  const [editingRowTitles, setEditingRowTitles] = useState<
+    ReadonlyMap<number, string>
+  >(new Map());
+  // 保存の応答待ちの入力値。同じ内容の再送信 (Enter の直後の blur) を止める
+  const savingRowTitlesRef = useRef(new Map<number, string>());
   const [isAddingRow, setIsAddingRow] = useState(false);
   const {
     title: newRowTitle,
@@ -229,12 +233,41 @@ export function useKanbanBoardState(board: BoardApi) {
     );
   }, [addColumn, addingColumnRowId, cancelAddColumn, submitNewColumn]);
 
-  const handleSaveRowTitle = useCallback(async () => {
-    if (!editingRow) return;
-    const title = editingRow.title.trim();
-    if (title) await renameRow(editingRow.id, title);
-    setEditingRow(null);
-  }, [editingRow, renameRow]);
+  const setEditingRowTitle = useCallback(
+    (rowId: number, title: string | null) => {
+      setEditingRowTitles((current) => {
+        const next = new Map(current);
+        if (title === null) next.delete(rowId);
+        else next.set(rowId, title);
+        return next;
+      });
+    },
+    [],
+  );
+
+  const handleSaveRowTitle = useCallback(
+    async (rowId: number) => {
+      const input = editingRowTitles.get(rowId);
+      const saving = savingRowTitlesRef.current;
+      if (input === undefined || saving.get(rowId) === input) return;
+      const title = input.trim();
+      if (title) {
+        saving.set(rowId, input);
+        const renamed = await renameRow(rowId, title);
+        if (saving.get(rowId) === input) saving.delete(rowId);
+        // 失敗したら入力した内容を残し、再試行できるようにする
+        if (!renamed) return;
+      }
+      // 応答待ちの間に入力が変わっていたら閉じない
+      setEditingRowTitles((current) => {
+        if (current.get(rowId) !== input) return current;
+        const next = new Map(current);
+        next.delete(rowId);
+        return next;
+      });
+    },
+    [editingRowTitles, renameRow],
+  );
 
   /**
    * タスクを編集画面で開く。別のタスクを開いている場合は切り替え待ちにして、
@@ -403,8 +436,8 @@ export function useKanbanBoardState(board: BoardApi) {
       <BoardRowHeader
         row={row}
         extraActions={extraActions}
-        editingRow={editingRow}
-        onEditingRowChange={setEditingRow}
+        editingRowTitles={editingRowTitles}
+        onEditingRowTitleChange={setEditingRowTitle}
         onSaveRowTitle={handleSaveRowTitle}
         addingColumnRowId={addingColumnRowId}
         newColumnTitle={newColumnTitle}
@@ -421,11 +454,12 @@ export function useKanbanBoardState(board: BoardApi) {
       addingColumnRowId,
       cancelAddColumn,
       confirmAction,
-      editingRow,
+      editingRowTitles,
       handleSaveRowTitle,
       isSubmittingColumn,
       newColumnTitle,
       removeRow,
+      setEditingRowTitle,
       setNewColumnTitle,
       startAddColumn,
       submitAddColumn,
@@ -466,8 +500,8 @@ export function useKanbanBoardState(board: BoardApi) {
     startAddRow,
     cancelAddRow,
     submitAddRow,
-    editingRow,
-    setEditingRow,
+    editingRowTitles,
+    setEditingRowTitle,
     addingColumnRowId,
     newColumnTitle,
     setNewColumnTitle,

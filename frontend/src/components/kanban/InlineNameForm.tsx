@@ -5,6 +5,7 @@ export interface InlineNameFormProps {
   label: string;
   placeholder: string;
   value: string;
+  maxLength: number;
   /** 追加の応答待ち。入力の編集と再送信を止める。 */
   isSubmitting: boolean;
   onChange: (value: string) => void;
@@ -23,6 +24,7 @@ export function InlineNameForm({
   label,
   placeholder,
   value,
+  maxLength,
   isSubmitting,
   onChange,
   onSubmit,
@@ -48,6 +50,7 @@ export function InlineNameForm({
         className={inputClassName}
         placeholder={placeholder}
         value={value}
+        maxLength={maxLength}
         readOnly={isSubmitting}
         aria-label={label}
         onChange={(e) => onChange(e.target.value)}

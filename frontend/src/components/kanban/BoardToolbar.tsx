@@ -1,3 +1,4 @@
+import { MAX_ROW_TITLE_LENGTH } from "@kando/types/validation";
 import { useId } from "react";
 import {
   ChartGantt,
@@ -150,6 +151,7 @@ export function BoardToolbar({
           {isAddingRow ? (
             <InlineNameForm
               label="行のタイトル"
+              maxLength={MAX_ROW_TITLE_LENGTH}
               placeholder="行のタイトルを入力"
               value={newRowTitle}
               isSubmitting={isSubmittingRow}
